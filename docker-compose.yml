@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: scms_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scms_user
+      POSTGRES_PASSWORD: scms_password
+      POSTGRES_DB: sports_center_db
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - scms_pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+
+volumes:
+  scms_pgdata:

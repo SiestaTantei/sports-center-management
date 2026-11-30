@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ERD Viewer — Sports Center Management System (14 Tables)</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0b1120;
+      --grid: rgba(148, 163, 184, 0.08);
+      --panel: #111827;
+      --card: #1e293b;
+      --card-header: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-bg: rgba(56, 189, 248, 0.16);
+      --f1: #38bdf8;
+      --f2: #a78bfa;
+      --f3: #fb923c;
+      --pk: #fbbf24;
+      --fk: #60a5fa;
+      --ai: #34d399;
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --grid: rgba(15, 23, 42, 0.06);
+      --panel: #ffffff;
+      --card: #ffffff;
+      --card-header: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0284c7;
+      --primary-bg: rgba(2, 132, 199, 0.12);
+      --f1: #0284c7;
+      --f2: #7c3aed;
+      --f3: #ea580c;
+      --pk: #d97706;
+      --fk: #2563eb;
+      --ai: #059669;
+      --shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    header {
+      height: 54px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 12px;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      background: var(--primary-bg);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button, input {
+      font-family: inherit;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 11px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    input {
+      cursor: text;
+      width: 170px;
+      outline: none;
+    }
+    input:focus { border-color: var(--primary); }
+    button:hover { border-color: var(--primary); }
+    button.active {
+      background: var(--primary);
+      color: #082f49;
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    [data-theme="light"] button.active { color: #ffffff; }
+    #stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      background-image:
+        linear-gradient(to right, var(--grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    #stage:active { cursor: grabbing; }
+    #world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1850px;
+      height: 1120px;
+      transform-origin: 0 0;
+    }
+    #edges-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1850px;
+      height: 1120px;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .erd-node {
+      position: absolute;
+      width: 330px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transition: opacity 0.18s ease, transform 0.08s ease;
+    }
+    .node-head {
+      padding: 8px 12px;
+      background: var(--card-header);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: move;
+      border-bottom: 1px solid var(--border);
+    }
+    .node-title {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: 0.3px;
+    }
+    .node-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .col-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4.5px 12px;
+      font-size: 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .col-row:first-child { border-top: none; }
+    .col-name {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-weight: 500;
+    }
+    .col-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .col-type {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .tag {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+    }
+    .tag-pk { color: var(--pk); }
+    .tag-fk { color: var(--fk); }
+    .tag-uk { color: var(--muted); }
+    .tag-ai { color: var(--ai); }
+    #legend {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      pointer-events: none;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    #inspector {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      bottom: 64px;
+      width: 330px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      overflow-y: auto;
+      display: none;
+      z-index: 15;
+    }
+    #inspector.open { display: block; }
+    .insp-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .insp-section { margin-top: 12px; font-size: 12.5px; line-height: 1.55; }
+    .insp-section h4 { font-size: 12px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+    .insp-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .jump-link { color: var(--primary); cursor: pointer; text-decoration: underline; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Sports Center Management — ERD</span>
+      <span class="brand-badge">PostgreSQL 15+ · 14 Tables</span>
+    </div>
+
+    <div class="toolbar">
+      <input id="search-input" type="text" placeholder="Tìm bảng hoặc cột..." />
+      <button class="filter-btn active" data-filter="ALL">Tất cả (14)</button>
+      <button class="filter-btn" data-filter="F1">Flow 1: User & Gói</button>
+      <button class="filter-btn" data-filter="F2">Flow 2: Lịch & Đặt lớp</button>
+      <button class="filter-btn" data-filter="F3">Flow 3: Thanh toán & Audit</button>
+      <button class="filter-btn" data-filter="AI">Hooks AI (Flow 4–6)</button>
+    </div>
+
+    <div class="toolbar">
+      <span id="zoom-label" style="font-family: monospace; font-size: 12px; color: var(--muted); min-width: 42px; text-align: right;">75%</span>
+      <button id="btn-zoom-out" title="Thu nhỏ">−</button>
+      <button id="btn-zoom-in" title="Phóng to">+</button>
+      <button id="btn-fit">Vừa màn hình</button>
+      <button id="btn-theme">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="world">
+      <svg id="edges-svg"></svg>
+      <div id="nodes-layer"></div>
+    </div>
+
+    <div id="legend">
+      <span><i class="dot" style="background: var(--f1)"></i>Flow 1 (User/Gói)</span>
+      <span><i class="dot" style="background: var(--f2)"></i>Flow 2 (Lịch/Đặt lớp)</span>
+      <span><i class="dot" style="background: var(--f3)"></i>Flow 3 (Thanh toán/Audit)</span>
+      <span class="tag tag-pk">PK</span>
+      <span class="tag tag-fk">FK</span>
+      <span class="tag tag-ai">HOOK AI</span>
+      <span style="color: var(--muted)">Lăn chuột: Phóng to/Thu nhỏ · Kéo bảng để sắp xếp · Bấm vào bảng để xem chi tiết</span>
+    </div>
+
+    <aside id="inspector">
+      <div class="insp-head">
+        <div>
+          <div id="insp-title" style="font-family: monospace; font-size: 15px; font-weight: 700;"></div>
+          <div id="insp-sub" style="font-size: 12px; color: var(--muted); margin-top: 2px;"></div>
+        </div>
+        <button id="insp-close" style="padding: 2px 8px;">✕</button>
+      </div>
+      <div id="insp-body"></div>
+    </aside>
+  </div>
+
+  <script>
+    const TABLES = [
+      {
+        id: 'roles', x: 40, y: 40, flow: 'F1', hasHook: false,
+        label: 'Vai trò & RBAC',
+        note: 'Lưu mảng quyền JSONB giúp Center Manager phân quyền động cho 4 vai trò mà không cần tách 3 bảng phụ.',
+        cols: [
+          ['id', 'smallserial', 'PK'],
+          ['code', 'varchar(30)', 'UK'],
+          ['name', 'varchar(100)', ''],
+          ['permissions', 'jsonb', ''],
+          ['updated_at', 'timestamptz', '']
+        ]
+      },
+      {
+        id: 'users', x: 40, y: 245, flow: 'F1', hasHook: false,
+        label: 'Tài khoản chung (4 Role)',
+        note: 'Bảng định danh tập trung cho Center Manager, Receptionist, Coach và Member.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['role_id', 'smallint', 'FK'],
+          ['phone', 'varchar(20)', 'UK'],
+          ['email', 'varchar(150)', 'UK'],
+          ['password_hash', 'varchar(255)', ''],
+          ['full_name', 'varchar(120)', ''],
+          ['gender', 'varchar(10)', ''],
+          ['status', 'varchar(20)', '']
+        ]
+      },
+      {
+        id: 'member_profiles', x: 40, y: 530, flow: 'F1', hasHook: true,
+        label: 'Hồ sơ Hội viên (1–1)',
+        note: 'Chứa mã thẻ check-in tại quầy và bộ dữ liệu mục tiêu/thể trạng/chấn thương đầu vào cho AI Flow 5 & 6.',
+        cols: [
+          ['user_id', 'bigint', 'PK,FK'],
+          ['member_code', 'varchar(30)', 'UK'],
+          ['fitness_goal', 'varchar(50)', 'AI'],
+          ['experience_level', 'varchar(20)', 'AI'],
+          ['height_cm', 'numeric(5,2)', 'AI'],
+          ['weight_kg', 'numeric(5,2)', 'AI'],
+          ['medical_notes', 'text', 'AI'],
+          ['ai_preferences', 'jsonb', 'AI']
+        ]
+      },
+      {
+        id: 'coach_profiles', x: 40, y: 825, flow: 'F1', hasHook: false,
+        label: 'Hồ sơ HLV (1–1)',
+        note: 'Lưu thông tin chuyên môn, bằng cấp và kinh nghiệm giảng dạy của Coach.',
+        cols: [
+          ['user_id', 'bigint', 'PK,FK'],
+          ['bio', 'text', ''],
+          ['specialties', 'jsonb', ''],
+          ['certifications', 'text', ''],
+          ['experience_years', 'smallint', '']
+        ]
+      },
+      {
+        id: 'membership_plans', x: 480, y: 40, flow: 'F1', hasHook: true,
+        label: 'Danh mục Gói tập',
+        note: 'max_classes = NULL là gói không giới hạn số buổi. Cột benefits JSONB cung cấp ngữ cảnh cho AI Assistant.',
+        cols: [
+          ['id', 'serial', 'PK'],
+          ['code', 'varchar(30)', 'UK'],
+          ['name', 'varchar(120)', ''],
+          ['duration_days', 'int', ''],
+          ['max_classes', 'int (null=∞)', ''],
+          ['price', 'numeric(12,2)', ''],
+          ['benefits', 'jsonb', 'AI']
+        ]
+      },
+      {
+        id: 'subscriptions', x: 480, y: 310, flow: 'F1', hasHook: false,
+        label: 'Đăng ký / Gia hạn gói',
+        note: 'Quản lý thời hạn gói tập và số buổi còn lại; source_subscription_id liên kết chuỗi gia hạn.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['member_id', 'bigint', 'FK'],
+          ['plan_id', 'int', 'FK'],
+          ['source_subscription_id', 'bigint', 'FK'],
+          ['start_date', 'date', ''],
+          ['end_date', 'date', ''],
+          ['remaining_classes', 'int', ''],
+          ['status', 'varchar(20)', '']
+        ]
+      },
+      {
+        id: 'payments', x: 480, y: 605, flow: 'F3', hasHook: false,
+        label: 'Giao dịch Thanh toán',
+        note: 'Ghi nhận thu tiền mặt/POS tại quầy (recorded_by) và thanh toán qua cổng Online (gateway_ref).',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['payment_code', 'varchar(40)', 'UK'],
+          ['subscription_id', 'bigint', 'FK'],
+          ['member_id', 'bigint', 'FK'],
+          ['recorded_by', 'bigint', 'FK'],
+          ['amount', 'numeric(12,2)', ''],
+          ['payment_method', 'varchar(20)', ''],
+          ['status', 'varchar(20)', '']
+        ]
+      },
+      {
+        id: 'invoices', x: 480, y: 890, flow: 'F3', hasHook: false,
+        label: 'Hóa đơn Xuất / In (1–1)',
+        note: 'Đóng băng thông tin khách hàng và chi tiết gói tập tại thời điểm xuất hóa đơn.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['invoice_number', 'varchar(40)', 'UK'],
+          ['payment_id', 'bigint', 'UK,FK'],
+          ['member_id', 'bigint', 'FK'],
+          ['customer_snapshot', 'jsonb', ''],
+          ['line_items', 'jsonb', ''],
+          ['total_amount', 'numeric(12,2)', '']
+        ]
+      },
+      {
+        id: 'sports', x: 940, y: 40, flow: 'F2', hasHook: false,
+        label: 'Bộ môn Thể thao',
+        note: 'Danh mục các bộ môn hoạt động tại trung tâm (Yoga, HIIT, Boxing, Pilates).',
+        cols: [
+          ['id', 'serial', 'PK'],
+          ['code', 'varchar(30)', 'UK'],
+          ['name', 'varchar(100)', ''],
+          ['is_active', 'boolean', '']
+        ]
+      },
+      {
+        id: 'rooms', x: 940, y: 225, flow: 'F2', hasHook: false,
+        label: 'Phòng tập / Sân tập',
+        note: 'Quản lý sức chứa tối đa và trạng thái phòng tập.',
+        cols: [
+          ['id', 'serial', 'PK'],
+          ['code', 'varchar(30)', 'UK'],
+          ['name', 'varchar(100)', ''],
+          ['capacity', 'int', ''],
+          ['status', 'varchar(20)', '']
+        ]
+      },
+      {
+        id: 'classes', x: 940, y: 445, flow: 'F2', hasHook: true,
+        label: 'Lớp học mẫu (Template)',
+        note: 'Định nghĩa lớp chuẩn, HLV mặc định, phòng mặc định và cấp độ lớp (level) cho AI gợi ý.',
+        cols: [
+          ['id', 'serial', 'PK'],
+          ['code', 'varchar(30)', 'UK'],
+          ['sport_id', 'int', 'FK'],
+          ['default_coach_id', 'bigint', 'FK'],
+          ['default_room_id', 'int', 'FK'],
+          ['name', 'varchar(150)', ''],
+          ['level', 'varchar(20)', 'AI'],
+          ['default_capacity', 'int', '']
+        ]
+      },
+      {
+        id: 'audit_logs', x: 940, y: 755, flow: 'F3', hasHook: false,
+        label: 'Nhật ký Hệ thống',
+        note: 'Lưu lịch sử thao tác nhạy cảm (cấu hình gói, phân quyền, thu tiền, hủy lớp hộ) cho Center Manager.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['actor_id', 'bigint', 'FK'],
+          ['action', 'varchar(80)', ''],
+          ['entity_type', 'varchar(50)', ''],
+          ['entity_id', 'varchar(50)', ''],
+          ['old_values / new_values', 'jsonb', ''],
+          ['created_at', 'timestamptz', '']
+        ]
+      },
+      {
+        id: 'class_sessions', x: 1390, y: 120, flow: 'F2', hasHook: true,
+        label: 'Buổi học cụ thể (Lịch)',
+        note: 'Có Exclusion Constraint (btree_gist) chặn xếp trùng giờ Phòng và trùng giờ Coach. workout_plan_id chờ sẵn Flow 4–5.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['class_id', 'int', 'FK'],
+          ['coach_id', 'bigint', 'FK'],
+          ['room_id', 'int', 'FK'],
+          ['start_time', 'timestamptz', ''],
+          ['end_time', 'timestamptz', ''],
+          ['max_capacity', 'int', ''],
+          ['enrolled_count', 'int', ''],
+          ['workout_plan_id', 'bigint', 'AI']
+        ]
+      },
+      {
+        id: 'class_bookings', x: 1390, y: 525, flow: 'F2', hasHook: true,
+        label: 'Lượt Đặt lớp học',
+        note: 'Partial Unique Index (session_id, member_id) WHERE status=BOOKED cho phép hủy rồi đặt lại. Có sẵn ATTENDED/NO_SHOW cho Flow 4.',
+        cols: [
+          ['id', 'bigserial', 'PK'],
+          ['session_id', 'bigint', 'FK'],
+          ['member_id', 'bigint', 'FK'],
+          ['subscription_id', 'bigint', 'FK'],
+          ['booked_by', 'bigint', 'FK'],
+          ['status', 'varchar(20)', 'AI'],
+          ['booked_at', 'timestamptz', ''],
+          ['checked_in_at', 'timestamptz', 'AI']
+        ]
+      }
+    ];
+
+    const RELATIONS = [
+      ['roles', 'users', '1:N', 'role_id'],
+      ['users', 'member_profiles', '1:1', 'user_id'],
+      ['users', 'coach_profiles', '1:1', 'user_id'],
+      ['users', 'subscriptions', '1:N', 'member_id'],
+      ['membership_plans', 'subscriptions', '1:N', 'plan_id'],
+      ['subscriptions', 'payments', '1:N', 'subscription_id'],
+      ['users', 'payments', '1:N', 'member_id'],
+      ['payments', 'invoices', '1:1', 'payment_id'],
+      ['sports', 'classes', '1:N', 'sport_id'],
+      ['rooms', 'classes', '1:N', 'default_room_id'],
+      ['users', 'classes', '1:N', 'default_coach_id'],
+      ['classes', 'class_sessions', '1:N', 'class_id'],
+      ['rooms', 'class_sessions', '1:N', 'room_id'],
+      ['users', 'class_sessions', '1:N', 'coach_id'],
+      ['class_sessions', 'class_bookings', '1:N', 'session_id'],
+      ['subscriptions', 'class_bookings', '1:N', 'subscription_id'],
+      ['users', 'class_bookings', '1:N', 'member_id'],
+      ['users', 'audit_logs', '1:N', 'actor_id']
+    ];
+
+    const FLOW_COLOR = { F1: 'var(--f1)', F2: 'var(--f2)', F3: 'var(--f3)' };
+    const CARD_WIDTH = 330;
+
+    const stage = document.getElementById('stage');
+    const world = document.getElementById('world');
+    const nodesLayer = document.getElementById('nodes-layer');
+    const edgesSvg = document.getElementById('edges-svg');
+    const zoomLabel = document.getElementById('zoom-label');
+    const searchInput = document.getElementById('search-input');
+
+    let scale = 0.75;
+    let panX = 24;
+    let panY = 18;
+    let activeFilter = 'ALL';
+    let searchQuery = '';
+    let selectedTableId = null;
+
+    const nodeEls = new Map();
+
+    function badgeHtml(tag) {
+      if (!tag) return '';
+      return tag.split(',').map(t => {
+        if (t === 'PK') return '<span class="tag tag-pk">PK</span>';
+        if (t === 'FK') return '<span class="tag tag-fk">FK</span>';
+        if (t === 'UK') return '<span class="tag tag-uk">UK</span>';
+        if (t === 'AI') return '<span class="tag tag-ai">HOOK</span>';
+        return '';
+      }).join('');
+    }
+
+    function buildNodes() {
+      nodesLayer.innerHTML = '';
+      TABLES.forEach(t => {
+        const el = document.createElement('div');
+        el.className = 'erd-node';
+        el.style.left = t.x + 'px';
+        el.style.top = t.y + 'px';
+
+        const rowsHtml = t.cols.map(([name, type, key]) => `
+          <div class="col-row">
+            <span class="col-name">${name}</span>
+            <span class="col-meta">
+              <span class="col-type">${type}</span>
+              ${badgeHtml(key)}
+            </span>
+          </div>
+        `).join('');
+
+        el.innerHTML = `
+          <div class="node-head" style="border-left: 4px solid ${FLOW_COLOR[t.flow]}">
+            <span class="node-title">${t.id.toUpperCase()}</span>
+            <span class="node-sub">${t.label}</span>
+          </div>
+          <div>${rowsHtml}</div>
+        `;
+
+        let startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
+        el.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          el.setPointerCapture(e.pointerId);
+          startX = e.clientX;
+          startY = e.clientY;
+          origX = t.x;
+          origY = t.y;
+          moved = false;
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startX) / scale;
+            const dy = (ev.clientY - startY) / scale;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+            if (moved) {
+              t.x = Math.round(origX + dx);
+              t.y = Math.round(origY + dy);
+              el.style.left = t.x + 'px';
+              el.style.top = t.y + 'px';
+              drawEdges();
+            }
+          };
+          const onUp = (ev) => {
+            el.releasePointerCapture(ev.pointerId);
+            el.removeEventListener('pointermove', onMove);
+            el.removeEventListener('pointerup', onUp);
+            if (!moved) selectTable(t.id);
+          };
+          el.addEventListener('pointermove', onMove);
+          el.addEventListener('pointerup', onUp);
+        });
+
+        nodesLayer.appendChild(el);
+        nodeEls.set(t.id, el);
+      });
+    }
+
+    function getBox(id) {
+      const t = TABLES.find(x => x.id === id);
+      const el = nodeEls.get(id);
+      const h = el ? el.offsetHeight : 200;
+      return { x: t.x, y: t.y, w: CARD_WIDTH, h, cx: t.x + CARD_WIDTH / 2 };
+    }
+
+    function matchesTable(t) {
+      const filterOk = activeFilter === 'ALL' ? true : (activeFilter === 'AI' ? t.hasHook : t.flow === activeFilter);
+      if (!filterOk) return false;
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      return t.id.includes(q) || t.label.toLowerCase().includes(q) || t.cols.some(([c]) => c.toLowerCase().includes(q));
+    }
+
+    function drawEdges() {
+      let svg = '';
+      RELATIONS.forEach(([fromId, toId, relType], idx) => {
+        const a = getBox(fromId);
+        const b = getBox(toId);
+        let x1, y1, x2, y2, dir1, dir2;
+        const sameCol = Math.abs(a.cx - b.cx) < CARD_WIDTH * 0.65;
+
+        if (sameCol) {
+          x1 = a.x + a.w;
+          y1 = a.y + Math.min(a.h - 20, 48 + (idx % 3) * 16);
+          x2 = b.x + b.w;
+          y2 = b.y + 30;
+          dir1 = 1; dir2 = 1;
+        } else if (a.cx < b.cx) {
+          x1 = a.x + a.w;
+          y1 = a.y + 40 + ((idx * 19) % Math.max(40, a.h - 56));
+          x2 = b.x;
+          y2 = b.y + 36 + ((idx * 23) % Math.max(40, b.h - 52));
+          dir1 = 1; dir2 = -1;
+        } else {
+          x1 = a.x;
+          y1 = a.y + 40 + ((idx * 19) % Math.max(40, a.h - 56));
+          x2 = b.x + b.w;
+          y2 = b.y + 36 + ((idx * 23) % Math.max(40, b.h - 52));
+          dir1 = -1; dir2 = 1;
+        }
+
+        const span = sameCol ? 60 : Math.max(65, Math.abs(x2 - x1) * 0.45);
+        const c1x = x1 + dir1 * span;
+        const c2x = x2 + dir2 * span;
+
+        const isConnected = selectedTableId && (fromId === selectedTableId || toId === selectedTableId);
+        const tFrom = TABLES.find(x => x.id === fromId);
+        const tTo = TABLES.find(x => x.id === toId);
+        const bothVisible = matchesTable(tFrom) && matchesTable(tTo);
+
+        let opacity = 0.55;
+        let stroke = 'var(--muted)';
+        let width = 1.7;
+
+        if (selectedTableId) {
+          if (isConnected) { opacity = 1; stroke = 'var(--primary)'; width = 3; }
+          else { opacity = 0.1; }
+        } else if (activeFilter !== 'ALL' || searchQuery) {
+          opacity = bothVisible ? 0.85 : 0.08;
+          if (bothVisible) stroke = 'var(--primary)';
+        }
+
+        const tickX = x1 + dir1 * 9;
+        const oneTick = `M ${tickX} ${y1 - 6} L ${tickX} ${y1 + 6}`;
+        let endSym = '';
+        if (relType === '1:N') {
+          const bx = x2 + dir2 * 13;
+          endSym = `M ${bx} ${y2} L ${x2} ${y2 - 7} M ${bx} ${y2} L ${x2} ${y2 + 7} M ${bx} ${y2 - 6} L ${bx} ${y2 + 6}`;
+        } else {
+          const bx = x2 + dir2 * 9;
+          endSym = `M ${bx} ${y2 - 6} L ${bx} ${y2 + 6}`;
+        }
+
+        svg += `<g style="opacity:${opacity}">
+          <path d="M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${width}" />
+          <path d="${oneTick} ${endSym}" fill="none" stroke="${stroke}" stroke-width="${width}" />
+        </g>`;
+      });
+
+      const sub = getBox('subscriptions');
+      const sx = sub.x + sub.w, sy = sub.y + 105;
+      svg += `<path d="M ${sx} ${sy} C ${sx + 46} ${sy - 26}, ${sx + 46} ${sy + 30}, ${sx} ${sy + 14}"
+                    fill="none" stroke="var(--muted)" stroke-dasharray="4 3" stroke-width="1.6" opacity="0.6" />`;
+      edgesSvg.innerHTML = svg;
+    }
+
+    function updateVisualState() {
+      const connected = new Set();
+      if (selectedTableId) {
+        connected.add(selectedTableId);
+        RELATIONS.forEach(([a, b]) => {
+          if (a === selectedTableId) connected.add(b);
+          if (b === selectedTableId) connected.add(a);
+        });
+      }
+      TABLES.forEach(t => {
+        const el = nodeEls.get(t.id);
+        const dim = selectedTableId ? !connected.has(t.id) : !matchesTable(t);
+        el.style.opacity = dim ? '0.2' : '1';
+        el.style.outline = t.id === selectedTableId ? '2px solid var(--primary)' : 'none';
+      });
+      drawEdges();
+    }
+
+    function selectTable(id) {
+      selectedTableId = id;
+      const insp = document.getElementById('inspector');
+      if (!id) {
+        insp.classList.remove('open');
+        updateVisualState();
+        return;
+      }
+      const t = TABLES.find(x => x.id === id);
+      document.getElementById('insp-title').textContent = t.id.toUpperCase();
+      document.getElementById('insp-sub').textContent = t.label;
+
+      const incoming = RELATIONS.filter(([, b]) => b === id).map(([a, , type, fk]) =>
+        `<li><code>${fk}</code> → <span class="jump-link" data-jump="${a}">${a}.id</span> (${type})</li>`
+      );
+      const outgoing = RELATIONS.filter(([a]) => a === id).map(([, b, type, fk]) =>
+        `<li>1 → ${type === '1:1' ? '1' : 'N'} <span class="jump-link" data-jump="${b}">${b}</span> (<code>${fk}</code>)</li>`
+      );
+
+      document.getElementById('insp-body').innerHTML = `
+        <div class="insp-section" style="color: var(--muted);">${t.note}</div>
+        ${incoming.length ? `<div class="insp-section"><h4>Khóa ngoại tham chiếu (FK)</h4><ul class="insp-list">${incoming.join('')}</ul></div>` : ''}
+        ${outgoing.length ? `<div class="insp-section"><h4>Bảng con trỏ tới</h4><ul class="insp-list">${outgoing.join('')}</ul></div>` : ''}
+      `;
+      insp.querySelectorAll('[data-jump]').forEach(el => {
+        el.addEventListener('click', (e) => { e.stopPropagation(); selectTable(el.dataset.jump); });
+      });
+      insp.classList.add('open');
+      updateVisualState();
+    }
+
+    function applyTransform() {
+      world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      zoomLabel.textContent = Math.round(scale * 100) + '%';
+    }
+
+    function fitToStage() {
+      const r = stage.getBoundingClientRect();
+      const sX = (r.width - 48) / 1760;
+      const sY = (r.height - 68) / 1100;
+      scale = Math.max(0.35, Math.min(1.05, Math.min(sX, sY)));
+      panX = Math.round((r.width - 1760 * scale) / 2);
+      panY = 16;
+      applyTransform();
+    }
+
+    let panning = false, px0 = 0, py0 = 0, ox0 = 0, oy0 = 0, movedPan = false;
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#inspector')) return;
+      panning = true; movedPan = false;
+      stage.setPointerCapture(e.pointerId);
+      px0 = e.clientX; py0 = e.clientY; ox0 = panX; oy0 = panY;
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!panning) return;
+      const dx = e.clientX - px0, dy = e.clientY - py0;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) movedPan = true;
+      panX = ox0 + dx; panY = oy0 + dy;
+      applyTransform();
+    });
+    stage.addEventListener('pointerup', (e) => {
+      if (!panning) return;
+      panning = false;
+      stage.releasePointerCapture(e.pointerId);
+      if (!movedPan && !e.target.closest('.erd-node') && !e.target.closest('#inspector')) selectTable(null);
+    });
+
+    stage.addEventListener('wheel', (e) => {
+      if (e.target.closest('#inspector')) return;
+      e.preventDefault();
+      const r = stage.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const next = Math.max(0.3, Math.min(1.6, scale * (e.deltaY < 0 ? 1.12 : 0.89)));
+      panX = mx - ((mx - panX) / scale) * next;
+      panY = my - ((my - panY) / scale) * next;
+      scale = next;
+      applyTransform();
+    }, { passive: false });
+
+    document.getElementById('btn-zoom-in').onclick = () => { scale = Math.min(1.6, scale * 1.18); applyTransform(); };
+    document.getElementById('btn-zoom-out').onclick = () => { scale = Math.max(0.3, scale * 0.84); applyTransform(); };
+    document.getElementById('btn-fit').onclick = fitToStage;
+    document.getElementById('insp-close').onclick = () => selectTable(null);
+    document.getElementById('btn-theme').onclick = () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+    };
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.onclick = () => {
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+        updateVisualState();
+      };
+    });
+
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value.trim();
+      updateVisualState();
+    });
+
+    window.addEventListener('resize', fitToStage);
+    buildNodes();
+    requestAnimationFrame(() => { fitToStage(); drawEdges(); });
+  </script>
+</body>
+</html>
