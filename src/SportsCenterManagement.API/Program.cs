@@ -1,0 +1,55 @@
+using SportsCenterManagement.API.Extensions;
+using SportsCenterManagement.API.Middlewares;
+using SportsCenterManagement.Infrastructure.Extensions;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ── Services ─────────────────────────────────────────────────────────────────
+builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddRbacAuthorization();
+builder.Services.AddSwaggerWithJwt();
+
+builder.Services.AddApplicationServices();
+builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddCors(options =>
+    options.AddPolicy("Frontend", policy => policy
+        .WithOrigins(
+            builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()));
+
+// ── Build ─────────────────────────────────────────────────────────────────────
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sports Center Management API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
+
+app.UseCors("Frontend");
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// ── Health Check ─────────────────────────────────────────────────────────────
+app.MapGet("/api/v1/health", () => Results.Ok(new
+{
+    status    = "healthy",
+    service   = "SportsCenterManagement.API",
+    version   = "1.0.0",
+    timestamp = DateTimeOffset.UtcNow,
+})).AllowAnonymous();
+
+app.MapControllers();
+app.Run();

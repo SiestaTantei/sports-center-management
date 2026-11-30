@@ -1,0 +1,20 @@
+namespace SportsCenterManagement.Application.DTOs.Classes.Responses;
+
+public sealed class ClassSessionResponse
+{
+    public long SessionId { get; init; }
+    public int ClassId { get; init; }
+    public string ClassName { get; init; } = default!;
+    public string SportName { get; init; } = default!;
+    public long CoachId { get; init; }
+    public string CoachName { get; init; } = default!;
+    public int RoomId { get; init; }
+    public string RoomName { get; init; } = default!;
+    public DateTimeOffset StartTime { get; init; }
+    public DateTimeOffset EndTime { get; init; }
+    public int MaxCapacity { get; init; }
+    public int EnrolledCount { get; init; }
+    public int AvailableSlots => MaxCapacity - EnrolledCount;
+    public string Status { get; init; } = default!;
+    public string? Notes { get; init; }
+}

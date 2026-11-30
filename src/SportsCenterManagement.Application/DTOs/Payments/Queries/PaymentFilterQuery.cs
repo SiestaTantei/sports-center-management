@@ -1,0 +1,20 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace SportsCenterManagement.Application.DTOs.Payments.Queries;
+
+public sealed class PaymentFilterQuery
+{
+    public long? MemberId { get; init; }
+
+    [RegularExpression(@"PENDING|PAID|FAILED|REFUNDED")]
+    public string? Status { get; init; }
+
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int Page { get; init; } = 1;
+
+    [Range(1, 100)]
+    public int PageSize { get; init; } = 20;
+}

@@ -1,24 +1,25 @@
-# Environment & Secrets
+## .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/settings.json
+*.log
+
+## Env
 .env
-.env.*
-!.env.example
+.env.local
+appsettings.Local.json
+appsettings.*.Secret.json
 
-# Dependencies & Build
+## EF Migrations (giữ lại migrations folder nhưng bỏ snapshots temp)
+**/Migrations/**/*.Designer.cs
+
+## Packages
 node_modules/
-dist/
-build/
-target/
-__pycache__/
-*.pyc
-.venv/
+packages/
 
-# Database local volumes & dumps
-pgdata/
-*.dump
-
-# IDE & OS
-.vscode/
-.idea/
+## OS
 .DS_Store
 Thumbs.db
-*.log

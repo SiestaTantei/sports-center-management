@@ -1,0 +1,15 @@
+using SportsCenterManagement.Domain.Entities;
+
+namespace SportsCenterManagement.Domain.Repositories;
+
+public interface IUserRepository : IBaseRepository<User>
+{
+    Task<User?> GetByPhoneAsync(string phone, CancellationToken ct = default);
+    Task<User?> GetByEmailAsync(string email, CancellationToken ct = default);
+    Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default);
+    Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default);
+    Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default);
+    Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        string? keyword, short? roleId, string? status,
+        int page, int pageSize, CancellationToken ct = default);
+}

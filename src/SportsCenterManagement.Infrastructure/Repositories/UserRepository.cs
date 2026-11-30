@@ -1,0 +1,66 @@
+using Microsoft.EntityFrameworkCore;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Repositories;
+using SportsCenterManagement.Infrastructure.Persistence;
+
+namespace SportsCenterManagement.Infrastructure.Repositories;
+
+public sealed class UserRepository(SportsCenterDbContext db)
+    : BaseRepository<User>(db), IUserRepository
+{
+    public async Task<User?> GetByPhoneAsync(string phone, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u => u.Phone == phone, ct);
+
+    public async Task<User?> GetByEmailAsync(string email, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower(), ct);
+
+    public async Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+    public async Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default) =>
+        await Set.AnyAsync(u => u.Phone == phone, ct);
+
+    public async Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default) =>
+        await Set.AnyAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower(), ct);
+
+    public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        string? keyword, short? roleId, string? status,
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = Set.Include(u => u.Role).AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLower();
+            query = query.Where(u =>
+                u.FullName.ToLower().Contains(kw) ||
+                u.Phone.Contains(kw) ||
+                (u.Email != null && u.Email.ToLower().Contains(kw)));
+        }
+
+        if (roleId.HasValue)
+            query = query.Where(u => u.RoleId == roleId.Value);
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(u => u.Status == status);
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
+}

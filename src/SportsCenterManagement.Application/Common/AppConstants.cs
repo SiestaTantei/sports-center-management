@@ -1,0 +1,84 @@
+namespace SportsCenterManagement.Application.Common;
+
+public static class RoleCodes
+{
+    public const string CenterManager = "CENTER_MANAGER";
+    public const string Coach         = "COACH";
+    public const string Member        = "MEMBER";
+    public const string Receptionist  = "RECEPTIONIST";
+}
+
+public static class ErrorCodes
+{
+    // Auth
+    public const string InvalidCredentials = "INVALID_CREDENTIALS";
+    public const string AccountLocked      = "ACCOUNT_LOCKED";
+    public const string AccountInactive    = "ACCOUNT_INACTIVE";
+    public const string TokenExpired       = "TOKEN_EXPIRED";
+
+    // User / Registration
+    public const string PhoneTaken         = "PHONE_TAKEN";
+    public const string EmailTaken         = "EMAIL_TAKEN";
+    public const string UserNotFound       = "USER_NOT_FOUND";
+
+    // Membership
+    public const string PlanNotFound       = "PLAN_NOT_FOUND";
+    public const string PlanInactive       = "PLAN_INACTIVE";
+    public const string SubscriptionNotFound = "SUBSCRIPTION_NOT_FOUND";
+    public const string NoActiveSubscription = "NO_ACTIVE_SUBSCRIPTION";
+
+    // Booking
+    public const string SessionNotFound    = "SESSION_NOT_FOUND";
+    public const string SessionFull        = "SESSION_FULL";
+    public const string SessionCancelled   = "SESSION_CANCELLED";
+    public const string AlreadyBooked      = "ALREADY_BOOKED";
+    public const string BookingNotFound    = "BOOKING_NOT_FOUND";
+
+    // Payment
+    public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";
+    public const string PaymentAlreadyPaid = "PAYMENT_ALREADY_PAID";
+
+    // Generic
+    public const string Forbidden          = "FORBIDDEN";
+    public const string ValidationError    = "VALIDATION_ERROR";
+    public const string Conflict           = "CONFLICT";
+}
+
+public static class UserStatus
+{
+    public const string Active   = "ACTIVE";
+    public const string Inactive = "INACTIVE";
+    public const string Locked   = "LOCKED";
+}
+
+public static class SubscriptionStatus
+{
+    public const string PendingPayment = "PENDING_PAYMENT";
+    public const string Active         = "ACTIVE";
+    public const string Expired        = "EXPIRED";
+    public const string Cancelled      = "CANCELLED";
+}
+
+public static class BookingStatus
+{
+    public const string Booked    = "BOOKED";
+    public const string Cancelled = "CANCELLED";
+    public const string Attended  = "ATTENDED";
+    public const string NoShow    = "NO_SHOW";
+}
+
+public static class PaymentMethod
+{
+    public const string Cash           = "CASH";
+    public const string BankTransfer   = "BANK_TRANSFER";
+    public const string CardPos        = "CARD_POS";
+    public const string OnlineGateway  = "ONLINE_GATEWAY";
+}
+
+public static class PaymentStatus
+{
+    public const string Pending  = "PENDING";
+    public const string Paid     = "PAID";
+    public const string Failed   = "FAILED";
+    public const string Refunded = "REFUNDED";
+}
