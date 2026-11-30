@@ -18,7 +18,16 @@ public sealed class UserRepository(SportsCenterDbContext db)
     public async Task<User?> GetByEmailAsync(string email, CancellationToken ct = default) =>
         await Set
             .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
             .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower(), ct);
+
+    public async Task<User?> GetByGoogleIdAsync(string googleId, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u => u.GoogleId == googleId, ct);
 
     public async Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default) =>
         await Set

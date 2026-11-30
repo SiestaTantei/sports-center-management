@@ -6,8 +6,17 @@ namespace SportsCenterManagement.Application.Services.Interfaces;
 
 public interface IMembershipService
 {
+    // Plans
     Task<ServiceResult<IReadOnlyList<MembershipPlanResponse>>> GetAllActivePlansAsync(CancellationToken ct = default);
-    Task<ServiceResult<MembershipPlanResponse>> CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default);
-    Task<ServiceResult<SubscriptionResponse>> CreateSubscriptionAsync(CreateSubscriptionRequest request, long createdBy, CancellationToken ct = default);
-    Task<ServiceResult<SubscriptionResponse>> GetActiveSubscriptionAsync(long memberId, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<MembershipPlanResponse>>>   GetPlansPagedAsync(int page, int pageSize, bool? isActive, CancellationToken ct = default);
+    Task<ServiceResult<MembershipPlanResponse>>                CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default);
+    Task<ServiceResult<MembershipPlanResponse>>                UpdatePlanAsync(int planId, UpdatePlanRequest request, CancellationToken ct = default);
+
+    // Subscriptions
+    Task<ServiceResult<SubscriptionResponse>>                  CreateSubscriptionAsync(CreateSubscriptionRequest request, long createdBy, CancellationToken ct = default);
+    Task<ServiceResult<SubscriptionResponse>>                  GetSubscriptionByIdAsync(long subscriptionId, CancellationToken ct = default);
+    Task<ServiceResult<SubscriptionResponse>>                  GetActiveSubscriptionAsync(long memberId, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<SubscriptionResponse>>>     GetSubscriptionsPagedAsync(long? memberId, string? status, int page, int pageSize, CancellationToken ct = default);
+    Task<ServiceResult<SubscriptionResponse>>                  ActivateSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
+    Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
 }

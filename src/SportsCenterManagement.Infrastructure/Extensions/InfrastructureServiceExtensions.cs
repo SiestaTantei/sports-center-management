@@ -24,18 +24,20 @@ public static class InfrastructureServiceExtensions
                 npgsql.MigrationsHistoryTable("__ef_migrations", "public")));
 
         // ── Repositories ──────────────────────────────────────────────────────
-        services.AddScoped<IUserRepository,         UserRepository>();
-        // TODO: Tuần 2 — đăng ký thêm khi implement các repo còn lại:
-        // services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+        services.AddScoped<IUserRepository,            UserRepository>();
+        services.AddScoped<IMembershipPlanRepository,  MembershipPlanRepository>();
+        services.AddScoped<ISubscriptionRepository,    SubscriptionRepository>();
+        services.AddScoped<IAuditLogRepository,        AuditLogRepository>();
+        // Flow 2 & 3 — đăng ký khi implement:
         // services.AddScoped<IClassRepository,        ClassRepository>();
         // services.AddScoped<IClassSessionRepository, ClassSessionRepository>();
         // services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
         // services.AddScoped<IPaymentRepository,      PaymentRepository>();
-        // services.AddScoped<IAuditLogRepository,     AuditLogRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────
-        services.AddScoped<IJwtService,      JwtService>();
-        services.AddScoped<IPasswordHasher,  BcryptPasswordHasher>();
+        services.AddScoped<IJwtService,         JwtService>();
+        services.AddScoped<IPasswordHasher,     BcryptPasswordHasher>();
+        services.AddScoped<IGoogleAuthService,  GoogleAuthService>();
 
         return services;
     }

@@ -20,12 +20,14 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.Gender)     .HasColumnName("gender").HasMaxLength(10);
         b.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
         b.Property(x => x.AvatarUrl)  .HasColumnName("avatar_url");
+        b.Property(x => x.GoogleId)   .HasColumnName("google_id").HasMaxLength(128);
         b.Property(x => x.Status)     .HasColumnName("status").HasMaxLength(20).HasDefaultValue("ACTIVE").IsRequired();
         b.Property(x => x.CreatedAt)  .HasColumnName("created_at").HasDefaultValueSql("NOW()");
         b.Property(x => x.UpdatedAt)  .HasColumnName("updated_at").HasDefaultValueSql("NOW()");
 
         b.HasIndex(x => x.Phone).IsUnique().HasDatabaseName("uq_users_phone");
         b.HasIndex(x => x.Email).IsUnique().HasDatabaseName("uq_users_email").HasFilter("email IS NOT NULL");
+        b.HasIndex(x => x.GoogleId).IsUnique().HasDatabaseName("uq_users_google_id").HasFilter("google_id IS NOT NULL");
         b.HasIndex(x => new { x.RoleId, x.Status }).HasDatabaseName("idx_users_role_status");
 
         b.HasOne(x => x.Role)

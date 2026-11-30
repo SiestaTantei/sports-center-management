@@ -8,11 +8,11 @@ public static class ApplicationServiceExtensions
     /// <summary>Đăng ký Application layer services (Business logic) vào DI container.</summary>
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
-        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAuthService,       AuthService>();
+        services.AddScoped<IUserService,       UserService>();
+        services.AddScoped<IMembershipService, MembershipService>();
 
-        // TODO: Tuần 2 — uncomment khi implement các service còn lại
-        // services.AddScoped<IUserService,       UserService>();
-        // services.AddScoped<IMembershipService, MembershipService>();
+        // Flow 2 & 3 — uncomment khi implement:
         // services.AddScoped<IClassService,      ClassService>();
         // services.AddScoped<IBookingService,    BookingService>();
         // services.AddScoped<IPaymentService,    PaymentService>();

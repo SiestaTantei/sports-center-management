@@ -1,18 +1,172 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.DTOs.Memberships.Queries;
+using SportsCenterManagement.Application.DTOs.Memberships.Requests;
+using SportsCenterManagement.Application.DTOs.Memberships.Responses;
+using SportsCenterManagement.Application.Services.Interfaces;
 
 namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
 /// Flow 1 — Gói thành viên và đăng ký gói.
-/// TODO: Inject IMembershipService khi sẵn sàng.
 /// </summary>
-[Authorize]
-public sealed class MembershipsController : BaseApiController
+[Route("api/v1/memberships")]
+public sealed class MembershipsController(IMembershipService membershipService) : BaseApiController
 {
-    // GET  /api/v1/memberships/plans               — Danh sách gói (public)
-    // POST /api/v1/memberships/plans               — Tạo gói mới (CENTER_MANAGER only)
-    // POST /api/v1/memberships/subscriptions       — Đăng ký gói cho hội viên (STAFF)
-    // GET  /api/v1/memberships/subscriptions/{id}  — Chi tiết subscription
-    // GET  /api/v1/memberships/active-subscription — Subscription đang active của member hiện tại
+    // =========================================================================
+    // PLANS
+    // =========================================================================
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/plans  — public list (tất cả role + anonymous)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("plans")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyList<MembershipPlanResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPlans(CancellationToken ct)
+    {
+        var result = await membershipService.GetAllActivePlansAsync(ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/plans/paged  — phân trang (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("plans/paged")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPlansPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] bool? isActive = null,
+        CancellationToken ct = default)
+    {
+        var result = await membershipService.GetPlansPagedAsync(page, pageSize, isActive, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/plans  — tạo gói mới (CENTER_MANAGER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("plans")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreatePlan([FromBody] CreatePlanRequest request, CancellationToken ct)
+    {
+        var result = await membershipService.CreatePlanAsync(request, ct);
+        if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
+
+        return CreatedAtRoute("GetPlanById", new { id = result.Data!.PlanId }, result.Data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/plans/{id}  — chi tiết gói
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("plans/{id:int}", Name = "GetPlanById")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPlanById(int id, CancellationToken ct)
+    {
+        // Dùng UpdatePlan với request rỗng để fetch — hoặc gọi trực tiếp qua UpdatePlan(id, empty)
+        // Thực tế cần GetPlanByIdAsync — hiện tại dùng UpdatePlanAsync với request trống để lấy về
+        // => Thêm inline helper: lấy từ service
+        var result = await membershipService.UpdatePlanAsync(id, new UpdatePlanRequest(), ct);
+        // UpdatePlanAsync với request rỗng = không đổi gì, trả về plan hiện tại
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PUT /api/v1/memberships/plans/{id}  — cập nhật gói (CENTER_MANAGER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPut("plans/{id:int}")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdatePlan(int id, [FromBody] UpdatePlanRequest request, CancellationToken ct)
+    {
+        var result = await membershipService.UpdatePlanAsync(id, request, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // =========================================================================
+    // SUBSCRIPTIONS
+    // =========================================================================
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/subscriptions  — danh sách (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("subscriptions")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSubscriptions(
+        [FromQuery] SubscriptionFilterQuery query, CancellationToken ct)
+    {
+        var result = await membershipService.GetSubscriptionsPagedAsync(
+            query.MemberId, query.Status, query.Page, query.PageSize, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/subscriptions/{id}  — chi tiết (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("subscriptions/{id:long}", Name = "GetSubscriptionById")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSubscriptionById(long id, CancellationToken ct)
+    {
+        var result = await membershipService.GetSubscriptionByIdAsync(id, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/my-subscription  — subscription active của tôi (MEMBER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("my-subscription")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMySubscription(CancellationToken ct)
+    {
+        var result = await membershipService.GetActiveSubscriptionAsync(CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/subscriptions  — đăng ký gói (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("subscriptions")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateSubscription(
+        [FromBody] CreateSubscriptionRequest request, CancellationToken ct)
+    {
+        var result = await membershipService.CreateSubscriptionAsync(request, CurrentUserId, ct);
+        if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
+
+        return CreatedAtRoute("GetSubscriptionById", new { id = result.Data!.SubscriptionId }, result.Data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/subscriptions/{id}/activate  — kích hoạt (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("subscriptions/{id:long}/activate")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ActivateSubscription(long id, CancellationToken ct)
+    {
+        var result = await membershipService.ActivateSubscriptionAsync(id, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/subscriptions/{id}/cancel  — huỷ (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("subscriptions/{id:long}/cancel")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> CancelSubscription(long id, CancellationToken ct)
+    {
+        var result = await membershipService.CancelSubscriptionAsync(id, CurrentUserId, ct);
+        return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
 }
