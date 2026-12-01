@@ -20,19 +20,19 @@ INSERT INTO roles (id, code, name, description, permissions) VALUES
 -- 2. USERS (1 Manager, 2 Receptionists, 3 Coaches, 4 Members)
 INSERT INTO users (id, role_id, phone, email, password_hash, full_name, gender, date_of_birth, status) VALUES
 -- Quản lý
-(1, 1, '0901000001', 'manager@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Nguyễn Minh Quân', 'MALE', '1988-04-12', 'ACTIVE'),
+(1, 1, '0901000001', 'manager@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Nguyễn Minh Quân', 'MALE', '1988-04-12', 'ACTIVE'),
 -- Lễ tân
-(2, 2, '0901000002', 'reception1@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Trần Thu Hà', 'FEMALE', '1999-08-20', 'ACTIVE'),
-(3, 2, '0901000003', 'reception2@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Lê Quốc Bảo', 'MALE', '2000-01-15', 'ACTIVE'),
+(2, 2, '0901000002', 'reception1@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Trần Thu Hà', 'FEMALE', '1999-08-20', 'ACTIVE'),
+(3, 2, '0901000003', 'reception2@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Lê Quốc Bảo', 'MALE', '2000-01-15', 'ACTIVE'),
 -- Huấn luyện viên (Coach)
-(4, 3, '0902000001', 'coach.lan@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Phạm Ngọc Lan', 'FEMALE', '1994-05-10', 'ACTIVE'),
-(5, 3, '0902000002', 'coach.tuan@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Hoàng Anh Tuấn', 'MALE', '1992-11-03', 'ACTIVE'),
-(6, 3, '0902000003', 'coach.khoa@nexussport.vn', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Đặng Đăng Khoa', 'MALE', '1995-07-22', 'ACTIVE'),
+(4, 3, '0902000001', 'coach.lan@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Phạm Ngọc Lan', 'FEMALE', '1994-05-10', 'ACTIVE'),
+(5, 3, '0902000002', 'coach.tuan@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Hoàng Anh Tuấn', 'MALE', '1992-11-03', 'ACTIVE'),
+(6, 3, '0902000003', 'coach.khoa@nexussport.vn', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Đặng Đăng Khoa', 'MALE', '1995-07-22', 'ACTIVE'),
 -- Hội viên (Member)
-(7, 4, '0913000001', 'vy.nguyen@gmail.com', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Nguyễn Thảo Vy', 'FEMALE', '1998-03-18', 'ACTIVE'),
-(8, 4, '0913000002', 'hung.pham@gmail.com', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Phạm Gia Hưng', 'MALE', '1996-09-25', 'ACTIVE'),
-(9, 4, '0913000003', 'mai.le@gmail.com', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Lê Phương Mai', 'FEMALE', '2001-12-05', 'ACTIVE'),
-(10, 4, '0913000004', 'nam.vu@gmail.com', '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Vũ Hải Nam', 'MALE', '1990-06-30', 'ACTIVE');
+(7, 4, '0913000001', 'vy.nguyen@gmail.com', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Nguyễn Thảo Vy', 'FEMALE', '1998-03-18', 'ACTIVE'),
+(8, 4, '0913000002', 'hung.pham@gmail.com', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Phạm Gia Hưng', 'MALE', '1996-09-25', 'ACTIVE'),
+(9, 4, '0913000003', 'mai.le@gmail.com', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Lê Phương Mai', 'FEMALE', '2001-12-05', 'ACTIVE'),
+(10, 4, '0913000004', 'nam.vu@gmail.com', '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi', 'Vũ Hải Nam', 'MALE', '1990-06-30', 'ACTIVE');
 
 -- 3. COACH PROFILES
 INSERT INTO coach_profiles (user_id, bio, specialties, certifications, experience_years) VALUES
