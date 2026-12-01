@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Domain.Repositories;
+using SportsCenterManagement.Infrastructure.Payments;
 using SportsCenterManagement.Infrastructure.Persistence;
 using SportsCenterManagement.Infrastructure.Repositories;
 using SportsCenterManagement.Infrastructure.Security;
@@ -11,7 +13,7 @@ namespace SportsCenterManagement.Infrastructure.Extensions;
 
 public static class InfrastructureServiceExtensions
 {
-    /// <summary>Đăng ký EF Core, Repositories và Security services vào DI container.</summary>
+    /// <summary>Đăng ký EF Core, Unit of Work, Repositories, Security và Payment gateway vào DI container.</summary>
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services, IConfiguration configuration)
     {
@@ -23,21 +25,42 @@ public static class InfrastructureServiceExtensions
             options.UseNpgsql(connectionString, npgsql =>
                 npgsql.MigrationsHistoryTable("__ef_migrations", "public")));
 
+        // ── Unit of Work — transaction dùng chung cho mọi repository trong 1 request ──
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+
         // ── Repositories ──────────────────────────────────────────────────────
         services.AddScoped<IUserRepository,            UserRepository>();
         services.AddScoped<IMembershipPlanRepository,  MembershipPlanRepository>();
         services.AddScoped<ISubscriptionRepository,    SubscriptionRepository>();
         services.AddScoped<IAuditLogRepository,        AuditLogRepository>();
-        // Flow 2 & 3 — đăng ký khi implement:
+
+        // Flow 3 — Payment, Invoice & Report
+        services.AddScoped<IPaymentRepository,         PaymentRepository>();
+        services.AddScoped<IInvoiceRepository,         InvoiceRepository>();
+        services.AddScoped<IReportRepository,          ReportRepository>();
+
+        // Flow 2 — đăng ký khi implement:
         // services.AddScoped<IClassRepository,        ClassRepository>();
         // services.AddScoped<IClassSessionRepository, ClassSessionRepository>();
         // services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
-        // services.AddScoped<IPaymentRepository,      PaymentRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────
         services.AddScoped<IJwtService,         JwtService>();
         services.AddScoped<IPasswordHasher,     BcryptPasswordHasher>();
         services.AddScoped<IGoogleAuthService,  GoogleAuthService>();
+
+        // ── Payment gateway — chọn bằng Payment:Gateway ("Mock" | "VietQr") ──
+        var paymentOptions = configuration.GetSection(PaymentOptions.SectionName).Get<PaymentOptions>()
+            ?? new PaymentOptions();
+        services.AddSingleton(paymentOptions);
+
+        if (paymentOptions.IsVietQr)
+        {
+            VietQrPaymentGateway.EnsureConfigured(paymentOptions.VietQr);   // sai cấu hình ⇒ dừng ngay khi khởi động
+            services.AddSingleton<IPaymentGateway, VietQrPaymentGateway>();
+        }
+        else
+            services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
 
         return services;
     }

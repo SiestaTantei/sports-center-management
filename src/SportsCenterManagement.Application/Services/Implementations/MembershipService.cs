@@ -216,37 +216,8 @@ public sealed class MembershipService(
             PagedResult<SubscriptionResponse>.From(responses, total, page, pageSize));
     }
 
-    // -------------------------------------------------------------------------
-    // Subscriptions — activate (after payment confirmed)
-    // -------------------------------------------------------------------------
-    public async Task<ServiceResult<SubscriptionResponse>> ActivateSubscriptionAsync(
-        long subscriptionId, long actorId, CancellationToken ct = default)
-    {
-        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
-        if (sub is null)
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
-
-        if (sub.Status != SubscriptionStatus.PendingPayment)
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.Conflict, $"Không thể kích hoạt: trạng thái hiện tại là '{sub.Status}'.");
-
-        sub.Status    = SubscriptionStatus.Active;
-        sub.UpdatedAt = DateTimeOffset.UtcNow;
-        subRepo.Update(sub);
-        await subRepo.SaveChangesAsync(ct);
-
-        await auditLogRepo.LogAsync(
-            actorId:    actorId,
-            action:     "ACTIVATE_SUBSCRIPTION",
-            entityType: "Subscription",
-            entityId:   subscriptionId.ToString(),
-            oldValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.PendingPayment }),
-            newValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.Active }),
-            ct:         ct);
-
-        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
-    }
+    // Subscriptions — activate: đã chuyển sang PaymentService.ConfirmPaidAsync
+    // (gói chỉ ACTIVE khi có payment PAID + hoá đơn, trong cùng 1 transaction).
 
     // -------------------------------------------------------------------------
     // Subscriptions — cancel

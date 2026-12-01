@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cổng thanh toán giả lập</title>
+  <style>
+    :root {
+      --bg: #f3f5f9; --card: #ffffff; --text: #1d2433; --muted: #6b7489;
+      --brand: #0b6bcb; --ok: #138a4b; --bad: #c62f2f; --line: #e3e7ef; --warn-bg: #fff6df; --warn: #8a5a00;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           background: var(--bg); color: var(--text); }
+    .wrap { max-width: 440px; margin: 0 auto; padding: 24px 16px 40px; }
+    .banner { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 14px;
+              font-size: 13px; margin-bottom: 16px; }
+    .card { background: var(--card); border-radius: 16px; box-shadow: 0 6px 24px rgba(20,30,60,.08); overflow: hidden; }
+    .head { background: var(--brand); color: #fff; padding: 18px 20px; }
+    .head small { opacity: .85; display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+    .head strong { font-size: 18px; }
+    .body { padding: 20px; }
+    .amount { font-size: 32px; font-weight: 700; text-align: center; margin: 4px 0 2px; }
+    .desc { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 16px; word-break: break-word; }
+    .qr { display: block; width: 220px; height: 220px; margin: 0 auto 8px; image-rendering: pixelated;
+          border: 1px solid var(--line); border-radius: 12px; }
+    .timer { text-align: center; font-size: 14px; color: var(--muted); margin-bottom: 16px; }
+    .timer b { color: var(--text); font-variant-numeric: tabular-nums; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0 0 20px; font-size: 14px; }
+    dt { color: var(--muted); } dd { margin: 0; text-align: right; font-weight: 500; word-break: break-all; }
+    .btns { display: grid; gap: 10px; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 14px; cursor: pointer; }
+    .pay { background: var(--ok); color: #fff; }
+    .fail { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .result { text-align: center; padding: 28px 20px; }
+    .result .icon { font-size: 48px; line-height: 1; }
+    .result h2 { margin: 12px 0 6px; font-size: 20px; }
+    .result p { color: var(--muted); margin: 0; font-size: 14px; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="banner">⚠ Môi trường GIẢ LẬP — không có tiền thật được chuyển.</div>
+
+    <div class="card">
+      <div class="head">
+        <small>Thanh toán cho</small>
+        <strong id="merchant">…</strong>
+      </div>
+
+      <div id="checkout" class="body">
+        <div class="amount" id="amount">…</div>
+        <div class="desc" id="desc"></div>
+        <img class="qr" id="qr" alt="Mã QR thanh toán" />
+        <div class="timer">Đơn hết hạn sau <b id="countdown">--:--</b></div>
+        <dl>
+          <dt>Mã giao dịch</dt><dd id="code"></dd>
+          <dt>Khách hàng</dt><dd id="customer"></dd>
+        </dl>
+        <div class="btns">
+          <button class="pay" id="btnPay">✓ Xác nhận thanh toán thành công</button>
+          <button class="fail" id="btnFail">✕ Giả lập thanh toán thất bại</button>
+        </div>
+      </div>
+
+      <div id="result" class="result hidden">
+        <div class="icon" id="resultIcon"></div>
+        <h2 id="resultTitle"></h2>
+        <p id="resultText"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const code = new URLSearchParams(location.search).get("code");
+    const api  = `/api/v1/mock-gateway/payments/${encodeURIComponent(code || "")}`;
+    const $    = (id) => document.getElementById(id);
+    const vnd  = (n) => Number(n).toLocaleString("vi-VN") + " ₫";
+    let timer;
+
+    function showResult(kind, title, text) {
+      clearInterval(timer);
+      $("checkout").classList.add("hidden");
+      $("result").classList.remove("hidden");
+      $("resultIcon").textContent = kind === "ok" ? "✅" : "❌";
+      $("resultTitle").textContent = title;
+      $("resultTitle").className = kind;
+      $("resultText").textContent = text;
+    }
+
+    function startCountdown(expiresAt) {
+      const end = new Date(expiresAt).getTime();
+      const tick = () => {
+        const left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+        $("countdown").textContent =
+          String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+        if (left === 0) showResult("bad", "Đơn đã hết hạn", "Vui lòng quay lại ứng dụng và tạo đơn mới.");
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+    }
+
+    async function load() {
+      if (!code) return showResult("bad", "Thiếu mã giao dịch", "Đường dẫn không hợp lệ.");
+      const res  = await fetch(api);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) return showResult("bad", "Không tìm thấy giao dịch", body.message || "");
+
+      const p = body.data;
+      $("merchant").textContent = p.merchantName;
+      $("amount").textContent   = vnd(p.amount);
+      $("desc").textContent     = p.description;
+      $("qr").src               = p.qrCodeDataUrl;
+      $("code").textContent     = p.paymentCode;
+      $("customer").textContent = p.maskedCustomerName;
+
+      if (p.status === "PAID")   return showResult("ok",  "Giao dịch đã được thanh toán", "Bạn có thể đóng trang này.");
+      if (p.status !== "PENDING") return showResult("bad", "Giao dịch không còn hiệu lực", `Trạng thái: ${p.status}`);
+      startCountdown(p.expiresAt);
+    }
+
+    async function simulate(result) {
+      $("btnPay").disabled = $("btnFail").disabled = true;
+      try {
+        const res  = await fetch(`${api}/simulate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ result }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.success) return showResult("bad", "Không thể xử lý", body.message || `HTTP ${res.status}`);
+
+        if (body.data.status === "PAID")
+          showResult("ok", "Thanh toán thành công", `Đã thanh toán ${vnd(body.data.amount)}. Quay lại ứng dụng để xem hoá đơn.`);
+        else
+          showResult("bad", "Thanh toán thất bại", "Giao dịch đã bị huỷ. Bạn có thể tạo đơn mới trong ứng dụng.");
+      } catch (e) {
+        showResult("bad", "Lỗi kết nối", String(e));
+      }
+    }
+
+    $("btnPay").onclick  = () => simulate("SUCCESS");
+    $("btnFail").onclick = () => simulate("FAILED");
+    load();
+  </script>
+</body>
+</html>

@@ -15,6 +15,7 @@ builder.Services.AddSwaggerWithJwt();
 
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddBackgroundJobs();
 
 builder.Services.AddCors(options =>
     options.AddPolicy("Frontend", policy => policy
@@ -37,8 +38,9 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseCors("Frontend");
 app.UseExceptionHandler();
+app.UseStaticFiles();   // wwwroot/ — trang cổng thanh toán giả lập (/mock-gateway/pay.html)
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 

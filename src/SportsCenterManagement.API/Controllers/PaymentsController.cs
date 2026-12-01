@@ -1,16 +1,130 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.DTOs.Payments.Queries;
+using SportsCenterManagement.Application.DTOs.Payments.Requests;
+using SportsCenterManagement.Application.DTOs.Payments.Responses;
+using SportsCenterManagement.Application.Services.Interfaces;
 
 namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
-/// Flow 3 — Ghi nhận thanh toán và xuất hoá đơn.
-/// TODO: Inject IPaymentService khi sẵn sàng.
+/// Flow 3 — Thanh toán & hoá đơn.
+///   Member : checkout online (QR), xem giao dịch / hoá đơn của mình, huỷ đơn đang chờ.
+///   Staff  : thu tiền tại quầy (1 bước, in hoá đơn ngay), tra cứu giao dịch.
+///   Manager: hoàn tiền.
+///   Gateway: IPN callback (có chữ ký).
 /// </summary>
-[Authorize(Policy = "RequireStaff")]
-public sealed class PaymentsController : BaseApiController
+[Route("api/v1/payments")]
+public sealed class PaymentsController(IPaymentService paymentService) : BaseApiController
 {
-    // POST /api/v1/payments                     — Ghi nhận thanh toán (RECEPTIONIST / CENTER_MANAGER)
-    // GET  /api/v1/payments                     — Danh sách giao dịch (phân trang, lọc)
-    // GET  /api/v1/payments/{id}/invoice        — Xuất hoá đơn theo payment
+    // =========================================================================
+    // MEMBER
+    // =========================================================================
+
+    // POST /api/v1/payments/checkout — tạo đơn mua/gia hạn gói, trả QR thanh toán
+    [HttpPost("checkout")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(CheckoutResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Checkout([FromBody] CreateCheckoutRequest request, CancellationToken ct)
+    {
+        var result = await paymentService.CheckoutAsync(request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // GET /api/v1/payments/my — lịch sử giao dịch của tôi
+    [HttpGet("my")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMine(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        var result = await paymentService.GetMyPaymentsAsync(CurrentUserId, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // =========================================================================
+    // STAFF (CENTER_MANAGER, RECEPTIONIST)
+    // =========================================================================
+
+    // POST /api/v1/payments/counter — thu tiền tại quầy: tạo đơn → PAID → hoá đơn (1 bước)
+    [HttpPost("counter")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(CounterPaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RecordCounterPayment([FromBody] CreatePaymentRequest request, CancellationToken ct)
+    {
+        var result = await paymentService.RecordCounterPaymentAsync(request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // GET /api/v1/payments — danh sách giao dịch (lọc member/status/method/ngày)
+    [HttpGet]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPaged([FromQuery] PaymentFilterQuery query, CancellationToken ct)
+    {
+        var result = await paymentService.GetPagedAsync(query, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // =========================================================================
+    // DÙNG CHUNG — Member chỉ truy cập được giao dịch của chính mình
+    // =========================================================================
+
+    // GET /api/v1/payments/{id} — chi tiết (FE poll endpoint này để biết đã thanh toán chưa)
+    [HttpGet("{id:long}")]
+    [Authorize]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetById(long id, CancellationToken ct)
+    {
+        var result = await paymentService.GetByIdAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // GET /api/v1/payments/{id}/invoice — hoá đơn để hiển thị / in
+    [HttpGet("{id:long}/invoice")]
+    [Authorize]
+    [ProducesResponseType(typeof(InvoiceResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetInvoice(long id, CancellationToken ct)
+    {
+        var result = await paymentService.GetInvoiceByPaymentAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // POST /api/v1/payments/{id}/cancel — huỷ đơn đang chờ thanh toán
+    [HttpPost("{id:long}/cancel")]
+    [Authorize]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CancelPending(long id, CancellationToken ct)
+    {
+        var result = await paymentService.CancelPendingAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // =========================================================================
+    // CENTER_MANAGER
+    // =========================================================================
+
+    // POST /api/v1/payments/{id}/refund — hoàn tiền (bắt buộc lý do), huỷ gói tương ứng
+    [HttpPost("{id:long}/refund")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Refund(long id, [FromBody] RefundPaymentRequest request, CancellationToken ct)
+    {
+        var result = await paymentService.RefundAsync(id, request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // =========================================================================
+    // PAYMENT GATEWAY
+    // =========================================================================
+
+    // POST /api/v1/payments/gateway/ipn — cổng thanh toán gọi về (xác thực bằng chữ ký HMAC, không dùng JWT)
+    [HttpPost("gateway/ipn")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GatewayIpn([FromBody] GatewayCallbackRequest request, CancellationToken ct)
+    {
+        var result = await paymentService.HandleGatewayCallbackAsync(request, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
 }

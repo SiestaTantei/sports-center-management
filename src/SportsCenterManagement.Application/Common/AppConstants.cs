@@ -37,6 +37,13 @@ public static class ErrorCodes
     // Payment
     public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";
     public const string PaymentAlreadyPaid = "PAYMENT_ALREADY_PAID";
+    public const string PaymentStatusConflict      = "PAYMENT_STATUS_CONFLICT";      // 409 — trạng thái không cho phép thao tác
+    public const string PaymentExpired             = "PAYMENT_EXPIRED";              // 400 — quá hạn chờ thanh toán
+    public const string SubscriptionStatusConflict = "SUBSCRIPTION_STATUS_CONFLICT"; // 409
+    public const string AmountReceivedInsufficient = "AMOUNT_RECEIVED_INSUFFICIENT"; // 400 — khách đưa thiếu tiền
+    public const string GatewaySignatureInvalid    = "GATEWAY_SIGNATURE_INVALID";    // 400 — callback giả mạo
+    public const string InvoiceNotFound            = "INVOICE_NOT_FOUND";
+    public const string GatewaySimulationDisabled  = "GATEWAY_SIMULATION_DISABLED";  // 400 — đang dùng VietQR thật
 
     // Generic
     public const string Forbidden          = "FORBIDDEN";

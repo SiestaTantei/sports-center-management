@@ -17,6 +17,5 @@ public interface IMembershipService
     Task<ServiceResult<SubscriptionResponse>>                  GetSubscriptionByIdAsync(long subscriptionId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  GetActiveSubscriptionAsync(long memberId, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<SubscriptionResponse>>>     GetSubscriptionsPagedAsync(long? memberId, string? status, int page, int pageSize, CancellationToken ct = default);
-    Task<ServiceResult<SubscriptionResponse>>                  ActivateSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
     Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
 }

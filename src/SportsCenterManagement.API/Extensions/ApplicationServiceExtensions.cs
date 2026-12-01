@@ -1,3 +1,4 @@
+using SportsCenterManagement.API.BackgroundJobs;
 using SportsCenterManagement.Application.Services.Implementations;
 using SportsCenterManagement.Application.Services.Interfaces;
 
@@ -12,12 +13,21 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IUserService,       UserService>();
         services.AddScoped<IMembershipService, MembershipService>();
 
-        // Flow 2 & 3 — uncomment khi implement:
+        // Flow 3 — Payment, Invoice & Report
+        services.AddScoped<IPaymentService,    PaymentService>();
+        services.AddScoped<IReportService,     ReportService>();
+
+        // Flow 2 — uncomment khi implement:
         // services.AddScoped<IClassService,      ClassService>();
         // services.AddScoped<IBookingService,    BookingService>();
-        // services.AddScoped<IPaymentService,    PaymentService>();
-        // services.AddScoped<IReportService,     ReportService>();
 
+        return services;
+    }
+
+    /// <summary>Job chạy nền: huỷ đơn online quá hạn + chuyển gói hết hạn sang EXPIRED.</summary>
+    public static IServiceCollection AddBackgroundJobs(this IServiceCollection services)
+    {
+        services.AddHostedService<PaymentMaintenanceJob>();
         return services;
     }
 }
