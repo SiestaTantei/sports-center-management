@@ -3,82 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Test Google Login — Sports Center API</title>
+  <title>SCMS — Sports Center Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .card { width: 100%; max-width: 520px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
-    h1 { margin: 0 0 6px; font-size: 20px; }
-    p { margin: 0 0 18px; color: #94a3b8; font-size: 13px; }
-    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px; }
-    input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; margin-bottom: 14px; font-size: 13px; }
-    .gsi-wrap { display: flex; justify-content: center; padding: 12px; background: #0f172a; border-radius: 8px; border: 1px dashed #475569; margin-bottom: 16px; }
-    pre { margin: 0; padding: 12px; background: #020617; border: 1px solid #334155; border-radius: 8px; font-size: 12px; overflow-x: auto; max-height: 280px; white-space: pre-wrap; word-break: break-all; }
-    .status { font-size: 12px; margin-bottom: 8px; font-weight: 600; }
-    .ok { color: #4ade80; }
-    .err { color: #f87171; }
-  </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Test Đăng nhập Google</h1>
-    <p>Gửi <code>idToken</code> từ Google Identity Services tới <code>POST /api/v1/auth/google</code>.</p>
-
-    <label for="apiBase">API Base URL</label>
-    <input id="apiBase" type="text" value="http://localhost:5158" />
-
-    <label for="clientId">Google Client ID</label>
-    <input id="clientId" type="text" value="1018340560483-24evha48hj15khu038ui9eps4lh3tddg.apps.googleusercontent.com" />
-
-    <div class="gsi-wrap">
-      <div id="g_id_onload"
-           data-client_id="1018340560483-24evha48hj15khu038ui9eps4lh3tddg.apps.googleusercontent.com"
-           data-callback="handleGoogleCredential"
-           data-auto_prompt="false">
-      </div>
-      <div class="g_id_signin"
-           data-type="standard"
-           data-size="large"
-           data-theme="outline"
-           data-text="sign_in_with"
-           data-shape="rectangular">
-      </div>
-    </div>
-
-    <div id="status" class="status">Chờ đăng nhập Google...</div>
-    <pre id="output">{}</pre>
-  </div>
-
-  <script>
-    window.handleGoogleCredential = async function (response) {
-      const apiBase = document.getElementById('apiBase').value.trim().replace(/\/$/, '');
-      const statusEl = document.getElementById('status');
-      const outputEl = document.getElementById('output');
-
-      statusEl.className = 'status';
-      statusEl.textContent = 'Đang gửi idToken lên backend...';
-
-      try {
-        const res = await fetch(`${apiBase}/api/v1/auth/google`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            idToken: response.credential,
-            deviceInfo: navigator.userAgent
-          })
-        });
-
-        const data = await res.json();
-        statusEl.className = res.ok ? 'status ok' : 'status err';
-        statusEl.textContent = res.ok ? `Thành công (${res.status})` : `Lỗi (${res.status})`;
-        outputEl.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        statusEl.className = 'status err';
-        statusEl.textContent = 'Không kết nối được API';
-        outputEl.textContent = String(err);
-      }
-    };
-  </script>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
