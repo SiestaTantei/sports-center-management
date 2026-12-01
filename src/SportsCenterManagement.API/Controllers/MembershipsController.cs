@@ -56,7 +56,7 @@ public sealed class MembershipsController(IMembershipService membershipService) 
         var result = await membershipService.CreatePlanAsync(request, ct);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
 
-        return CreatedAtRoute("GetPlanById", new { id = result.Data!.PlanId }, result.Data);
+        return CreatedResult("GetPlanById", new { id = result.Data!.PlanId }, result.Data!);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -68,11 +68,7 @@ public sealed class MembershipsController(IMembershipService membershipService) 
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPlanById(int id, CancellationToken ct)
     {
-        // Dùng UpdatePlan với request rỗng để fetch — hoặc gọi trực tiếp qua UpdatePlan(id, empty)
-        // Thực tế cần GetPlanByIdAsync — hiện tại dùng UpdatePlanAsync với request trống để lấy về
-        // => Thêm inline helper: lấy từ service
-        var result = await membershipService.UpdatePlanAsync(id, new UpdatePlanRequest(), ct);
-        // UpdatePlanAsync với request rỗng = không đổi gì, trả về plan hiện tại
+        var result = await membershipService.GetPlanByIdAsync(id, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

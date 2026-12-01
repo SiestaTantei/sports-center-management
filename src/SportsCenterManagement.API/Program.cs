@@ -27,15 +27,13 @@ builder.Services.AddCors(options =>
 // ── Build ─────────────────────────────────────────────────────────────────────
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Swagger luôn bật để chạy app là xem/test API được ngay
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sports Center Management API v1");
-        c.RoutePrefix = "swagger";
-    });
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sports Center Management API v1");
+    c.RoutePrefix = "swagger";
+});
 
 app.UseCors("Frontend");
 app.UseExceptionHandler();
@@ -50,6 +48,9 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
     version   = "1.0.0",
     timestamp = DateTimeOffset.UtcNow,
 })).AllowAnonymous();
+
+// Mở trang gốc là vào thẳng Swagger
+app.MapGet("/", () => Results.Redirect("/swagger"));
 
 app.MapControllers();
 app.Run();

@@ -72,7 +72,8 @@ public sealed class AuthService(
         LoginRequest request, CancellationToken ct = default)
     {
         var user = await userRepo.GetByEmailAsync(request.Email.Trim(), ct);
-        if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash)
+            || !passwordHasher.Verify(request.Password, user.PasswordHash))
             return ServiceResult<AuthResponse>.Failure(
                 ErrorCodes.InvalidCredentials, "Email hoặc mật khẩu không đúng.");
 
@@ -124,7 +125,7 @@ public sealed class AuthService(
             var now = DateTimeOffset.UtcNow;
             user = new User
             {
-                RoleId       = 3, // MEMBER
+                RoleId       = 4, // MEMBER
                 Phone        = $"GG_{googleUser.GoogleId[..10]}", // placeholder, chưa có SĐT
                 Email        = googleUser.Email,
                 PasswordHash = passwordHasher.Hash(Guid.NewGuid().ToString()), // random, không dùng được

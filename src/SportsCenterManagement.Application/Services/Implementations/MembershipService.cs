@@ -32,13 +32,13 @@ public sealed class MembershipService(
     public async Task<ServiceResult<PagedResult<MembershipPlanResponse>>> GetPlansPagedAsync(
         int page, int pageSize, bool? isActive, CancellationToken ct = default)
     {
-        var all = isActive.HasValue
-            ? (await planRepo.GetAllActiveAsync(ct))
-                .Where(p => p.IsActive == isActive.Value).ToList()
-            : (await planRepo.GetAllActiveAsync(ct));
+        IEnumerable<MembershipPlan> all = await planRepo.GetAllAsync(ct);
+        if (isActive.HasValue)
+            all = all.Where(p => p.IsActive == isActive.Value);
+        var filtered = all.ToList();
 
-        var totalCount = all.Count;
-        var items = all
+        var totalCount = filtered.Count;
+        var items = filtered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(MembershipMapper.ToPlanResponse)
@@ -46,6 +46,18 @@ public sealed class MembershipService(
 
         return ServiceResult<PagedResult<MembershipPlanResponse>>.Success(
             PagedResult<MembershipPlanResponse>.From(items, totalCount, page, pageSize));
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — get by id (read-only)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<MembershipPlanResponse>> GetPlanByIdAsync(
+        int planId, CancellationToken ct = default)
+    {
+        var plan = await planRepo.GetByIdAsync(planId, ct);
+        return plan is null
+            ? ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.")
+            : ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
     }
 
     // -------------------------------------------------------------------------

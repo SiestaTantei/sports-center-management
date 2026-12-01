@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Auth.Requests;
 using SportsCenterManagement.Application.DTOs.Auth.Responses;
 using SportsCenterManagement.Application.Services.Interfaces;
@@ -25,7 +26,7 @@ public sealed class AuthController(IAuthService authService) : BaseApiController
     {
         var result = await authService.RegisterAsync(request, ct);
         return result.IsSuccess
-            ? StatusCode(StatusCodes.Status201Created, result.Data!)
+            ? StatusCode(StatusCodes.Status201Created, ApiResponse<AuthResponse>.Ok(result.Data!))
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

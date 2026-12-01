@@ -44,13 +44,16 @@ public abstract class BaseApiController : ControllerBase
 
         return errorCode switch
         {
-            var c when c.Contains("NOT_FOUND")   => NotFound(body),
-            var c when c.Contains("FORBIDDEN")   => StatusCode(403, body),
+            var c when c.Contains("NOT_FOUND")           => NotFound(body),
+            var c when c.Contains("INVALID_CREDENTIALS") => Unauthorized(body),
+            var c when c.Contains("UNAUTHORIZED")        => Unauthorized(body),
+            var c when c.Contains("FORBIDDEN") ||
+                       c.Contains("ACCOUNT_LOCKED") ||
+                       c.Contains("ACCOUNT_INACTIVE")     => StatusCode(403, body),
             var c when c.Contains("CONFLICT") ||
                        c.Contains("TAKEN") ||
-                       c.Contains("ALREADY")     => Conflict(body),
-            var c when c.Contains("UNAUTHORIZED") => Unauthorized(body),
-            _                                     => BadRequest(body),
+                       c.Contains("ALREADY")             => Conflict(body),
+            _                                            => BadRequest(body),
         };
     }
 }

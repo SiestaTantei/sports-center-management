@@ -23,7 +23,7 @@ public sealed class RegisterRequest
     [MaxLength(20)]
     public string? Phone { get; init; }
 
-    [RegularExpression(@"MALE|FEMALE|OTHER")]
+    [RegularExpression(@"^(MALE|FEMALE|OTHER)$")]
     public string? Gender { get; init; }
 
     public DateOnly? DateOfBirth { get; init; }

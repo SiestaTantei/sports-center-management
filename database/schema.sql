@@ -283,6 +283,8 @@ CREATE TABLE audit_logs (
 
 CREATE INDEX idx_users_role_status ON users(role_id, status);
 CREATE INDEX idx_users_fullname_lower ON users(LOWER(full_name));
+-- Unique không phân biệt hoa/thường cho email + tăng tốc truy vấn lower(email) khi đăng nhập
+CREATE UNIQUE INDEX uq_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
 
 CREATE INDEX idx_subscriptions_member_status_dates
     ON subscriptions(member_id, status, start_date, end_date);

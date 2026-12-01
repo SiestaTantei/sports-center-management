@@ -9,7 +9,7 @@ namespace SportsCenterManagement.Application.DTOs.Users.Requests;
 public sealed class CreateUserRequest
 {
     [Required]
-    [RegularExpression(@"CENTER_MANAGER|COACH|MEMBER|RECEPTIONIST",
+    [RegularExpression(@"^(CENTER_MANAGER|COACH|MEMBER|RECEPTIONIST)$",
         ErrorMessage = "roleCode phải là CENTER_MANAGER, COACH, MEMBER hoặc RECEPTIONIST.")]
     public string RoleCode { get; init; } = default!;
 
@@ -32,7 +32,7 @@ public sealed class CreateUserRequest
     [MaxLength(120)]
     public string FullName { get; init; } = default!;
 
-    [RegularExpression(@"MALE|FEMALE|OTHER", ErrorMessage = "gender phải là MALE, FEMALE hoặc OTHER.")]
+    [RegularExpression(@"^(MALE|FEMALE|OTHER)$", ErrorMessage = "gender phải là MALE, FEMALE hoặc OTHER.")]
     public string? Gender { get; init; }
 
     public DateOnly? DateOfBirth { get; init; }

@@ -35,9 +35,9 @@ public sealed class UserService(
         short? roleId = query.RoleCode switch
         {
             RoleCodes.CenterManager => 1,
-            RoleCodes.Coach         => 2,
-            RoleCodes.Member        => 3,
-            RoleCodes.Receptionist  => 4,
+            RoleCodes.Receptionist  => 2,
+            RoleCodes.Coach         => 3,
+            RoleCodes.Member        => 4,
             _                       => null,
         };
 

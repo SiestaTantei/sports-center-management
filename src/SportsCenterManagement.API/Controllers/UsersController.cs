@@ -73,7 +73,7 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
         var result = await userService.RegisterMemberAsync(request, ct);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
 
-        return CreatedAtRoute("GetUserById", new { id = result.Data!.UserId }, result.Data);
+        return CreatedResult("GetUserById", new { id = result.Data!.UserId }, result.Data!);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

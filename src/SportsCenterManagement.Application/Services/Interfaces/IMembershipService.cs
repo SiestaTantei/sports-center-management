@@ -9,6 +9,7 @@ public interface IMembershipService
     // Plans
     Task<ServiceResult<IReadOnlyList<MembershipPlanResponse>>> GetAllActivePlansAsync(CancellationToken ct = default);
     Task<ServiceResult<PagedResult<MembershipPlanResponse>>>   GetPlansPagedAsync(int page, int pageSize, bool? isActive, CancellationToken ct = default);
+    Task<ServiceResult<MembershipPlanResponse>>                GetPlanByIdAsync(int planId, CancellationToken ct = default);
     Task<ServiceResult<MembershipPlanResponse>>                CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default);
     Task<ServiceResult<MembershipPlanResponse>>                UpdatePlanAsync(int planId, UpdatePlanRequest request, CancellationToken ct = default);
 

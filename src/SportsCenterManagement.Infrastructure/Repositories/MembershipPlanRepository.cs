@@ -8,6 +8,11 @@ namespace SportsCenterManagement.Infrastructure.Repositories;
 public sealed class MembershipPlanRepository(SportsCenterDbContext db)
     : BaseRepository<MembershipPlan>(db), IMembershipPlanRepository
 {
+    public async Task<IReadOnlyList<MembershipPlan>> GetAllAsync(CancellationToken ct = default) =>
+        await Set
+            .OrderBy(p => p.Price)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<MembershipPlan>> GetAllActiveAsync(CancellationToken ct = default) =>
         await Set
             .Where(p => p.IsActive)
