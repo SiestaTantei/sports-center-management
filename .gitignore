@@ -12,6 +12,7 @@ obj/
 .env.local
 appsettings.Local.json
 appsettings.*.Secret.json
+appsettings.Development.json
 
 ## EF Migrations (giữ lại migrations folder nhưng bỏ snapshots temp)
 **/Migrations/**/*.Designer.cs
