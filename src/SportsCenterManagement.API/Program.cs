@@ -38,6 +38,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("Frontend");
+app.UseStaticFiles();
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();

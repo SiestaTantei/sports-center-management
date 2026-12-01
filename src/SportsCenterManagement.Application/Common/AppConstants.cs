@@ -27,6 +27,20 @@ public static class ErrorCodes
     public const string SubscriptionNotFound = "SUBSCRIPTION_NOT_FOUND";
     public const string NoActiveSubscription = "NO_ACTIVE_SUBSCRIPTION";
 
+    // Catalog & Schedule
+    public const string SportNotFound        = "SPORT_NOT_FOUND";
+    public const string SportInactive        = "SPORT_INACTIVE";
+    public const string RoomNotFound         = "ROOM_NOT_FOUND";
+    public const string RoomInactive         = "ROOM_INACTIVE";
+    public const string CapacityExceeded     = "CAPACITY_EXCEEDED";
+    public const string ClassNotFound        = "CLASS_NOT_FOUND";
+    public const string ClassInactive        = "CLASS_INACTIVE";
+    public const string CoachInvalid         = "COACH_INVALID";
+    public const string RoomConflict         = "ROOM_CONFLICT";
+    public const string CoachConflict        = "COACH_CONFLICT";
+    public const string ScheduleConflict     = "SCHEDULE_CONFLICT";
+    public const string SessionInvalidStatus = "SESSION_INVALID_STATUS";
+
     // Booking
     public const string SessionNotFound    = "SESSION_NOT_FOUND";
     public const string SessionFull        = "SESSION_FULL";
@@ -81,4 +95,33 @@ public static class PaymentStatus
     public const string Paid     = "PAID";
     public const string Failed   = "FAILED";
     public const string Refunded = "REFUNDED";
+}
+
+public static class RoomStatus
+{
+    public const string Active      = "ACTIVE";
+    public const string Maintenance = "MAINTENANCE";
+    public const string Inactive    = "INACTIVE";
+}
+
+public static class ClassStatus
+{
+    public const string Active   = "ACTIVE";
+    public const string Inactive = "INACTIVE";
+}
+
+public static class ClassLevel
+{
+    public const string Beginner     = "BEGINNER";
+    public const string Intermediate = "INTERMEDIATE";
+    public const string Advanced     = "ADVANCED";
+    public const string All          = "ALL";
+}
+
+public static class SessionStatus
+{
+    public const string Scheduled = "SCHEDULED";
+    public const string Ongoing   = "ONGOING";
+    public const string Completed = "COMPLETED";
+    public const string Cancelled = "CANCELLED";
 }

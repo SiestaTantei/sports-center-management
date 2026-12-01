@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCMS — Catalog &amp; Schedule Test Dashboard (Flow 2 - Người 1)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.15);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.15);
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* Top Header */
+    header {
+      background: rgba(15, 23, 42, 0.95);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+    .badge-role {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+
+    .auth-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .quick-login { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .quick-login span { font-size: 12px; color: var(--muted); }
+    .token-box {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 8px;
+    }
+    .token-box input {
+      width: 240px; border: none; background: transparent; color: var(--text);
+      font-size: 12px; outline: none; margin: 0; padding: 4px;
+    }
+
+    /* Container & Tabs */
+    .container { max-width: 1380px; margin: 0 auto; padding: 20px 24px 60px; }
+    .tabs {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 20px;
+    }
+    .tab-btn {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #64748b; }
+    .tab-btn.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 1024px) {
+      .tab-panel.active { grid-template-columns: 1fr; }
+    }
+
+    /* Cards & Forms */
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+    .card h2 { margin: 0 0 14px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .form-group { margin-bottom: 12px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 5px; font-weight: 500; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border-radius: 7px;
+      border: 1px solid #475569; background: var(--panel-2); color: var(--text);
+      font-size: 13px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 62px; }
+
+    /* Buttons */
+    .btn {
+      padding: 8px 13px; border-radius: 7px; border: 1px solid transparent;
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #334155; color: var(--text); border-color: #475569; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-danger { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+    .btn-success { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    .btn-success:hover { background: var(--success); color: #fff; }
+    .btn-sm { padding: 5px 9px; font-size: 11px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+
+    /* Filter bar & Tables */
+    .filter-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+      padding: 12px; background: var(--panel-2); border-radius: 9px; border: 1px solid var(--border);
+      align-items: end;
+    }
+    .filter-bar .fg { min-width: 135px; flex: 1; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid rgba(51, 65, 85, 0.7); vertical-align: middle; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: rgba(15, 23, 42, 0.5); }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    /* Status Badges */
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600;
+    }
+    .badge-ok { background: var(--success-bg); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-err { background: var(--danger-bg); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-warn { background: var(--warn-bg); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-info { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+
+    /* Toast Notifications */
+    #toastContainer {
+      position: fixed; top: 76px; right: 20px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px; max-width: 420px; width: calc(100% - 40px);
+    }
+    .toast {
+      padding: 13px 16px; border-radius: 10px; border: 1px solid;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      animation: slideIn 0.2s ease-out;
+      font-size: 13px; line-height: 1.45;
+    }
+    .toast.success { background: #064e3b; border-color: #10b981; color: #ecfdf5; }
+    .toast.error { background: #7f1d1d; border-color: #ef4444; color: #fef2f2; }
+    .toast .toast-title { font-weight: 700; margin-bottom: 3px; display: flex; justify-content: space-between; }
+    @keyframes slideIn { from { transform: translateX(30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>
+        🏟️ SCMS — Catalog &amp; Schedule Dashboard
+        <span id="currentRoleBadge" class="badge-role">Guest (Chưa đăng nhập)</span>
+      </h1>
+      <p>Giao diện Test trực quan cho Flow 2 (Người 1): Bộ môn · Phòng tập · Lớp mẫu · Xếp lịch buổi học</p>
+    </div>
+
+    <div class="auth-bar">
+      <div class="quick-login">
+        <span>Đăng nhập nhanh (Seed):</span>
+        <button class="btn btn-secondary btn-sm" onclick="quickLogin('manager@nexussport.vn', 'Password@123')">👑 Manager</button>
+        <button class="btn btn-secondary btn-sm" onclick="quickLogin('coach.lan@nexussport.vn', 'Password@123')">🏋️ Coach Lan</button>
+        <button class="btn btn-secondary btn-sm" onclick="quickLogin('coach.tuan@nexussport.vn', 'Password@123')">🏋️ Coach Tuấn</button>
+        <button class="btn btn-secondary btn-sm" onclick="quickLogin('reception1@nexussport.vn', 'Password@123')">💁 Lễ tân</button>
+      </div>
+      <div class="token-box">
+        <span style="font-size:11px;color:#94a3b8;">Bearer:</span>
+        <input id="bearerToken" type="text" placeholder="Dán JWT Bearer Token vào đây..." oninput="onTokenInputChange()" />
+        <button class="btn btn-secondary btn-sm" onclick="clearToken()">Xoá</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastContainer"></div>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('sports', this)">1. Quản lý Bộ môn (Sports)</button>
+      <button class="tab-btn" onclick="switchTab('rooms', this)">2. Quản lý Phòng tập (Rooms)</button>
+      <button class="tab-btn" onclick="switchTab('classes', this)">3. Quản lý Lớp mẫu (Classes)</button>
+      <button class="tab-btn" onclick="switchTab('sessions', this)">4. Xếp lịch &amp; Lịch học (Class Sessions)</button>
+    </div>
+
+    <!-- ======================= TAB 1: SPORTS ======================= -->
+    <section id="tab-sports" class="tab-panel active">
+      <div class="card">
+        <h2 id="sportFormTitle">➕ Thêm Bộ môn mới</h2>
+        <input type="hidden" id="sportId" />
+        <div class="form-group">
+          <label>Mã bộ môn (Code *)</label>
+          <input id="sportCode" type="text" placeholder="VD: YOGA, PILATES, BOXING" />
+        </div>
+        <div class="form-group">
+          <label>Tên bộ môn (Name *)</label>
+          <input id="sportName" type="text" placeholder="VD: Yoga Trị Liệu" />
+        </div>
+        <div class="form-group">
+          <label>Mô tả (Description)</label>
+          <textarea id="sportDesc" placeholder="Mô tả ngắn về bộ môn..."></textarea>
+        </div>
+        <div class="form-group" id="sportActiveGroup" style="display:none;">
+          <label>Trạng thái hoạt động</label>
+          <select id="sportIsActive">
+            <option value="true">ACTIVE (Đang hoạt động)</option>
+            <option value="false">INACTIVE (Đã ẩn / ngừng)</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="submitSport()" style="flex:1;">💾 Lưu Bộ môn</button>
+          <button class="btn btn-secondary" onclick="resetSportForm()">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>📋 Danh sách Bộ môn <button class="btn btn-secondary btn-sm" onclick="loadSports()">🔄 Tải lại</button></h2>
+        <div class="filter-bar">
+          <div class="fg">
+            <label>Từ khoá</label>
+            <input id="filterSportKeyword" type="text" placeholder="Tìm mã / tên..." />
+          </div>
+          <div class="fg">
+            <label>Trạng thái</label>
+            <select id="filterSportActive">
+              <option value="">Tất cả</option>
+              <option value="true">Đang hoạt động</option>
+              <option value="false">Ngừng hoạt động</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="loadSports()">Lọc</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Mã</th>
+                <th>Tên bộ môn</th>
+                <th>Mô tả</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="sportsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= TAB 2: ROOMS ======================= -->
+    <section id="tab-rooms" class="tab-panel">
+      <div class="card">
+        <h2 id="roomFormTitle">➕ Thêm Phòng tập mới</h2>
+        <input type="hidden" id="roomId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Mã phòng (Code *)</label>
+            <input id="roomCode" type="text" placeholder="VD: STUDIO-A" />
+          </div>
+          <div class="form-group">
+            <label>Sức chứa tối đa (*)</label>
+            <input id="roomCapacity" type="number" min="1" max="500" value="25" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Tên phòng tập (*)</label>
+          <input id="roomName" type="text" placeholder="VD: Phòng Yoga Tầng 2" />
+        </div>
+        <div class="form-group">
+          <label>Vị trí (Location)</label>
+          <input id="roomLocation" type="text" placeholder="VD: Tầng 2 - Khu A" />
+        </div>
+        <div class="form-group">
+          <label>Trạng thái phòng (*)</label>
+          <select id="roomStatus">
+            <option value="ACTIVE">ACTIVE (Sẵn sàng xếp lịch)</option>
+            <option value="MAINTENANCE">MAINTENANCE (Đang bảo trì)</option>
+            <option value="INACTIVE">INACTIVE (Ngừng sử dụng)</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="submitRoom()" style="flex:1;">💾 Lưu Phòng tập</button>
+          <button class="btn btn-secondary" onclick="resetRoomForm()">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🏢 Danh sách Phòng tập <button class="btn btn-secondary btn-sm" onclick="loadRooms()">🔄 Tải lại</button></h2>
+        <div class="filter-bar">
+          <div class="fg">
+            <label>Từ khoá</label>
+            <input id="filterRoomKeyword" type="text" placeholder="Tìm mã / tên / vị trí..." />
+          </div>
+          <div class="fg">
+            <label>Trạng thái</label>
+            <select id="filterRoomStatus">
+              <option value="">Tất cả</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="MAINTENANCE">MAINTENANCE</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="loadRooms()">Lọc</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Mã phòng</th>
+                <th>Tên phòng &amp; Vị trí</th>
+                <th>Sức chứa</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="roomsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= TAB 3: CLASSES ======================= -->
+    <section id="tab-classes" class="tab-panel">
+      <div class="card">
+        <h2 id="classFormTitle">➕ Tạo Lớp học mẫu</h2>
+        <input type="hidden" id="classId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Mã lớp (Code *)</label>
+            <input id="classCode" type="text" placeholder="VD: YOGA-BASIC" />
+          </div>
+          <div class="form-group">
+            <label>Trình độ (Level)</label>
+            <select id="classLevel">
+              <option value="ALL">ALL (Mọi trình độ)</option>
+              <option value="BEGINNER">BEGINNER</option>
+              <option value="INTERMEDIATE">INTERMEDIATE</option>
+              <option value="ADVANCED">ADVANCED</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Tên lớp học mẫu (*)</label>
+          <input id="className" type="text" placeholder="VD: Hatha Yoga Cơ Bản" />
+        </div>
+        <div class="form-group">
+          <label>Bộ môn (Sport *)</label>
+          <select id="classSportId"></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>HLV mặc định (Coach)</label>
+            <select id="classCoachId"></select>
+          </div>
+          <div class="form-group">
+            <label>Phòng mặc định</label>
+            <select id="classRoomId"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Sức chứa mặc định (*)</label>
+            <input id="classCapacity" type="number" min="1" max="500" value="20" />
+          </div>
+          <div class="form-group">
+            <label>Thời lượng (phút *)</label>
+            <input id="classDuration" type="number" min="15" max="300" value="60" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Khung lịch gợi ý (Schedule Pattern)</label>
+          <input id="classSchedulePattern" type="text" placeholder="VD: T2 - T4 - T6 (18:00 - 19:00)" />
+        </div>
+        <div class="form-group">
+          <label>Mô tả</label>
+          <textarea id="classDesc" placeholder="Nội dung lớp học..."></textarea>
+        </div>
+        <div class="form-group" id="classStatusGroup" style="display:none;">
+          <label>Trạng thái lớp mẫu</label>
+          <select id="classStatus">
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="INACTIVE">INACTIVE</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="submitClass()" style="flex:1;">💾 Lưu Lớp mẫu</button>
+          <button class="btn btn-secondary" onclick="resetClassForm()">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🎓 Danh sách Lớp học mẫu <button class="btn btn-secondary btn-sm" onclick="loadClasses()">🔄 Tải lại</button></h2>
+        <div class="filter-bar">
+          <div class="fg">
+            <label>Bộ môn</label>
+            <select id="filterClassSportId"><option value="">Tất cả bộ môn</option></select>
+          </div>
+          <div class="fg">
+            <label>Trạng thái</label>
+            <select id="filterClassStatus">
+              <option value="">Tất cả</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+          </div>
+          <div class="fg">
+            <label>Từ khoá</label>
+            <input id="filterClassKeyword" type="text" placeholder="Mã / tên lớp..." />
+          </div>
+          <button class="btn btn-primary" onclick="loadClasses()">Lọc</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Lớp mẫu</th>
+                <th>Bộ môn</th>
+                <th>HLV &amp; Phòng mặc định</th>
+                <th>Thời lượng / Sĩ số</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="classesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= TAB 4: CLASS SESSIONS ======================= -->
+    <section id="tab-sessions" class="tab-panel">
+      <div class="card">
+        <h2 id="sessionFormTitle">🗓️ Lên lịch Buổi học mới</h2>
+        <input type="hidden" id="sessionId" />
+        <div class="form-group">
+          <label>Chọn Lớp học mẫu (*)</label>
+          <select id="sessionClassId" onchange="onSessionClassChange()"></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Phòng tập (*)</label>
+            <select id="sessionRoomId"></select>
+          </div>
+          <div class="form-group">
+            <label>Huấn luyện viên (*)</label>
+            <select id="sessionCoachId"></select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Giờ bắt đầu (*)</label>
+          <input id="sessionStartTime" type="datetime-local" onchange="autoFillEndTime()" />
+        </div>
+        <div class="form-group">
+          <label>Giờ kết thúc (*)</label>
+          <input id="sessionEndTime" type="datetime-local" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Sức chứa tối đa (*)</label>
+            <input id="sessionMaxCapacity" type="number" min="1" max="500" value="20" />
+          </div>
+          <div class="form-group" id="sessionStatusGroup" style="display:none;">
+            <label>Trạng thái buổi</label>
+            <select id="sessionStatus">
+              <option value="SCHEDULED">SCHEDULED</option>
+              <option value="ONGOING">ONGOING</option>
+              <option value="COMPLETED">COMPLETED</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Ghi chú buổi tập</label>
+          <textarea id="sessionNotes" placeholder="Ghi chú dụng cụ, giáo án..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="submitSession()" style="flex:1;">💾 Lưu Lịch học</button>
+          <button class="btn btn-secondary" onclick="resetSessionForm()">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          📅 Bảng Lịch Hoạt Động (Class Sessions)
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-success btn-sm" onclick="loadMyCoachSchedule()">🏋️ Lịch dạy của tôi (Coach)</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadSessions()">🔄 Tải lại</button>
+          </div>
+        </h2>
+        <div class="filter-bar">
+          <div class="fg">
+            <label>Từ ngày</label>
+            <input id="filterSessionFrom" type="date" />
+          </div>
+          <div class="fg">
+            <label>Đến ngày</label>
+            <input id="filterSessionTo" type="date" />
+          </div>
+          <div class="fg">
+            <label>Bộ môn</label>
+            <select id="filterSessionSportId"><option value="">Tất cả</option></select>
+          </div>
+          <div class="fg">
+            <label>Phòng</label>
+            <select id="filterSessionRoomId"><option value="">Tất cả</option></select>
+          </div>
+          <div class="fg">
+            <label>HLV (Coach)</label>
+            <select id="filterSessionCoachId"><option value="">Tất cả</option></select>
+          </div>
+          <div class="fg">
+            <label>Trạng thái</label>
+            <select id="filterSessionStatus">
+              <option value="">Tất cả</option>
+              <option value="SCHEDULED">SCHEDULED</option>
+              <option value="ONGOING">ONGOING</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="loadSessions()">Lọc lịch</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Thời gian</th>
+                <th>Lớp học &amp; Bộ môn</th>
+                <th>Phòng &amp; HLV</th>
+                <th>Sĩ số</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ─────────────────────────── STATE & HELPERS ───────────────────────────
+    let sportsCache = [];
+    let roomsCache = [];
+    let classesCache = [];
+    let coachesCache = [
+      { userId: 4, fullName: 'Phạm Ngọc Lan (Seed #4)' },
+      { userId: 5, fullName: 'Hoàng Anh Tuấn (Seed #5)' },
+      { userId: 6, fullName: 'Đặng Đăng Khoa (Seed #6)' }
+    ];
+
+    function getToken() {
+      return document.getElementById('bearerToken').value.trim();
+    }
+
+    function showToast(type, title, message) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.innerHTML = `<div class="toast-title"><span>${title}</span><span style="cursor:pointer" onclick="this.parentElement.parentElement.remove()">✕</span></div><div>${message}</div>`;
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentElement) el.remove(); }, 5500);
+    }
+
+    async function apiCall(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      const token = getToken();
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(path, { ...options, headers });
+      let json = null;
+      const text = await res.text();
+      if (text) {
+        try { json = JSON.parse(text); } catch { json = { message: text }; }
+      }
+
+      if (!res.ok) {
+        const errCode = json?.errorCode || `HTTP_${res.status}`;
+        let errMsg = json?.message || json?.title || 'Yêu cầu thất bại.';
+        if (json?.errors) {
+          const details = Object.values(json.errors).flat().join(' ');
+          if (details) errMsg += ` (${details})`;
+        }
+        showToast('error', `❌ Lỗi [${errCode}]`, errMsg);
+        throw new Error(errMsg);
+      }
+
+      return json;
+    }
+
+    function decodeJwtRole(token) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        const role = payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || payload.role || 'Authenticated';
+        const name = payload.fullName || payload.unique_name || payload.sub || '';
+        return `${role}${name ? ' • ' + name : ''}`;
+      } catch {
+        return 'Token tuỳ chỉnh';
+      }
+    }
+
+    function onTokenInputChange() {
+      const token = getToken();
+      localStorage.setItem('scms_test_token', token);
+      document.getElementById('currentRoleBadge').textContent = token ? decodeJwtRole(token) : 'Guest (Chưa đăng nhập)';
+      if (token) tryLoadCoachesFromApi();
+    }
+
+    function clearToken() {
+      document.getElementById('bearerToken').value = '';
+      onTokenInputChange();
+      showToast('success', 'Đã đăng xuất', 'Đã xoá Bearer Token khỏi phiên test.');
+    }
+
+    async function quickLogin(email, password) {
+      try {
+        const res = await apiCall('/api/v1/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password, deviceInfo: 'CatalogTestDashboard' })
+        });
+        const token = res.data?.accessToken;
+        if (token) {
+          document.getElementById('bearerToken').value = token;
+          onTokenInputChange();
+          const u = res.data.user;
+          document.getElementById('currentRoleBadge').textContent = `${u.roleCode} • ${u.fullName}`;
+          showToast('success', '✅ Đăng nhập thành công', `Xin chào ${u.fullName} (${u.roleCode})`);
+        }
+      } catch (_) {}
+    }
+
+    async function tryLoadCoachesFromApi() {
+      try {
+        const res = await fetch('/api/v1/users?roleId=3&pageSize=50', {
+          headers: { 'Authorization': `Bearer ${getToken()}` }
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.data?.items?.length) {
+            coachesCache = json.data.items.map(u => ({
+              userId: u.userId,
+              fullName: `${u.fullName} (#${u.userId})`
+            }));
+            populateReferenceDropdowns();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`tab-${name}`).classList.add('active');
+    }
+
+    function populateReferenceDropdowns() {
+      const activeSports = sportsCache.filter(s => s.isActive);
+      const sportOpts = activeSports.map(s => `<option value="${s.sportId}">${s.name} (${s.code})</option>`).join('');
+      document.getElementById('classSportId').innerHTML = sportOpts || '<option value="">-- Chưa có bộ môn --</option>';
+      document.getElementById('filterClassSportId').innerHTML = '<option value="">Tất cả bộ môn</option>' + sportOpts;
+      document.getElementById('filterSessionSportId').innerHTML = '<option value="">Tất cả</option>' + sportOpts;
+
+      const roomOptsAll = roomsCache.map(r => `<option value="${r.roomId}">${r.name} (Max: ${r.capacity} • ${r.status})</option>`).join('');
+      document.getElementById('classRoomId').innerHTML = '<option value="0">-- Không gán mặc định --</option>' + roomOptsAll;
+      document.getElementById('sessionRoomId').innerHTML = roomOptsAll || '<option value="">-- Chưa có phòng --</option>';
+      document.getElementById('filterSessionRoomId').innerHTML = '<option value="">Tất cả</option>' + roomOptsAll;
+
+      const coachOpts = coachesCache.map(c => `<option value="${c.userId}">${c.fullName}</option>`).join('');
+      document.getElementById('classCoachId').innerHTML = '<option value="0">-- Không gán mặc định --</option>' + coachOpts;
+      document.getElementById('sessionCoachId').innerHTML = coachOpts;
+      document.getElementById('filterSessionCoachId').innerHTML = '<option value="">Tất cả</option>' + coachOpts;
+
+      const activeClasses = classesCache.filter(c => c.status === 'ACTIVE');
+      document.getElementById('sessionClassId').innerHTML =
+        activeClasses.map(c => `<option value="${c.classId}">${c.name} (${c.code} • ${c.durationMinutes}p)</option>`).join('') ||
+        '<option value="">-- Chưa có lớp mẫu ACTIVE --</option>';
+    }
+
+    // ─────────────────────────── TAB 1: SPORTS ───────────────────────────
+    async function loadSports() {
+      const kw = document.getElementById('filterSportKeyword').value.trim();
+      const active = document.getElementById('filterSportActive').value;
+      const params = new URLSearchParams();
+      if (kw) params.set('keyword', kw);
+      if (active !== '') params.set('isActive', active);
+
+      try {
+        const res = await apiCall(`/api/v1/sports?${params}`);
+        sportsCache = res.data || [];
+        populateReferenceDropdowns();
+        const tbody = document.getElementById('sportsTableBody');
+        tbody.innerHTML = sportsCache.map(s => `
+          <tr>
+            <td>#${s.sportId}</td>
+            <td><strong>${s.code}</strong></td>
+            <td>${s.name}</td>
+            <td class="muted">${s.description || '—'}</td>
+            <td>${s.isActive ? '<span class="badge badge-ok">ACTIVE</span>' : '<span class="badge badge-err">INACTIVE</span>'}</td>
+            <td class="actions">
+              <button class="btn btn-secondary btn-sm" onclick='editSport(${JSON.stringify(s)})'>✏️ Sửa</button>
+              ${s.isActive ? `<button class="btn btn-danger btn-sm" onclick="deactivateSport(${s.sportId})">Ẩn</button>` : ''}
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="muted">Không có dữ liệu bộ môn.</td></tr>';
+      } catch (_) {}
+    }
+
+    function editSport(s) {
+      document.getElementById('sportFormTitle').textContent = `✏️ Sửa Bộ môn #${s.sportId}`;
+      document.getElementById('sportId').value = s.sportId;
+      document.getElementById('sportCode').value = s.code;
+      document.getElementById('sportName').value = s.name;
+      document.getElementById('sportDesc').value = s.description || '';
+      document.getElementById('sportIsActive').value = String(s.isActive);
+      document.getElementById('sportActiveGroup').style.display = 'block';
+    }
+
+    function resetSportForm() {
+      document.getElementById('sportFormTitle').textContent = '➕ Thêm Bộ môn mới';
+      document.getElementById('sportId').value = '';
+      document.getElementById('sportCode').value = '';
+      document.getElementById('sportName').value = '';
+      document.getElementById('sportDesc').value = '';
+      document.getElementById('sportActiveGroup').style.display = 'none';
+    }
+
+    async function submitSport() {
+      const id = document.getElementById('sportId').value;
+      const body = {
+        code: document.getElementById('sportCode').value.trim(),
+        name: document.getElementById('sportName').value.trim(),
+        description: document.getElementById('sportDesc').value.trim()
+      };
+      if (id) body.isActive = document.getElementById('sportIsActive').value === 'true';
+
+      try {
+        if (id) {
+          await apiCall(`/api/v1/sports/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+          showToast('success', '✅ Đã cập nhật bộ môn', `Bộ môn ${body.name} đã được lưu.`);
+        } else {
+          await apiCall('/api/v1/sports', { method: 'POST', body: JSON.stringify(body) });
+          showToast('success', '✅ Tạo bộ môn thành công', `Đã thêm bộ môn ${body.name}.`);
+        }
+        resetSportForm();
+        loadSports();
+      } catch (_) {}
+    }
+
+    async function deactivateSport(id) {
+      if (!confirm(`Ngừng hoạt động bộ môn #${id}?`)) return;
+      try {
+        await apiCall(`/api/v1/sports/${id}`, { method: 'DELETE' });
+        showToast('success', '✅ Đã ẩn bộ môn', `Bộ môn #${id} đã chuyển sang INACTIVE.`);
+        loadSports();
+      } catch (_) {}
+    }
+
+    // ─────────────────────────── TAB 2: ROOMS ───────────────────────────
+    function roomBadge(status) {
+      if (status === 'ACTIVE') return '<span class="badge badge-ok">ACTIVE</span>';
+      if (status === 'MAINTENANCE') return '<span class="badge badge-warn">MAINTENANCE</span>';
+      return '<span class="badge badge-err">INACTIVE</span>';
+    }
+
+    async function loadRooms() {
+      const kw = document.getElementById('filterRoomKeyword').value.trim();
+      const status = document.getElementById('filterRoomStatus').value;
+      const params = new URLSearchParams();
+      if (kw) params.set('keyword', kw);
+      if (status) params.set('status', status);
+
+      try {
+        const res = await apiCall(`/api/v1/rooms?${params}`);
+        roomsCache = res.data || [];
+        populateReferenceDropdowns();
+        const tbody = document.getElementById('roomsTableBody');
+        tbody.innerHTML = roomsCache.map(r => `
+          <tr>
+            <td>#${r.roomId}</td>
+            <td><strong>${r.code}</strong></td>
+            <td>${r.name}<div class="muted">${r.location || ''}</div></td>
+            <td><strong>${r.capacity}</strong> học viên</td>
+            <td>${roomBadge(r.status)}</td>
+            <td class="actions">
+              <button class="btn btn-secondary btn-sm" onclick='editRoom(${JSON.stringify(r)})'>✏️ Sửa</button>
+              ${r.status === 'ACTIVE'
+                ? `<button class="btn btn-danger btn-sm" onclick="quickRoomStatus(${r.roomId}, 'INACTIVE')">Tắt ACTIVE</button>`
+                : `<button class="btn btn-success btn-sm" onclick="quickRoomStatus(${r.roomId}, 'ACTIVE')">Bật ACTIVE</button>`}
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="muted">Không có dữ liệu phòng tập.</td></tr>';
+      } catch (_) {}
+    }
+
+    function editRoom(r) {
+      document.getElementById('roomFormTitle').textContent = `✏️ Sửa Phòng #${r.roomId}`;
+      document.getElementById('roomId').value = r.roomId;
+      document.getElementById('roomCode').value = r.code;
+      document.getElementById('roomName').value = r.name;
+      document.getElementById('roomCapacity').value = r.capacity;
+      document.getElementById('roomLocation').value = r.location || '';
+      document.getElementById('roomStatus').value = r.status;
+    }
+
+    function resetRoomForm() {
+      document.getElementById('roomFormTitle').textContent = '➕ Thêm Phòng tập mới';
+      document.getElementById('roomId').value = '';
+      document.getElementById('roomCode').value = '';
+      document.getElementById('roomName').value = '';
+      document.getElementById('roomCapacity').value = 25;
+      document.getElementById('roomLocation').value = '';
+      document.getElementById('roomStatus').value = 'ACTIVE';
+    }
+
+    async function submitRoom() {
+      const id = document.getElementById('roomId').value;
+      const body = {
+        code: document.getElementById('roomCode').value.trim(),
+        name: document.getElementById('roomName').value.trim(),
+        capacity: Number(document.getElementById('roomCapacity').value),
+        location: document.getElementById('roomLocation').value.trim(),
+        status: document.getElementById('roomStatus').value
+      };
+
+      try {
+        if (id) {
+          await apiCall(`/api/v1/rooms/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+          showToast('success', '✅ Đã cập nhật phòng tập', `${body.name} (Sức chứa: ${body.capacity})`);
+        } else {
+          await apiCall('/api/v1/rooms', { method: 'POST', body: JSON.stringify(body) });
+          showToast('success', '✅ Đã thêm phòng tập', `${body.name} (Sức chứa: ${body.capacity})`);
+        }
+        resetRoomForm();
+        loadRooms();
+      } catch (_) {}
+    }
+
+    async function quickRoomStatus(id, status) {
+      try {
+        await apiCall(`/api/v1/rooms/${id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status })
+        });
+        showToast('success', '✅ Đổi trạng thái phòng', `Phòng #${id} → ${status}`);
+        loadRooms();
+      } catch (_) {}
+    }
+
+    // ─────────────────────────── TAB 3: CLASSES ───────────────────────────
+    async function loadClasses() {
+      const sportId = document.getElementById('filterClassSportId').value;
+      const status = document.getElementById('filterClassStatus').value;
+      const kw = document.getElementById('filterClassKeyword').value.trim();
+      const params = new URLSearchParams({ page: '1', pageSize: '50' });
+      if (sportId) params.set('sportId', sportId);
+      if (status) params.set('status', status);
+      if (kw) params.set('keyword', kw);
+
+      try {
+        const res = await apiCall(`/api/v1/classes?${params}`);
+        classesCache = res.data?.items || [];
+        populateReferenceDropdowns();
+        onSessionClassChange();
+
+        const tbody = document.getElementById('classesTableBody');
+        tbody.innerHTML = classesCache.map(c => `
+          <tr>
+            <td>#${c.classId}</td>
+            <td><strong>${c.name}</strong><div class="muted">${c.code} • ${c.level}</div></td>
+            <td>${c.sportName}</td>
+            <td>
+              <div>👤 ${c.defaultCoachName || '<span class="muted">Chưa gán</span>'}</div>
+              <div class="muted">🏠 ${c.defaultRoomName || 'Chưa gán'}</div>
+            </td>
+            <td>${c.durationMinutes} phút • Max ${c.defaultCapacity}</td>
+            <td>${c.status === 'ACTIVE' ? '<span class="badge badge-ok">ACTIVE</span>' : '<span class="badge badge-err">INACTIVE</span>'}</td>
+            <td class="actions">
+              <button class="btn btn-secondary btn-sm" onclick='editClass(${JSON.stringify(c)})'>✏️ Sửa</button>
+              ${c.status === 'ACTIVE' ? `<button class="btn btn-danger btn-sm" onclick="deactivateClass(${c.classId})">Ngừng</button>` : ''}
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="7" class="muted">Chưa có lớp học mẫu nào.</td></tr>';
+      } catch (_) {}
+    }
+
+    function editClass(c) {
+      document.getElementById('classFormTitle').textContent = `✏️ Sửa Lớp mẫu #${c.classId}`;
+      document.getElementById('classId').value = c.classId;
+      document.getElementById('classCode').value = c.code;
+      document.getElementById('classCode').disabled = true;
+      document.getElementById('className').value = c.name;
+      document.getElementById('classSportId').value = c.sportId;
+      document.getElementById('classCoachId').value = c.defaultCoachId || 0;
+      document.getElementById('classRoomId').value = c.defaultRoomId || 0;
+      document.getElementById('classLevel').value = c.level;
+      document.getElementById('classCapacity').value = c.defaultCapacity;
+      document.getElementById('classDuration').value = c.durationMinutes;
+      document.getElementById('classSchedulePattern').value = c.schedulePattern || '';
+      document.getElementById('classDesc').value = c.description || '';
+      document.getElementById('classStatus').value = c.status;
+      document.getElementById('classStatusGroup').style.display = 'block';
+    }
+
+    function resetClassForm() {
+      document.getElementById('classFormTitle').textContent = '➕ Tạo Lớp học mẫu';
+      document.getElementById('classId').value = '';
+      document.getElementById('classCode').value = '';
+      document.getElementById('classCode').disabled = false;
+      document.getElementById('className').value = '';
+      document.getElementById('classLevel').value = 'ALL';
+      document.getElementById('classCapacity').value = 20;
+      document.getElementById('classDuration').value = 60;
+      document.getElementById('classSchedulePattern').value = '';
+      document.getElementById('classDesc').value = '';
+      document.getElementById('classStatusGroup').style.display = 'none';
+    }
+
+    async function submitClass() {
+      const id = document.getElementById('classId').value;
+      const coachVal = Number(document.getElementById('classCoachId').value);
+      const roomVal = Number(document.getElementById('classRoomId').value);
+
+      const payload = {
+        code: document.getElementById('classCode').value.trim(),
+        name: document.getElementById('className').value.trim(),
+        sportId: Number(document.getElementById('classSportId').value),
+        defaultCoachId: id ? coachVal : (coachVal > 0 ? coachVal : null),
+        defaultRoomId: id ? roomVal : (roomVal > 0 ? roomVal : null),
+        level: document.getElementById('classLevel').value,
+        defaultCapacity: Number(document.getElementById('classCapacity').value),
+        durationMinutes: Number(document.getElementById('classDuration').value),
+        schedulePattern: document.getElementById('classSchedulePattern').value.trim(),
+        description: document.getElementById('classDesc').value.trim()
+      };
+      if (id) payload.status = document.getElementById('classStatus').value;
+
+      try {
+        if (id) {
+          await apiCall(`/api/v1/classes/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          showToast('success', '✅ Cập nhật lớp mẫu thành công', payload.name);
+        } else {
+          await apiCall('/api/v1/classes', { method: 'POST', body: JSON.stringify(payload) });
+          showToast('success', '✅ Tạo lớp mẫu thành công', payload.name);
+        }
+        resetClassForm();
+        loadClasses();
+      } catch (_) {}
+    }
+
+    async function deactivateClass(id) {
+      if (!confirm(`Ngừng hoạt động lớp mẫu #${id}?`)) return;
+      try {
+        await apiCall(`/api/v1/classes/${id}`, { method: 'DELETE' });
+        showToast('success', '✅ Đã ngừng lớp mẫu', `Lớp mẫu #${id} đã chuyển sang INACTIVE.`);
+        loadClasses();
+      } catch (_) {}
+    }
+
+    // ─────────────────────────── TAB 4: CLASS SESSIONS ───────────────────────────
+    function toLocalInputValue(isoStr) {
+      const d = new Date(isoStr);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function onSessionClassChange() {
+      if (document.getElementById('sessionId').value) return;
+      const clsId = Number(document.getElementById('sessionClassId').value);
+      const cls = classesCache.find(c => c.classId === clsId);
+      if (!cls) return;
+      if (cls.defaultRoomId) document.getElementById('sessionRoomId').value = cls.defaultRoomId;
+      if (cls.defaultCoachId) document.getElementById('sessionCoachId').value = cls.defaultCoachId;
+      if (cls.defaultCapacity) document.getElementById('sessionMaxCapacity').value = cls.defaultCapacity;
+      autoFillEndTime();
+    }
+
+    function autoFillEndTime() {
+      const startVal = document.getElementById('sessionStartTime').value;
+      if (!startVal) return;
+      const clsId = Number(document.getElementById('sessionClassId').value);
+      const cls = classesCache.find(c => c.classId === clsId);
+      const duration = cls?.durationMinutes || 60;
+      const endDate = new Date(new Date(startVal).getTime() + duration * 60000);
+      document.getElementById('sessionEndTime').value = toLocalInputValue(endDate.toISOString());
+    }
+
+    function sessionBadge(status) {
+      if (status === 'SCHEDULED') return '<span class="badge badge-info">SCHEDULED</span>';
+      if (status === 'ONGOING') return '<span class="badge badge-warn">ONGOING</span>';
+      if (status === 'COMPLETED') return '<span class="badge badge-ok">COMPLETED</span>';
+      return '<span class="badge badge-err">CANCELLED</span>';
+    }
+
+    function renderSessionsTable(items) {
+      const tbody = document.getElementById('sessionsTableBody');
+      tbody.innerHTML = items.map(s => {
+        const start = new Date(s.startTime).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+        const end = new Date(s.endTime).toLocaleTimeString('vi-VN', { timeStyle: 'short' });
+        return `
+          <tr>
+            <td>#${s.sessionId}</td>
+            <td><strong>${start}</strong> → ${end}</td>
+            <td><strong>${s.className}</strong><div class="muted">${s.sportName}</div></td>
+            <td><div>🏠 ${s.roomName}</div><div class="muted">👤 ${s.coachName}</div></td>
+            <td><strong>${s.enrolledCount} / ${s.maxCapacity}</strong><div class="muted">Trống: ${s.availableSlots}</div></td>
+            <td>${sessionBadge(s.status)}</td>
+            <td class="actions">
+              ${s.status !== 'CANCELLED' && s.status !== 'COMPLETED' ? `
+                <button class="btn btn-secondary btn-sm" onclick='editSession(${JSON.stringify(s)})'>✏️ Sửa</button>
+                <button class="btn btn-danger btn-sm" onclick="cancelSession(${s.sessionId})">🚫 Hủy buổi</button>
+              ` : '<span class="muted">—</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="7" class="muted">Không có buổi học nào khớp bộ lọc.</td></tr>';
+    }
+
+    async function loadSessions() {
+      const params = new URLSearchParams({ page: '1', pageSize: '50' });
+      const from = document.getElementById('filterSessionFrom').value;
+      const to = document.getElementById('filterSessionTo').value;
+      const sportId = document.getElementById('filterSessionSportId').value;
+      const roomId = document.getElementById('filterSessionRoomId').value;
+      const coachId = document.getElementById('filterSessionCoachId').value;
+      const status = document.getElementById('filterSessionStatus').value;
+
+      if (from) params.set('fromDate', new Date(from + 'T00:00:00').toISOString());
+      if (to) params.set('toDate', new Date(to + 'T23:59:59').toISOString());
+      if (sportId) params.set('sportId', sportId);
+      if (roomId) params.set('roomId', roomId);
+      if (coachId) params.set('coachId', coachId);
+      if (status) params.set('status', status);
+
+      try {
+        const res = await apiCall(`/api/v1/class-sessions?${params}`);
+        renderSessionsTable(res.data?.items || []);
+      } catch (_) {}
+    }
+
+    async function loadMyCoachSchedule() {
+      try {
+        const res = await apiCall('/api/v1/class-sessions/my-schedule?page=1&pageSize=50');
+        renderSessionsTable(res.data?.items || []);
+        showToast('success', '🏋️ Lịch dạy cá nhân', `Đã tải ${res.data?.items?.length || 0} buổi dạy của Coach đang đăng nhập.`);
+      } catch (_) {}
+    }
+
+    function editSession(s) {
+      document.getElementById('sessionFormTitle').textContent = `✏️ Sửa Buổi học #${s.sessionId}`;
+      document.getElementById('sessionId').value = s.sessionId;
+      document.getElementById('sessionClassId').value = s.classId;
+      document.getElementById('sessionRoomId').value = s.roomId;
+      document.getElementById('sessionCoachId').value = s.coachId;
+      document.getElementById('sessionStartTime').value = toLocalInputValue(s.startTime);
+      document.getElementById('sessionEndTime').value = toLocalInputValue(s.endTime);
+      document.getElementById('sessionMaxCapacity').value = s.maxCapacity;
+      document.getElementById('sessionStatus').value = s.status;
+      document.getElementById('sessionNotes').value = s.notes || '';
+      document.getElementById('sessionStatusGroup').style.display = 'block';
+    }
+
+    function resetSessionForm() {
+      document.getElementById('sessionFormTitle').textContent = '🗓️ Lên lịch Buổi học mới';
+      document.getElementById('sessionId').value = '';
+      document.getElementById('sessionNotes').value = '';
+      document.getElementById('sessionStatusGroup').style.display = 'none';
+      const tomorrow = new Date(Date.now() + 86400000);
+      tomorrow.setHours(18, 0, 0, 0);
+      document.getElementById('sessionStartTime').value = toLocalInputValue(tomorrow.toISOString());
+      autoFillEndTime();
+    }
+
+    async function submitSession() {
+      const id = document.getElementById('sessionId').value;
+      const startVal = document.getElementById('sessionStartTime').value;
+      const endVal = document.getElementById('sessionEndTime').value;
+      if (!startVal || !endVal) {
+        showToast('error', 'Thiếu thời gian', 'Vui lòng chọn giờ bắt đầu và giờ kết thúc.');
+        return;
+      }
+
+      const payload = {
+        classId: Number(document.getElementById('sessionClassId').value),
+        roomId: Number(document.getElementById('sessionRoomId').value),
+        coachId: Number(document.getElementById('sessionCoachId').value),
+        startTime: new Date(startVal).toISOString(),
+        endTime: new Date(endVal).toISOString(),
+        maxCapacity: Number(document.getElementById('sessionMaxCapacity').value),
+        notes: document.getElementById('sessionNotes').value.trim()
+      };
+      if (id) payload.status = document.getElementById('sessionStatus').value;
+
+      try {
+        if (id) {
+          await apiCall(`/api/v1/class-sessions/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          showToast('success', '✅ Đã cập nhật lịch học', `Buổi học #${id} đã được lưu.`);
+        } else {
+          const res = await apiCall('/api/v1/class-sessions', { method: 'POST', body: JSON.stringify(payload) });
+          showToast('success', '✅ Lên lịch thành công', `Đã tạo buổi học #${res.data?.sessionId} (${res.data?.className}).`);
+        }
+        resetSessionForm();
+        loadSessions();
+      } catch (_) {}
+    }
+
+    async function cancelSession(id) {
+      const reason = prompt(`Nhập lý do hủy buổi học #${id} (hệ thống sẽ tự động hủy các booking và hoàn lượt cho hội viên):`, 'Huấn luyện viên bận đột xuất');
+      if (reason === null) return;
+      try {
+        await apiCall(`/api/v1/class-sessions/${id}/cancel`, {
+          method: 'POST',
+          body: JSON.stringify({ reason })
+        });
+        showToast('success', '🚫 Đã hủy buổi học', `Buổi học #${id} đã chuyển sang CANCELLED & hoàn lượt booking.`);
+        loadSessions();
+      } catch (_) {}
+    }
+
+    // ─────────────────────────── INIT ───────────────────────────
+    window.addEventListener('DOMContentLoaded', async () => {
+      const saved = localStorage.getItem('scms_test_token');
+      if (saved) {
+        document.getElementById('bearerToken').value = saved;
+        onTokenInputChange();
+      }
+      resetSessionForm();
+      await Promise.all([loadSports(), loadRooms()]);
+      await loadClasses();
+      await loadSessions();
+    });
+  </script>
+</body>
+</html>

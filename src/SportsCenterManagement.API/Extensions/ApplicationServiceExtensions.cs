@@ -12,8 +12,12 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IUserService,       UserService>();
         services.AddScoped<IMembershipService, MembershipService>();
 
-        // Flow 2 & 3 — uncomment khi implement:
-        // services.AddScoped<IClassService,      ClassService>();
+        // Flow 2 — Catalog & Schedule Management (Người 1)
+        services.AddScoped<ISportService,      SportService>();
+        services.AddScoped<IRoomService,       RoomService>();
+        services.AddScoped<IClassService,      ClassService>();
+
+        // Flow 2 (Người 2) & Flow 3 — uncomment khi implement:
         // services.AddScoped<IBookingService,    BookingService>();
         // services.AddScoped<IPaymentService,    PaymentService>();
         // services.AddScoped<IReportService,     ReportService>();

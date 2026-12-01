@@ -16,8 +16,8 @@ public class SportConfiguration : IEntityTypeConfiguration<Sport>
         b.Property(x => x.Name)       .HasColumnName("name").HasMaxLength(100).IsRequired();
         b.Property(x => x.Description).HasColumnName("description");
         b.Property(x => x.IsActive)   .HasColumnName("is_active").HasDefaultValue(true).IsRequired();
-        b.Property(x => x.CreatedAt)  .HasColumnName("created_at").HasDefaultValueSql("NOW()");
+        b.Property(x => x.CreatedAt)  .HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("NOW()");
 
-        b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("uq_sports_code");
+        b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("sports_code_key");
     }
 }
