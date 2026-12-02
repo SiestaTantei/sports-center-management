@@ -142,30 +142,8 @@ public sealed class MembershipsController(IMembershipService membershipService) 
         return CreatedAtRoute("GetSubscriptionById", new { id = result.Data!.SubscriptionId }, result.Data);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    // POST /api/v1/memberships/subscriptions/self  — hội viên tự đăng ký/gia hạn
-    // ────────────────────────────────────────────────────────────────────────
-    [HttpPost("subscriptions/self")]
-    [Authorize(Policy = "RequireMember")]
-    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SubscribeSelf(
-        [FromBody] SubscribeSelfRequest request, CancellationToken ct)
-    {
-        var result = await membershipService.SubscribeSelfAsync(CurrentUserId, request.PlanId, ct);
-        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // POST /api/v1/memberships/subscriptions/{id}/activate  — kích hoạt (STAFF)
-    // ─────────────────────────────────────────────────────────────────────────
-    [HttpPost("subscriptions/{id:long}/activate")]
-    [Authorize(Policy = "RequireStaff")]
-    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ActivateSubscription(long id, CancellationToken ct)
-    {
-        var result = await membershipService.ActivateSubscriptionAsync(id, CurrentUserId, ct);
-        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
-    }
+    // Kích hoạt subscription KHÔNG còn endpoint riêng: gói chỉ ACTIVE khi thanh toán thành công
+    // (POST /api/v1/payments/counter tại quầy, hoặc checkout online) — xem PaymentsController.
 
     // ─────────────────────────────────────────────────────────────────────────
     // POST /api/v1/memberships/subscriptions/{id}/cancel  — huỷ (STAFF)

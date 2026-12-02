@@ -6,9 +6,13 @@ public sealed class PaymentFilterQuery
 {
     public long? MemberId { get; init; }
 
-    [RegularExpression(@"PENDING|PAID|FAILED|REFUNDED")]
+    [RegularExpression(@"^(PENDING|PAID|FAILED|REFUNDED)$")]
     public string? Status { get; init; }
 
+    [RegularExpression(@"^(CASH|BANK_TRANSFER|CARD_POS|ONLINE_GATEWAY)$")]
+    public string? PaymentMethod { get; init; }
+
+    /// <summary>Lọc theo ngày tạo giao dịch (giờ VN), tính cả 2 đầu.</summary>
     public DateOnly? From { get; init; }
     public DateOnly? To { get; init; }
 

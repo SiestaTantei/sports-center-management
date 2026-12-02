@@ -1,0 +1,485 @@
+using FluentAssertions;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Classes.Requests;
+using SportsCenterManagement.Application.Services.Implementations;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Exceptions;
+using SportsCenterManagement.Domain.Repositories;
+
+namespace SportsCenterManagement.Tests.Services;
+
+public sealed class ClassServiceTests
+{
+    private readonly IClassRepository        _classRepo    = Substitute.For<IClassRepository>();
+    private readonly IClassSessionRepository _sessionRepo  = Substitute.For<IClassSessionRepository>();
+    private readonly ISportRepository        _sportRepo    = Substitute.For<ISportRepository>();
+    private readonly IRoomRepository         _roomRepo     = Substitute.For<IRoomRepository>();
+    private readonly IUserRepository         _userRepo     = Substitute.For<IUserRepository>();
+    private readonly IAuditLogRepository     _auditLogRepo = Substitute.For<IAuditLogRepository>();
+    private readonly ClassService            _sut;
+
+    public ClassServiceTests()
+    {
+        _sut = new ClassService(
+            _classRepo,
+            _sessionRepo,
+            _sportRepo,
+            _roomRepo,
+            _userRepo,
+            _auditLogRepo);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Helpers tạo dữ liệu mẫu
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private static Class CreateActiveClass(int id = 1) => new()
+    {
+        Id              = id,
+        Code            = "YOGA-MORNING",
+        Name            = "Yoga Sáng Cơ Bản",
+        SportId         = 1,
+        DefaultCapacity = 20,
+        DurationMinutes = 60,
+        Status          = ClassStatus.Active,
+        Sport           = new Sport { Id = 1, Code = "YOGA", Name = "Yoga", IsActive = true },
+    };
+
+    private static Room CreateRoom(int id = 10, int capacity = 25, string status = RoomStatus.Active) => new()
+    {
+        Id       = id,
+        Code     = "STUDIO-A",
+        Name     = "Phòng Studio A",
+        Capacity = capacity,
+        Status   = status,
+    };
+
+    private static User CreateCoach(long id = 4, string roleCode = RoleCodes.Coach, string status = UserStatus.Active) => new()
+    {
+        Id       = id,
+        FullName = "Phạm Ngọc Lan",
+        Phone    = "0902000001",
+        Status   = status,
+        Role     = new Role { Id = 2, Code = roleCode, Name = roleCode },
+    };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 1. Tạo & Sửa buổi học thành công (kèm chuẩn hoá UTC cho TIMESTAMPTZ)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenValid_NormalizesToUtcAndReturnsSuccess()
+    {
+        // Arrange — truyền giờ Việt Nam (+07:00) để kiểm tra tự động chuẩn hoá về UTC (+00:00)
+        var startLocal = new DateTimeOffset(2026, 12, 5, 17, 30, 0, TimeSpan.FromHours(7));
+        var endLocal   = new DateTimeOffset(2026, 12, 5, 18, 30, 0, TimeSpan.FromHours(7));
+
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>())
+            .Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>())
+            .Returns(CreateRoom(id: 10, capacity: 25, status: RoomStatus.Active));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>())
+            .Returns(CreateCoach(id: 4));
+
+        _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        _sessionRepo.HasCoachConflictAsync(4, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        ClassSession? savedSession = null;
+        await _sessionRepo.AddAsync(
+            Arg.Do<ClassSession>(s => savedSession = s),
+            Arg.Any<CancellationToken>());
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = startLocal,
+            EndTime     = endLocal,
+            MaxCapacity = 20,
+            Notes       = "Buổi tập mở đầu tuần",
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Data.Should().NotBeNull();
+        result.Data!.ClassName.Should().Be("Yoga Sáng Cơ Bản");
+        result.Data.RoomName.Should().Be("Phòng Studio A");
+        result.Data.CoachName.Should().Be("Phạm Ngọc Lan");
+        result.Data.MaxCapacity.Should().Be(20);
+        result.Data.Status.Should().Be(SessionStatus.Scheduled);
+
+        savedSession.Should().NotBeNull();
+        savedSession!.StartTime.Offset.Should().Be(TimeSpan.Zero);
+        savedSession.EndTime.Offset.Should().Be(TimeSpan.Zero);
+        savedSession.StartTime.UtcDateTime.Hour.Should().Be(10); // 17:30 +07:00 -> 10:30 UTC
+
+        await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateSessionAsync_WhenValid_UpdatesSessionAndExcludesSelfFromConflictChecks()
+    {
+        // Arrange
+        var existingSession = new ClassSession
+        {
+            Id            = 99,
+            ClassId       = 1,
+            RoomId        = 10,
+            CoachId       = 4,
+            StartTime     = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero),
+            EndTime       = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero),
+            MaxCapacity   = 15,
+            EnrolledCount = 5,
+            Status        = SessionStatus.Scheduled,
+            Class         = CreateActiveClass(1),
+            Room          = CreateRoom(10, 25),
+            Coach         = CreateCoach(4),
+        };
+
+        _sessionRepo.GetByIdWithDetailsAsync(99, Arg.Any<CancellationToken>()).Returns(existingSession);
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
+        _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), 99, Arg.Any<CancellationToken>())
+            .Returns(false);
+        _sessionRepo.HasCoachConflictAsync(4, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), 99, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var updateRequest = new UpdateSessionRequest
+        {
+            MaxCapacity = 22,
+            Notes       = "Tăng sĩ số lớp cuối tuần",
+        };
+
+        // Act
+        var result = await _sut.UpdateSessionAsync(99, updateRequest, actorId: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.MaxCapacity.Should().Be(22);
+        result.Data.AvailableSlots.Should().Be(17);
+        result.Data.Notes.Should().Be("Tăng sĩ số lớp cuối tuần");
+
+        await _sessionRepo.Received(1).HasRoomConflictAsync(
+            10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), excludeSessionId: 99, Arg.Any<CancellationToken>());
+        await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 2. Lỗi khi MaxCapacity > Room.Capacity (vượt sức chứa phòng)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenMaxCapacityExceedsRoomCapacity_ReturnsCapacityExceeded()
+    {
+        // Arrange
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>())
+            .Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>())
+            .Returns(CreateRoom(id: 10, capacity: 15, status: RoomStatus.Active));
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 20, // > Room.Capacity (15)
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.CapacityExceeded);
+        await _sessionRepo.DidNotReceive().AddAsync(Arg.Any<ClassSession>(), Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3. Lỗi khi phòng không ở trạng thái ACTIVE
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(RoomStatus.Maintenance)]
+    [InlineData(RoomStatus.Inactive)]
+    public async Task CreateSessionAsync_WhenRoomIsNotActive_ReturnsRoomInactive(string nonActiveStatus)
+    {
+        // Arrange
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>())
+            .Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>())
+            .Returns(CreateRoom(id: 10, capacity: 30, status: nonActiveStatus));
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 15,
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.RoomInactive);
+        await _sessionRepo.DidNotReceive().AddAsync(Arg.Any<ClassSession>(), Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 4. Lỗi khi trùng lịch phòng (HasRoomConflictAsync == true)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenRoomHasScheduleConflict_ReturnsRoomConflict()
+    {
+        // Arrange
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
+
+        _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 20,
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.RoomConflict);
+        await _sessionRepo.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. Lỗi khi trùng lịch HLV (HasCoachConflictAsync == true)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenCoachHasScheduleConflict_ReturnsCoachConflict()
+    {
+        // Arrange
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
+
+        _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        _sessionRepo.HasCoachConflictAsync(4, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 20,
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.CoachConflict);
+        await _sessionRepo.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 6. Bắt ngoại lệ đồng thời PostgreSQL GiST Exclusion (SqlState 23P01)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenDbThrowsGiSTExclusion23P01_ReturnsFriendlyConflictResult()
+    {
+        // Arrange — giả lập 2 request vượt qua check nhưng đụng ràng buộc GiST dưới PostgreSQL
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
+        _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        _sessionRepo.HasCoachConflictAsync(4, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        _sessionRepo.SaveChangesAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ScheduleConflictException("ex_coach_schedule_overlap", "conflicting key value violates exclusion constraint"));
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 4,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 20,
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.CoachConflict);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 7. Hủy buổi học thành công & hoàn lượt cho các booking đang giữ chỗ
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CancelSessionAsync_WhenSessionHasActiveBookings_CancelsSessionAndRefundsSubscriptionCredits()
+    {
+        // Arrange
+        var limitedSub = new Subscription
+        {
+            Id               = 101,
+            MemberId         = 8,
+            Status           = SubscriptionStatus.Active,
+            RemainingClasses = 10, // Gói giới hạn buổi -> phải hoàn thành 11
+        };
+
+        var unlimitedSub = new Subscription
+        {
+            Id               = 102,
+            MemberId         = 7,
+            Status           = SubscriptionStatus.Active,
+            RemainingClasses = null, // Gói không giới hạn -> giữ nguyên null
+        };
+
+        var priorCancelledSub = new Subscription
+        {
+            Id               = 103,
+            MemberId         = 9,
+            Status           = SubscriptionStatus.Active,
+            RemainingClasses = 5, // Booking đã CANCELLED trước đó -> không được cộng trùng!
+        };
+
+        var activeBookingLimited = new ClassBooking
+        {
+            Id             = 1,
+            SessionId      = 55,
+            MemberId       = 8,
+            SubscriptionId = 101,
+            Status         = BookingStatus.Booked,
+            Subscription   = limitedSub,
+        };
+
+        var activeBookingUnlimited = new ClassBooking
+        {
+            Id             = 2,
+            SessionId      = 55,
+            MemberId       = 7,
+            SubscriptionId = 102,
+            Status         = BookingStatus.Booked,
+            Subscription   = unlimitedSub,
+        };
+
+        var alreadyCancelledBooking = new ClassBooking
+        {
+            Id             = 3,
+            SessionId      = 55,
+            MemberId       = 9,
+            SubscriptionId = 103,
+            Status         = BookingStatus.Cancelled,
+            CancelReason   = "Học viên tự hủy trước đó",
+            Subscription   = priorCancelledSub,
+        };
+
+        var session = new ClassSession
+        {
+            Id            = 55,
+            ClassId       = 1,
+            CoachId       = 4,
+            RoomId        = 10,
+            MaxCapacity   = 20,
+            EnrolledCount = 2,
+            Status        = SessionStatus.Scheduled,
+            Bookings      = [activeBookingLimited, activeBookingUnlimited, alreadyCancelledBooking],
+        };
+
+        _sessionRepo.GetByIdWithBookingsAsync(55, Arg.Any<CancellationToken>())
+            .Returns(session);
+
+        // Act
+        var result = await _sut.CancelSessionAsync(55, actorId: 1, reason: "Bảo trì hệ thống điều hoà");
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+
+        session.Status.Should().Be(SessionStatus.Cancelled);
+        session.EnrolledCount.Should().Be(0);
+        session.Notes.Should().Contain("Bảo trì hệ thống điều hoà");
+
+        activeBookingLimited.Status.Should().Be(BookingStatus.Cancelled);
+        activeBookingLimited.CancelledAt.Should().NotBeNull();
+        activeBookingLimited.CancelReason.Should().Contain("Bảo trì hệ thống điều hoà");
+        limitedSub.RemainingClasses.Should().Be(11);
+
+        activeBookingUnlimited.Status.Should().Be(BookingStatus.Cancelled);
+        unlimitedSub.RemainingClasses.Should().BeNull();
+
+        priorCancelledSub.RemainingClasses.Should().Be(5);
+
+        _sessionRepo.Received(1).Update(session);
+        await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _auditLogRepo.Received(1).LogAsync(
+            actorId:    1,
+            action:     "CANCEL_CLASS_SESSION",
+            entityType: "ClassSession",
+            entityId:   "55",
+            oldValues:  Arg.Any<string?>(),
+            newValues:  Arg.Is<string?>(s => s != null && s.Contains("\"CancelledBookings\":2") && s.Contains("\"RefundedBookings\":1")),
+            ipAddress:  Arg.Any<string?>(),
+            ct:         Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateSessionAsync_WhenAssignedUserIsNotCoach_ReturnsCoachInvalid()
+    {
+        // Arrange
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(8, Arg.Any<CancellationToken>())
+            .Returns(CreateCoach(id: 8, roleCode: RoleCodes.Member));
+
+        var request = new CreateSessionRequest
+        {
+            ClassId     = 1,
+            RoomId      = 10,
+            CoachId     = 8,
+            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            MaxCapacity = 15,
+        };
+
+        // Act
+        var result = await _sut.CreateSessionAsync(request, createdBy: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.CoachInvalid);
+    }
+}

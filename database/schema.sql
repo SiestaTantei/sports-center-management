@@ -55,6 +55,8 @@ CREATE TABLE users (
     gender          VARCHAR(10) CHECK (gender IN ('MALE', 'FEMALE', 'OTHER')),
     date_of_birth   DATE,
     avatar_url      TEXT,
+    -- NULL nếu tài khoản chưa liên kết Google Sign-In
+    google_id       VARCHAR(128),
     status          VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
                     CHECK (status IN ('ACTIVE', 'INACTIVE', 'LOCKED')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -285,6 +287,7 @@ CREATE INDEX idx_users_role_status ON users(role_id, status);
 CREATE INDEX idx_users_fullname_lower ON users(LOWER(full_name));
 -- Unique không phân biệt hoa/thường cho email + tăng tốc truy vấn lower(email) khi đăng nhập
 CREATE UNIQUE INDEX uq_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX uq_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
 
 CREATE INDEX idx_subscriptions_member_status_dates
     ON subscriptions(member_id, status, start_date, end_date);

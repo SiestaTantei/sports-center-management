@@ -1,0 +1,674 @@
+using System.Text.Json;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Classes.Queries;
+using SportsCenterManagement.Application.DTOs.Classes.Requests;
+using SportsCenterManagement.Application.DTOs.Classes.Responses;
+using SportsCenterManagement.Application.Mappers;
+using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Exceptions;
+using SportsCenterManagement.Domain.Repositories;
+
+namespace SportsCenterManagement.Application.Services.Implementations;
+
+public sealed class ClassService(
+    IClassRepository        classRepo,
+    IClassSessionRepository sessionRepo,
+    ISportRepository        sportRepo,
+    IRoomRepository         roomRepo,
+    IUserRepository         userRepo,
+    IAuditLogRepository     auditLogRepo) : IClassService
+{
+    // =========================================================================
+    // CLASS TEMPLATES (LỚP HỌC MẪU)
+    // =========================================================================
+
+    public async Task<ServiceResult<PagedResult<ClassResponse>>> GetClassesPagedAsync(
+        ClassFilterQuery query, CancellationToken ct = default)
+    {
+        var (items, total) = await classRepo.GetPagedAsync(
+            query.SportId,
+            query.CoachId,
+            query.Level,
+            query.Status,
+            query.Keyword,
+            query.Page,
+            query.PageSize,
+            ct);
+
+        var mapped = items.Select(ClassMapper.ToClassResponse).ToList();
+        return ServiceResult<PagedResult<ClassResponse>>.Success(
+            PagedResult<ClassResponse>.From(mapped, total, query.Page, query.PageSize));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ClassResponse>>> GetAllActiveClassesAsync(
+        CancellationToken ct = default)
+    {
+        var classes = await classRepo.GetAllActiveAsync(ct);
+        var mapped  = classes.Select(ClassMapper.ToClassResponse).ToList();
+        return ServiceResult<IReadOnlyList<ClassResponse>>.Success(mapped);
+    }
+
+    public async Task<ServiceResult<ClassResponse>> GetClassByIdAsync(
+        int classId, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        return cls is null
+            ? ServiceResult<ClassResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.")
+            : ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(cls));
+    }
+
+    public async Task<ServiceResult<ClassResponse>> CreateClassAsync(
+        CreateClassRequest request, long actorId, CancellationToken ct = default)
+    {
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await classRepo.GetByCodeAsync(code, ct) is not null)
+            return ServiceResult<ClassResponse>.Failure(
+                ErrorCodes.Conflict, $"Mã lớp '{code}' đã tồn tại.");
+
+        var sport = await sportRepo.GetByIdAsync(request.SportId, ct);
+        if (sport is null)
+            return ServiceResult<ClassResponse>.Failure(ErrorCodes.SportNotFound, "Không tìm thấy bộ môn.");
+
+        if (!sport.IsActive)
+            return ServiceResult<ClassResponse>.Failure(ErrorCodes.SportInactive, "Bộ môn đang ngừng hoạt động.");
+
+        User? defaultCoach = null;
+        if (request.DefaultCoachId.HasValue)
+        {
+            defaultCoach = await userRepo.GetByIdWithProfileAsync(request.DefaultCoachId.Value, ct);
+            if (!IsValidActiveCoach(defaultCoach))
+                return ServiceResult<ClassResponse>.Failure(
+                    ErrorCodes.CoachInvalid, "Huấn luyện viên mặc định không tồn tại, không hoạt động hoặc không có vai trò COACH.");
+        }
+
+        Room? defaultRoom = null;
+        if (request.DefaultRoomId.HasValue)
+        {
+            defaultRoom = await roomRepo.GetByIdAsync(request.DefaultRoomId.Value, ct);
+            if (defaultRoom is null)
+                return ServiceResult<ClassResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập mặc định.");
+
+            if (defaultRoom.Status != RoomStatus.Active)
+                return ServiceResult<ClassResponse>.Failure(ErrorCodes.RoomInactive, "Phòng tập mặc định hiện không ở trạng thái ACTIVE.");
+
+            if (request.DefaultCapacity > defaultRoom.Capacity)
+                return ServiceResult<ClassResponse>.Failure(
+                    ErrorCodes.CapacityExceeded,
+                    $"Sức chứa mặc định ({request.DefaultCapacity}) vượt quá sức chứa của phòng '{defaultRoom.Name}' ({defaultRoom.Capacity}).");
+        }
+
+        var now   = DateTimeOffset.UtcNow;
+        var level = string.IsNullOrWhiteSpace(request.Level)
+            ? ClassLevel.All
+            : request.Level.Trim().ToUpperInvariant();
+
+        var cls = new Class
+        {
+            Code            = code,
+            SportId         = sport.Id,
+            DefaultCoachId  = defaultCoach?.Id,
+            DefaultRoomId   = defaultRoom?.Id,
+            Name            = request.Name.Trim(),
+            Level           = level,
+            DefaultCapacity = request.DefaultCapacity,
+            DurationMinutes = request.DurationMinutes,
+            SchedulePattern = request.SchedulePattern?.Trim(),
+            Description     = request.Description?.Trim(),
+            Status          = ClassStatus.Active,
+            CreatedAt       = now,
+            UpdatedAt       = now,
+            Sport           = sport,
+            DefaultCoach    = defaultCoach,
+            DefaultRoom     = defaultRoom,
+        };
+
+        await classRepo.AddAsync(cls, ct);
+        await classRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "CREATE_CLASS",
+            entityType: "Class",
+            entityId:   cls.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                cls.Code,
+                cls.Name,
+                cls.SportId,
+                cls.DefaultCoachId,
+                cls.DefaultRoomId,
+                cls.DefaultCapacity,
+                cls.DurationMinutes,
+            }),
+            ct: ct);
+
+        var loaded = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
+        return ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(loaded));
+    }
+
+    public async Task<ServiceResult<ClassResponse>> UpdateClassAsync(
+        int classId, UpdateClassRequest request, long actorId, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        if (cls is null)
+            return ServiceResult<ClassResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        if (request.SportId.HasValue && request.SportId.Value != cls.SportId)
+        {
+            var sport = await sportRepo.GetByIdAsync(request.SportId.Value, ct);
+            if (sport is null)
+                return ServiceResult<ClassResponse>.Failure(ErrorCodes.SportNotFound, "Không tìm thấy bộ môn.");
+
+            if (!sport.IsActive)
+                return ServiceResult<ClassResponse>.Failure(ErrorCodes.SportInactive, "Bộ môn đang ngừng hoạt động.");
+
+            cls.SportId = sport.Id;
+            cls.Sport   = sport;
+        }
+
+        if (request.DefaultCoachId.HasValue)
+        {
+            if (request.DefaultCoachId.Value == 0)
+            {
+                cls.DefaultCoachId = null;
+                cls.DefaultCoach   = null;
+            }
+            else
+            {
+                var coach = await userRepo.GetByIdWithProfileAsync(request.DefaultCoachId.Value, ct);
+                if (!IsValidActiveCoach(coach))
+                    return ServiceResult<ClassResponse>.Failure(
+                        ErrorCodes.CoachInvalid, "Huấn luyện viên được chọn không tồn tại, không hoạt động hoặc không có vai trò COACH.");
+
+                cls.DefaultCoachId = coach!.Id;
+                cls.DefaultCoach   = coach;
+            }
+        }
+
+        var targetCapacity = request.DefaultCapacity ?? cls.DefaultCapacity;
+
+        if (request.DefaultRoomId.HasValue)
+        {
+            if (request.DefaultRoomId.Value == 0)
+            {
+                cls.DefaultRoomId = null;
+                cls.DefaultRoom   = null;
+            }
+            else
+            {
+                var room = await roomRepo.GetByIdAsync(request.DefaultRoomId.Value, ct);
+                if (room is null)
+                    return ServiceResult<ClassResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập mặc định.");
+
+                if (room.Status != RoomStatus.Active)
+                    return ServiceResult<ClassResponse>.Failure(ErrorCodes.RoomInactive, "Phòng tập mặc định hiện không ở trạng thái ACTIVE.");
+
+                if (targetCapacity > room.Capacity)
+                    return ServiceResult<ClassResponse>.Failure(
+                        ErrorCodes.CapacityExceeded,
+                        $"Sức chứa mặc định ({targetCapacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
+
+                cls.DefaultRoomId = room.Id;
+                cls.DefaultRoom   = room;
+            }
+        }
+        else if (cls.DefaultRoomId.HasValue && request.DefaultCapacity.HasValue)
+        {
+            var currentRoom = cls.DefaultRoom ?? await roomRepo.GetByIdAsync(cls.DefaultRoomId.Value, ct);
+            if (currentRoom is not null && targetCapacity > currentRoom.Capacity)
+                return ServiceResult<ClassResponse>.Failure(
+                    ErrorCodes.CapacityExceeded,
+                    $"Sức chứa mặc định ({targetCapacity}) vượt quá sức chứa của phòng '{currentRoom.Name}' ({currentRoom.Capacity}).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Name))
+            cls.Name = request.Name.Trim();
+
+        if (!string.IsNullOrWhiteSpace(request.Level))
+            cls.Level = request.Level.Trim().ToUpperInvariant();
+
+        if (request.DefaultCapacity.HasValue)
+            cls.DefaultCapacity = request.DefaultCapacity.Value;
+
+        if (request.DurationMinutes.HasValue)
+            cls.DurationMinutes = request.DurationMinutes.Value;
+
+        if (request.SchedulePattern is not null)
+            cls.SchedulePattern = request.SchedulePattern.Trim();
+
+        if (request.Description is not null)
+            cls.Description = request.Description.Trim();
+
+        if (!string.IsNullOrWhiteSpace(request.Status))
+            cls.Status = request.Status.Trim().ToUpperInvariant();
+
+        cls.UpdatedAt = DateTimeOffset.UtcNow;
+        classRepo.Update(cls);
+        await classRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "UPDATE_CLASS",
+            entityType: "Class",
+            entityId:   cls.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                cls.Name,
+                cls.SportId,
+                cls.DefaultCoachId,
+                cls.DefaultRoomId,
+                cls.DefaultCapacity,
+                cls.Status,
+            }),
+            ct: ct);
+
+        var loaded = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
+        return ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(loaded));
+    }
+
+    public async Task<ServiceResult> DeactivateClassAsync(
+        int classId, long actorId, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        if (cls is null)
+            return ServiceResult.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        if (cls.Status == ClassStatus.Inactive)
+            return ServiceResult.Success();
+
+        cls.Status    = ClassStatus.Inactive;
+        cls.UpdatedAt = DateTimeOffset.UtcNow;
+        classRepo.Update(cls);
+        await classRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "DEACTIVATE_CLASS",
+            entityType: "Class",
+            entityId:   cls.Id.ToString(),
+            oldValues:  JsonSerializer.Serialize(new { Status = ClassStatus.Active }),
+            newValues:  JsonSerializer.Serialize(new { Status = ClassStatus.Inactive }),
+            ct:         ct);
+
+        return ServiceResult.Success();
+    }
+
+    // =========================================================================
+    // CLASS SESSIONS (XẾP LỊCH & QUẢN LÝ BUỔI HỌC)
+    // =========================================================================
+
+    public async Task<ServiceResult<PagedResult<ClassSessionResponse>>> GetSessionsAsync(
+        SessionFilterQuery query, CancellationToken ct = default)
+    {
+        var fromUtc = query.EffectiveFrom?.ToUniversalTime();
+        var toUtc   = query.EffectiveTo?.ToUniversalTime();
+
+        if (fromUtc.HasValue && toUtc.HasValue && toUtc.Value < fromUtc.Value)
+            return ServiceResult<PagedResult<ClassSessionResponse>>.Failure(
+                ErrorCodes.ValidationError, "Ngày kết thúc lọc (toDate) phải lớn hơn hoặc bằng ngày bắt đầu (fromDate).");
+
+        var (items, total) = await sessionRepo.GetPagedAsync(
+            query.ClassId,
+            query.SportId,
+            query.RoomId,
+            query.CoachId,
+            fromUtc,
+            toUtc,
+            query.Status,
+            query.Page,
+            query.PageSize,
+            ct);
+
+        var mapped = items.Select(ClassMapper.ToSessionResponse).ToList();
+        return ServiceResult<PagedResult<ClassSessionResponse>>.Success(
+            PagedResult<ClassSessionResponse>.From(mapped, total, query.Page, query.PageSize));
+    }
+
+    public async Task<ServiceResult<ClassSessionResponse>> GetSessionByIdAsync(
+        long sessionId, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
+        return session is null
+            ? ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.")
+            : ServiceResult<ClassSessionResponse>.Success(ClassMapper.ToSessionResponse(session));
+    }
+
+    public async Task<ServiceResult<ClassSessionResponse>> CreateSessionAsync(
+        CreateSessionRequest request, long createdBy, CancellationToken ct = default)
+    {
+        var startUtc = NormalizeToUtc(request.StartTime);
+        var endUtc   = NormalizeToUtc(request.EndTime);
+
+        if (endUtc <= startUtc)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError, "Giờ kết thúc buổi học phải lớn hơn giờ bắt đầu.");
+
+        // 1. Validate Class template
+        var cls = await classRepo.GetByIdWithDetailsAsync(request.ClassId, ct);
+        if (cls is null)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        if (cls.Status != ClassStatus.Active)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassInactive, "Lớp học mẫu đang ở trạng thái INACTIVE.");
+
+        if (cls.Sport is not null && !cls.Sport.IsActive)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.SportInactive, "Bộ môn của lớp học đang ngừng hoạt động.");
+
+        // 2. Validate Room status & capacity
+        var room = await roomRepo.GetByIdAsync(request.RoomId, ct);
+        if (room is null)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập.");
+
+        if (room.Status != RoomStatus.Active)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.RoomInactive, $"Phòng tập '{room.Name}' hiện không ở trạng thái ACTIVE (hiện tại: {room.Status}).");
+
+        if (request.MaxCapacity > room.Capacity)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CapacityExceeded,
+                $"Sức chứa tối đa ({request.MaxCapacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
+
+        // 3. Validate Coach role & active status
+        var coach = await userRepo.GetByIdWithProfileAsync(request.CoachId, ct);
+        if (!IsValidActiveCoach(coach))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CoachInvalid, "Huấn luyện viên không tồn tại, không hoạt động hoặc không có vai trò COACH.");
+
+        // 4. Validate Room & Coach schedule overlap
+        if (await sessionRepo.HasRoomConflictAsync(room.Id, startUtc, endUtc, excludeSessionId: null, ct))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.RoomConflict, $"Phòng '{room.Name}' đã có buổi học khác trùng khung giờ này.");
+
+        if (await sessionRepo.HasCoachConflictAsync(coach!.Id, startUtc, endUtc, excludeSessionId: null, ct))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CoachConflict, $"Huấn luyện viên '{coach.FullName}' đã có lịch dạy khác trùng khung giờ này.");
+
+        var now = DateTimeOffset.UtcNow;
+        var session = new ClassSession
+        {
+            ClassId       = cls.Id,
+            CoachId       = coach.Id,
+            RoomId        = room.Id,
+            StartTime     = startUtc,
+            EndTime       = endUtc,
+            MaxCapacity   = request.MaxCapacity,
+            EnrolledCount = 0,
+            Status        = SessionStatus.Scheduled,
+            Notes         = request.Notes?.Trim(),
+            CreatedAt     = now,
+            UpdatedAt     = now,
+            Class         = cls,
+            Coach         = coach,
+            Room          = room,
+        };
+
+        try
+        {
+            await sessionRepo.AddAsync(session, ct);
+            await sessionRepo.SaveChangesAsync(ct);
+        }
+        catch (ScheduleConflictException ex)
+        {
+            return MapExclusionConflict(ex.ConstraintName);
+        }
+        catch (Exception ex) when (TryExtractExclusionConflict(ex, out var constraintName))
+        {
+            return MapExclusionConflict(constraintName);
+        }
+
+        await auditLogRepo.LogAsync(
+            actorId:    createdBy,
+            action:     "CREATE_CLASS_SESSION",
+            entityType: "ClassSession",
+            entityId:   session.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                session.ClassId,
+                session.CoachId,
+                session.RoomId,
+                StartTime = session.StartTime.ToString("O"),
+                EndTime   = session.EndTime.ToString("O"),
+                session.MaxCapacity,
+            }),
+            ct: ct);
+
+        var loaded = await sessionRepo.GetByIdWithDetailsAsync(session.Id, ct) ?? session;
+        return ServiceResult<ClassSessionResponse>.Success(ClassMapper.ToSessionResponse(loaded));
+    }
+
+    public async Task<ServiceResult<ClassSessionResponse>> UpdateSessionAsync(
+        long sessionId, UpdateSessionRequest request, long actorId, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
+        if (session is null)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
+
+        if (session.Status is SessionStatus.Cancelled or SessionStatus.Completed)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.SessionInvalidStatus,
+                $"Không thể chỉnh sửa buổi học đã ở trạng thái '{session.Status}'.");
+
+        var targetClassId   = request.ClassId ?? session.ClassId;
+        var targetRoomId    = request.RoomId ?? session.RoomId;
+        var targetCoachId   = request.CoachId ?? session.CoachId;
+        var targetCapacity  = request.MaxCapacity ?? session.MaxCapacity;
+        var targetStartUtc  = NormalizeToUtc(request.StartTime ?? session.StartTime);
+        var targetEndUtc    = NormalizeToUtc(request.EndTime ?? session.EndTime);
+
+        if (targetEndUtc <= targetStartUtc)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError, "Giờ kết thúc buổi học phải lớn hơn giờ bắt đầu.");
+
+        if (targetCapacity < session.EnrolledCount)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError,
+                $"Sức chứa mới ({targetCapacity}) không thể nhỏ hơn số học viên đã đăng ký ({session.EnrolledCount}).");
+
+        // 1. Validate Class template
+        var cls = targetClassId == session.ClassId && session.Class is not null
+            ? session.Class
+            : await classRepo.GetByIdWithDetailsAsync(targetClassId, ct);
+
+        if (cls is null)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        if (cls.Status != ClassStatus.Active)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassInactive, "Lớp học mẫu đang ở trạng thái INACTIVE.");
+
+        // 2. Validate Room status & capacity
+        var room = await roomRepo.GetByIdAsync(targetRoomId, ct);
+        if (room is null)
+            return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập.");
+
+        if (room.Status != RoomStatus.Active)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.RoomInactive, $"Phòng tập '{room.Name}' hiện không ở trạng thái ACTIVE (hiện tại: {room.Status}).");
+
+        if (targetCapacity > room.Capacity)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CapacityExceeded,
+                $"Sức chứa tối đa ({targetCapacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
+
+        // 3. Validate Coach
+        var coach = await userRepo.GetByIdWithProfileAsync(targetCoachId, ct);
+        if (!IsValidActiveCoach(coach))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CoachInvalid, "Huấn luyện viên không tồn tại, không hoạt động hoặc không có vai trò COACH.");
+
+        // 4. Check schedule overlap (loại trừ chính sessionId đang sửa)
+        if (await sessionRepo.HasRoomConflictAsync(room.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.RoomConflict, $"Phòng '{room.Name}' đã có buổi học khác trùng khung giờ này.");
+
+        if (await sessionRepo.HasCoachConflictAsync(coach!.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CoachConflict, $"Huấn luyện viên '{coach.FullName}' đã có lịch dạy khác trùng khung giờ này.");
+
+        session.ClassId     = cls.Id;
+        session.Class       = cls;
+        session.RoomId      = room.Id;
+        session.Room        = room;
+        session.CoachId     = coach.Id;
+        session.Coach       = coach;
+        session.StartTime   = targetStartUtc;
+        session.EndTime     = targetEndUtc;
+        session.MaxCapacity = targetCapacity;
+
+        if (!string.IsNullOrWhiteSpace(request.Status))
+            session.Status = request.Status.Trim().ToUpperInvariant();
+
+        if (request.Notes is not null)
+            session.Notes = request.Notes.Trim();
+
+        session.UpdatedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            sessionRepo.Update(session);
+            await sessionRepo.SaveChangesAsync(ct);
+        }
+        catch (ScheduleConflictException ex)
+        {
+            return MapExclusionConflict(ex.ConstraintName);
+        }
+        catch (Exception ex) when (TryExtractExclusionConflict(ex, out var constraintName))
+        {
+            return MapExclusionConflict(constraintName);
+        }
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "UPDATE_CLASS_SESSION",
+            entityType: "ClassSession",
+            entityId:   session.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                session.ClassId,
+                session.CoachId,
+                session.RoomId,
+                StartTime = session.StartTime.ToString("O"),
+                EndTime   = session.EndTime.ToString("O"),
+                session.MaxCapacity,
+                session.Status,
+            }),
+            ct: ct);
+
+        var loaded = await sessionRepo.GetByIdWithDetailsAsync(session.Id, ct) ?? session;
+        return ServiceResult<ClassSessionResponse>.Success(ClassMapper.ToSessionResponse(loaded));
+    }
+
+    public async Task<ServiceResult> CancelSessionAsync(
+        long sessionId, long actorId, string? reason = null, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdWithBookingsAsync(sessionId, ct);
+        if (session is null)
+            return ServiceResult.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
+
+        if (session.Status == SessionStatus.Cancelled)
+            return ServiceResult.Failure(ErrorCodes.SessionCancelled, "Buổi học này đã được hủy trước đó.");
+
+        if (session.Status == SessionStatus.Completed)
+            return ServiceResult.Failure(
+                ErrorCodes.SessionInvalidStatus, "Không thể hủy buổi học đã hoàn thành (COMPLETED).");
+
+        var now = DateTimeOffset.UtcNow;
+        var cancelReasonText = string.IsNullOrWhiteSpace(reason)
+            ? "Trung tâm hủy lịch buổi học."
+            : $"Trung tâm hủy lịch buổi học: {reason.Trim()}";
+
+        // Hủy các lượt đặt đang giữ chỗ (BOOKED / CONFIRMED) và hoàn lại buổi tập cho gói giới hạn buổi
+        var activeBookings = session.Bookings
+            .Where(b => b.Status is BookingStatus.Booked or "CONFIRMED")
+            .ToList();
+
+        var refundedCount = 0;
+        foreach (var booking in activeBookings)
+        {
+            booking.Status       = BookingStatus.Cancelled;
+            booking.CancelledAt  = now;
+            booking.CancelReason = cancelReasonText.Length > 255 ? cancelReasonText[..255] : cancelReasonText;
+
+            if (booking.Subscription is not null && booking.Subscription.RemainingClasses.HasValue)
+            {
+                booking.Subscription.RemainingClasses += 1;
+                booking.Subscription.UpdatedAt = now;
+                refundedCount++;
+            }
+        }
+
+        session.Status        = SessionStatus.Cancelled;
+        session.EnrolledCount = 0;
+        session.UpdatedAt     = now;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            session.Notes = string.IsNullOrWhiteSpace(session.Notes)
+                ? $"[HỦY LỊCH]: {reason.Trim()}"
+                : $"{session.Notes} | [HỦY LỊCH]: {reason.Trim()}";
+        }
+
+        // Lưu toàn bộ thay đổi (ClassSession + ClassBookings + Subscriptions) trong 1 transaction nguyên tử của EF Core
+        sessionRepo.Update(session);
+        await sessionRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "CANCEL_CLASS_SESSION",
+            entityType: "ClassSession",
+            entityId:   session.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                Status            = SessionStatus.Cancelled,
+                Reason            = reason?.Trim(),
+                CancelledBookings = activeBookings.Count,
+                RefundedBookings  = refundedCount,
+            }),
+            ct: ct);
+
+        return ServiceResult.Success();
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+
+    private static DateTimeOffset NormalizeToUtc(DateTimeOffset value)
+    {
+        // Đảm bảo Offset = 0 (UTC) tương thích tuyệt đối với cột TIMESTAMPTZ của PostgreSQL / Npgsql
+        var utcDateTime = DateTime.SpecifyKind(value.UtcDateTime, DateTimeKind.Utc);
+        return new DateTimeOffset(utcDateTime, TimeSpan.Zero);
+    }
+
+    private static bool IsValidActiveCoach(User? user) =>
+        user is not null &&
+        user.Status == UserStatus.Active &&
+        user.Role?.Code == RoleCodes.Coach;
+
+    private static ServiceResult<ClassSessionResponse> MapExclusionConflict(string? constraintName) =>
+        constraintName switch
+        {
+            "ex_room_schedule_overlap"  => ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.RoomConflict, "Phòng tập đã có buổi học khác giao thời gian (chặn bởi ràng buộc CSDL 23P01)."),
+            "ex_coach_schedule_overlap" => ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.CoachConflict, "Huấn luyện viên đã có lịch dạy khác giao thời gian (chặn bởi ràng buộc CSDL 23P01)."),
+            _ => ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ScheduleConflict, "Lịch buổi học bị trùng khung giờ phòng tập hoặc huấn luyện viên (23P01)."),
+        };
+
+    private static bool TryExtractExclusionConflict(Exception ex, out string? constraintName)
+    {
+        constraintName = null;
+        for (var curr = ex; curr is not null; curr = curr.InnerException)
+        {
+            var type = curr.GetType();
+            var sqlState = type.GetProperty("SqlState")?.GetValue(curr) as string;
+            if (sqlState == "23P01")
+            {
+                constraintName = type.GetProperty("ConstraintName")?.GetValue(curr) as string;
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

@@ -23,10 +23,10 @@ public class ClassConfiguration : IEntityTypeConfiguration<Class>
         b.Property(x => x.SchedulePattern) .HasColumnName("schedule_pattern").HasMaxLength(120);
         b.Property(x => x.Description)     .HasColumnName("description");
         b.Property(x => x.Status)          .HasColumnName("status").HasMaxLength(20).HasDefaultValue("ACTIVE").IsRequired();
-        b.Property(x => x.CreatedAt)       .HasColumnName("created_at").HasDefaultValueSql("NOW()");
-        b.Property(x => x.UpdatedAt)       .HasColumnName("updated_at").HasDefaultValueSql("NOW()");
+        b.Property(x => x.CreatedAt)       .HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("NOW()");
+        b.Property(x => x.UpdatedAt)       .HasColumnName("updated_at").HasColumnType("timestamptz").HasDefaultValueSql("NOW()");
 
-        b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("uq_classes_code");
+        b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("classes_code_key");
 
         b.HasOne(x => x.Sport)        .WithMany(x => x.Classes).HasForeignKey(x => x.SportId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.DefaultCoach) .WithMany().HasForeignKey(x => x.DefaultCoachId).OnDelete(DeleteBehavior.SetNull);

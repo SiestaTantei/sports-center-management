@@ -29,8 +29,8 @@ public static class AuthenticationExtensions
                     ValidateAudience         = true,
                     ValidateLifetime         = true,
                     ValidateIssuerSigningKey = true,
-                    ValidIssuer              = configuration["Jwt:Issuer"],
-                    ValidAudience            = configuration["Jwt:Audience"],
+                    ValidIssuer              = configuration["Jwt:Issuer"]   ?? "SportsCenterManagement.API",
+                    ValidAudience            = configuration["Jwt:Audience"] ?? "SportsCenterManagement.Client",
                     IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
                     ClockSkew                = TimeSpan.Zero,
                 };

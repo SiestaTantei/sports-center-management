@@ -48,6 +48,23 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db)
         return (items, total);
     }
 
+    public async Task<Subscription?> GetLatestActiveAsync(
+        long memberId, DateOnly onOrAfter, long? excludeId = null, CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.MemberId == memberId
+                     && s.Status == SubscriptionStatus.Active
+                     && s.EndDate >= onOrAfter
+                     && (excludeId == null || s.Id != excludeId))
+            .OrderByDescending(s => s.EndDate)
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate < today)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Status, SubscriptionStatus.Expired)
+                .SetProperty(s => s.UpdatedAt, DateTimeOffset.UtcNow), ct);
+
     public override async Task<Subscription?> GetByIdAsync(object id, CancellationToken ct = default) =>
         await Set
             .Include(s => s.Plan)

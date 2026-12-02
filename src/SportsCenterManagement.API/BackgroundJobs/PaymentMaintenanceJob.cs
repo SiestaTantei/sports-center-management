@@ -1,0 +1,49 @@
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.Services.Interfaces;
+
+namespace SportsCenterManagement.API.BackgroundJobs;
+
+/// <summary>
+/// Chạy định kỳ (mặc định 60 giây — Payment:MaintenanceIntervalSeconds):
+///   1. Đơn online PENDING quá Payment:PendingTimeoutMinutes ⇒ FAILED + subscription CANCELLED.
+///   2. Gói ACTIVE đã qua end_date ⇒ EXPIRED.
+/// Mỗi vòng tạo scope DI mới (DbContext mới) vì BackgroundService là singleton.
+/// </summary>
+public sealed class PaymentMaintenanceJob(
+    IServiceScopeFactory scopeFactory,
+    PaymentOptions options,
+    ILogger<PaymentMaintenanceJob> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var interval = TimeSpan.FromSeconds(Math.Max(10, options.MaintenanceIntervalSeconds));
+        using var timer = new PeriodicTimer(interval);
+
+        do
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var paymentService = scope.ServiceProvider.GetRequiredService<IPaymentService>();
+
+                var expiredPayments = await paymentService.ExpireStalePendingPaymentsAsync(stoppingToken);
+                var expiredSubs     = await paymentService.ExpireEndedSubscriptionsAsync(stoppingToken);
+
+                if (expiredPayments > 0 || expiredSubs > 0)
+                    logger.LogInformation(
+                        "Payment maintenance: {Payments} đơn quá hạn đã huỷ, {Subs} gói chuyển EXPIRED.",
+                        expiredPayments, expiredSubs);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                // Không để 1 lỗi (VD mất kết nối DB) làm chết job.
+                logger.LogError(ex, "Payment maintenance job lỗi, sẽ thử lại ở vòng sau.");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}
