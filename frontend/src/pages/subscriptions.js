@@ -162,6 +162,8 @@ export default {
           field('Hội viên', memberOptions, { span2: true }),
           field('Gói tập', planOptions, { span2: true }),
           field('Ngày bắt đầu', el('input', { name: 'startDate', type: 'date', value: today, required: '' }), { span2: true }),
+          el('p', { class: 'muted span-2', style: { fontSize: '12.5px', margin: '0 0 8px' } },
+            'Gia hạn sớm: nếu hội viên đang có gói hoạt động, ngày bắt đầu sẽ tự nối tiếp sau ngày kết thúc gói cũ — không mất ngày còn lại.'),
         ),
       );
 

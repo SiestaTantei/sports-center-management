@@ -3,10 +3,13 @@ import { openModal } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { membershipsApi } from '../api/memberships.api.js';
 import { getRole } from '../auth/session.js';
+import { navigate } from '../router.js';
 
 export default {
   async render(root) {
-    const isManager = getRole() === 'CENTER_MANAGER';
+    const role = getRole();
+    const isManager = role === 'CENTER_MANAGER';
+    const isMember = role === 'MEMBER';
 
     const head = el('div', { class: 'page-head' },
       el('div', {},
@@ -72,8 +75,61 @@ export default {
                 onClick: () => toggleActive(p),
               }, p.isActive ? 'Tạm ẩn' : 'Mở bán'),
             )
-          : null,
+          : isMember
+            ? el('div', { class: 'actions' },
+                el('button', {
+                  class: 'btn btn-primary btn-block',
+                  disabled: p.isActive ? null : '',
+                  onClick: () => openSubscribe(p),
+                }, p.isActive ? 'Đăng ký gói' : 'Tạm ngừng bán'),
+              )
+            : null,
       );
+    }
+
+    function openSubscribe(p) {
+      const body = el('div', { class: 'stack' },
+        el('div', { class: 'audit-summary' },
+          el('div', {},
+            el('div', { class: 'cell-strong', style: { fontSize: '15px' } }, p.name),
+            el('div', { class: 'cell-sub' }, `Mã gói ${p.code}`),
+          ),
+          el('div', { class: 'spacer' }),
+          el('div', { class: 'price', style: { fontSize: '20px', margin: 0 } }, formatCurrency(p.price)),
+        ),
+        el('dl', { class: 'kv' },
+          el('dt', {}, 'Thời hạn'), el('dd', {}, `${p.durationDays} ngày`),
+          el('dt', {}, 'Số buổi'), el('dd', {}, p.maxClasses ? `${p.maxClasses} buổi` : 'Không giới hạn'),
+          el('dt', {}, 'Hình thức'), el('dd', {}, 'Kích hoạt ngay'),
+        ),
+        el('p', { class: 'muted', style: { fontSize: '12.5px', margin: 0 } },
+          'Gói sẽ được thêm vào mục “Gói của tôi”. Nếu bạn đang có gói hoạt động, gói mới sẽ nối tiếp sau ngày kết thúc hiện tại.'),
+      );
+
+      const modal = openModal({
+        title: 'Xác nhận đăng ký gói',
+        content: body,
+        actions: [
+          { label: 'Huỷ', class: 'btn-ghost', onClick: (close) => close() },
+          {
+            label: 'Xác nhận đăng ký', class: 'btn-primary', onClick: async (close) => {
+              const btn = modal.root.querySelector('.modal-footer .btn-primary');
+              btn.disabled = true;
+              btn.textContent = 'Đang xử lý…';
+              try {
+                await membershipsApi.subscribeSelf(p.planId);
+                toastSuccess('Đã đăng ký gói thành công!');
+                close();
+                navigate('/my-subscription');
+              } catch (err) {
+                toastError(err.message);
+                btn.disabled = false;
+                btn.textContent = 'Xác nhận đăng ký';
+              }
+            },
+          },
+        ],
+      });
     }
 
     async function toggleActive(p) {

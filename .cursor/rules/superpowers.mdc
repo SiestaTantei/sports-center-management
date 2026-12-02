@@ -1,0 +1,8 @@
+---
+description: Superpowers workflow discipline (brainstorm, plan, verify)
+alwaysApply: true
+---
+
+- Brainstorm and align on requirements before building new features or major changes.
+- Write a clear step-by-step plan before touching code on multi-step tasks.
+- Verification before completion: always run fresh build/test commands and read output before claiming success.

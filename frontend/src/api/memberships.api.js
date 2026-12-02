@@ -15,6 +15,8 @@ export const membershipsApi = {
   mySubscription: () => request('/memberships/my-subscription'),
   createSubscription: (payload) =>
     request('/memberships/subscriptions', { method: 'POST', body: payload }),
+  subscribeSelf: (planId) =>
+    request('/memberships/subscriptions/self', { method: 'POST', body: { planId } }),
   activateSubscription: (id) =>
     request(`/memberships/subscriptions/${id}/activate`, { method: 'POST' }),
   cancelSubscription: (id) =>

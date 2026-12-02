@@ -1,4 +1,4 @@
-import { el, field, selectFromMap, badge, statusTone, formatDate, spinner, emptyState } from '../components/ui.js';
+import { el, field, selectFromMap, badge, statusTone, formatDate, spinner, emptyState, initials } from '../components/ui.js';
 import { openModal } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { usersApi } from '../api/users.api.js';
@@ -77,8 +77,15 @@ export default {
 
       const rows = items.map((u) => el('tr', {},
         el('td', {},
-          el('div', { class: 'cell-strong' }, u.fullName),
-          el('div', { class: 'cell-sub' }, u.email || '—'),
+          el('div', { class: 'actor' },
+            u.avatarUrl
+              ? el('img', { class: 'avatar avatar-sm', src: u.avatarUrl, alt: u.fullName })
+              : el('div', { class: 'avatar avatar-sm' }, initials(u.fullName)),
+            el('div', {},
+              el('div', { class: 'cell-strong' }, u.fullName),
+              el('div', { class: 'cell-sub' }, u.email || '—'),
+            ),
+          ),
         ),
         el('td', { class: 'mono' }, u.phone),
         el('td', {}, badge(ROLE_LABELS[u.roleCode] || u.roleCode, roleTone[u.roleCode])),

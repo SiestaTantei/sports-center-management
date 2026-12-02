@@ -11,6 +11,7 @@ import users from './pages/users.js';
 import plans from './pages/plans.js';
 import subscriptions from './pages/subscriptions.js';
 import mySubscription from './pages/my-subscription.js';
+import auditLogs from './pages/audit-logs.js';
 import notFound from './pages/notfound.js';
 
 const STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'];
@@ -24,6 +25,7 @@ registerRoutes({
   '/plans': plans,
   '/subscriptions': { ...subscriptions, roles: STAFF },
   '/my-subscription': mySubscription,
+  '/audit-logs': auditLogs,
   '/404': notFound,
 });
 

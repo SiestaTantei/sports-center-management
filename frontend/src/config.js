@@ -23,6 +23,33 @@ export const SUBSCRIPTION_STATUS_LABELS = {
   CANCELLED: 'Đã huỷ',
 };
 
+export const ACTION_LABELS = {
+  CREATE_USER: 'Tạo người dùng',
+  UPDATE_USER: 'Cập nhật người dùng',
+  DEACTIVATE_USER: 'Ngừng người dùng',
+  CREATE_PLAN: 'Tạo gói tập',
+  UPDATE_PLAN: 'Cập nhật gói tập',
+  CREATE_SUBSCRIPTION: 'Tạo đăng ký gói',
+  SELF_SUBSCRIBE: 'Hội viên tự đăng ký gói',
+  ACTIVATE_SUBSCRIPTION: 'Kích hoạt gói',
+  CANCEL_SUBSCRIPTION: 'Huỷ đăng ký gói',
+  COUNTER_PAYMENT_CONFIRMED: 'Xác nhận thu tiền',
+  ONLINE_PAYMENT_CONFIRMED: 'Thanh toán online',
+  LOGIN: 'Đăng nhập',
+  CREATE_BOOKING: 'Đặt lớp',
+  CANCEL_BOOKING: 'Huỷ lớp',
+};
+
+export const ENTITY_TYPE_LABELS = {
+  User: 'Người dùng',
+  MembershipPlan: 'Gói tập',
+  Subscription: 'Đăng ký gói',
+  Payment: 'Thanh toán',
+  Invoice: 'Hoá đơn',
+  ClassBooking: 'Đặt lớp',
+  ClassSession: 'Buổi học',
+};
+
 export const FITNESS_GOALS = {
   WEIGHT_LOSS: 'Giảm cân',
   MUSCLE_GAIN: 'Tăng cơ',

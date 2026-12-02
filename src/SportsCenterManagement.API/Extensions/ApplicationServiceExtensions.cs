@@ -11,6 +11,7 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IAuthService,       AuthService>();
         services.AddScoped<IUserService,       UserService>();
         services.AddScoped<IMembershipService, MembershipService>();
+        services.AddScoped<IAuditLogService,   AuditLogService>();
 
         // Flow 2 & 3 — uncomment khi implement:
         // services.AddScoped<IClassService,      ClassService>();
