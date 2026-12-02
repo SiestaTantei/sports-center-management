@@ -34,14 +34,18 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<ISubscriptionRepository,    SubscriptionRepository>();
         services.AddScoped<IAuditLogRepository,        AuditLogRepository>();
 
+        // Flow 2 — Catalog & Schedule Management
+        services.AddScoped<ISportRepository,           SportRepository>();
+        services.AddScoped<IRoomRepository,            RoomRepository>();
+        services.AddScoped<IClassRepository,           ClassRepository>();
+        services.AddScoped<IClassSessionRepository,    ClassSessionRepository>();
+
         // Flow 3 — Payment, Invoice & Report
         services.AddScoped<IPaymentRepository,         PaymentRepository>();
         services.AddScoped<IInvoiceRepository,         InvoiceRepository>();
         services.AddScoped<IReportRepository,          ReportRepository>();
 
-        // Flow 2 — đăng ký khi implement:
-        // services.AddScoped<IClassRepository,        ClassRepository>();
-        // services.AddScoped<IClassSessionRepository, ClassSessionRepository>();
+        // Flow 2 (Booking) — đăng ký khi implement:
         // services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────

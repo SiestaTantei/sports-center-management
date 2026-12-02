@@ -12,6 +12,7 @@
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>4dcae6dd-08e6-442b-8b38-4fdb3c5a4bed</UserSecretsId>

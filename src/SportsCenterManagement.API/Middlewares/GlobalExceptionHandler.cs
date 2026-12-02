@@ -1,17 +1,39 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Domain.Exceptions;
 
 namespace SportsCenterManagement.API.Middlewares;
 
 /// <summary>
 /// Global exception handler — bắt mọi exception không được xử lý,
-/// log lại và trả về ProblemDetails (RFC 7807) thay vì stack trace thô.
+/// log lại và trả về ProblemDetails / ApiResponse thay vì stack trace thô.
 /// </summary>
 public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext context, Exception exception, CancellationToken ct)
     {
+        if (exception is ScheduleConflictException conflictEx)
+        {
+            logger.LogWarning(conflictEx,
+                "Schedule exclusion conflict ({Constraint}) on {Method} {Path}",
+                conflictEx.ConstraintName, context.Request.Method, context.Request.Path);
+
+            var errorCode = conflictEx.ConstraintName switch
+            {
+                "ex_room_schedule_overlap"  => ErrorCodes.RoomConflict,
+                "ex_coach_schedule_overlap" => ErrorCodes.CoachConflict,
+                _                           => ErrorCodes.ScheduleConflict,
+            };
+
+            context.Response.StatusCode  = StatusCodes.Status409Conflict;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(
+                ApiResponse.Fail(errorCode, "Lịch buổi học bị trùng khung giờ phòng tập hoặc huấn luyện viên."), ct);
+            return true;
+        }
+
         logger.LogError(exception,
             "Unhandled exception on {Method} {Path}",
             context.Request.Method, context.Request.Path);
