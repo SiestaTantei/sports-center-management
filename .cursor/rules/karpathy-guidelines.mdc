@@ -1,9 +1,0 @@
----
-description: Andrej Karpathy coding guidelines to reduce LLM mistakes
-alwaysApply: true
----
-
-1. Think before coding: state assumptions, surface ambiguities, ask if unclear.
-2. Simplicity first: minimum code that solves the problem, no speculative abstractions.
-3. Surgical changes: touch only what is needed, leave unrelated code intact.
-4. Goal-driven execution: define verifiable success criteria and run tests/build after edits.

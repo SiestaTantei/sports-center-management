@@ -28,6 +28,9 @@ frontend/dist/
 ## OS
 .DS_Store
 Thumbs.db
+
+## Cursor IDE
+.cursor/
+
 src/SportsCenterManagement.API/appsettings.Development.example.json
-src/SportsCenterManagement.API/appsettings.Development.json
 src/SportsCenterManagement.API/appsettings.Development.json

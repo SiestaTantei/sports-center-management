@@ -1,6 +1,0 @@
----
-description: Use graphify-out knowledge graph when exploring codebase architecture
-alwaysApply: true
----
-
-For questions about codebase architecture, file relationships, or project structure, check `graphify-out/` first if present before scanning all files manually.
