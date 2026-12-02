@@ -20,6 +20,10 @@ appsettings.*.Secret.json
 node_modules/
 packages/
 
+## Frontend build
+frontend/dist/
+*.tsbuildinfo
+
 ## OS
 .DS_Store
 Thumbs.db
