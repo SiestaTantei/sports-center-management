@@ -47,6 +47,10 @@ public static class ErrorCodes
     public const string SessionCancelled   = "SESSION_CANCELLED";
     public const string AlreadyBooked      = "ALREADY_BOOKED";
     public const string BookingNotFound    = "BOOKING_NOT_FOUND";
+    public const string BookingInvalidStatus = "BOOKING_INVALID_STATUS";   // 400 — trạng thái booking không cho phép thao tác
+    public const string SessionStarted       = "SESSION_STARTED";          // 400 — buổi học đã bắt đầu, không đặt/huỷ được nữa
+    public const string AttendanceNotOpen    = "ATTENDANCE_NOT_OPEN";      // 400 — ngoài khung giờ điểm danh
+    public const string MemberInvalid        = "MEMBER_INVALID";           // 400 — người được đặt hộ không phải hội viên ACTIVE
 
     // Payment
     public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";

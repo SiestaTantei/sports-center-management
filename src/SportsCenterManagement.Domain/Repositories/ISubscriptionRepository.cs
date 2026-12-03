@@ -18,6 +18,15 @@ public interface ISubscriptionRepository : IBaseRepository<Subscription>
     Task<Subscription?> GetLatestActiveAsync(
         long memberId, DateOnly onOrAfter, long? excludeId = null, CancellationToken ct = default);
 
+    // ── Flow 2 (Booking) ─────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Gói ACTIVE của member dùng được để đặt buổi học vào ngày <paramref name="sessionDate"/>
+    /// (start_date ≤ ngày học ≤ end_date, còn lượt hoặc không giới hạn lượt).
+    /// Nhiều gói hợp lệ ⇒ ưu tiên gói hết hạn sớm nhất.
+    /// </summary>
+    Task<Subscription?> GetUsableForBookingAsync(long memberId, DateOnly sessionDate, CancellationToken ct = default);
+
     /// <summary>Chuyển mọi gói ACTIVE có end_date &lt; <paramref name="today"/> sang EXPIRED. Trả về số dòng.</summary>
     Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default);
 }
