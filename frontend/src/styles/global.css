@@ -220,6 +220,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ── Dialog ────────────────────────────────────────────────────────────── */
 .dialog { border: 0; padding: 0; border-radius: var(--radius-lg); max-width: min(520px, calc(100vw - 32px)); width: 100%; box-shadow: var(--shadow); }
+.dialog-wide { max-width: min(680px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgba(14, 42, 32, .45); }
 .dialog-body { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }

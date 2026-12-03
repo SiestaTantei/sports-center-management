@@ -1,6 +1,6 @@
 import { api } from './client';
 import type {
-  AuthResponse, Checkout, ClassItem, ClassOccupancy, ClassSession, CounterPaymentResult, DailyRevenue,
+  AuthResponse, Booking, BookingStatus, Checkout, ClassItem, ClassOccupancy, ClassSession, CounterPaymentResult, DailyRevenue,
   DashboardSummary, Invoice, MembershipOverview, Paged, Payment, PaymentMethod, PaymentStatus, Plan, Sport,
   Subscription, UpdateMemberProfileRequest, UpdateUserRequest, UserResponse,
 } from './types';
@@ -67,6 +67,21 @@ export const catalogApi = {
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   cancelSession: (id: number, reason: string) =>
     api<unknown>(`/class-sessions/${id}/cancel`, { method: 'POST', body: { reason } }),
+};
+
+export const bookingsApi = {
+  /** MEMBER tự đặt (bỏ memberId) hoặc lễ tân / quản lý đặt hộ (truyền memberId). */
+  create: (sessionId: number, memberId?: number) =>
+    api<Booking>('/bookings', { method: 'POST', body: { sessionId, memberId } }),
+  cancel: (id: number, cancelReason?: string) =>
+    api<Booking>(`/bookings/${id}/cancel`, { method: 'POST', body: { cancelReason: cancelReason || undefined } }),
+  mine: (q: { status?: BookingStatus; pageSize?: number } = {}) =>
+    api<Paged<Booking>>('/bookings/me', { query: { page: 1, pageSize: 100, ...q } }),
+  /** Danh sách học viên của 1 buổi — dùng cho điểm danh. */
+  bySession: (sessionId: number) =>
+    api<Paged<Booking>>('/bookings', { query: { sessionId, page: 1, pageSize: 100 } }),
+  checkIn: (id: number) => api<Booking>(`/bookings/${id}/checkin`, { method: 'PUT' }),
+  noShow: (id: number) => api<Booking>(`/bookings/${id}/no-show`, { method: 'PUT' }),
 };
 
 export const reportsApi = {

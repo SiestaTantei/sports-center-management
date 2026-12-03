@@ -243,3 +243,26 @@ export interface ClassOccupancy {
   startTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
 }
 export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
+
+export type BookingStatus = 'BOOKED' | 'CANCELLED' | 'ATTENDED' | 'NO_SHOW';
+
+export interface Booking {
+  bookingId: number;
+  sessionId: number;
+  className: string;
+  sessionStartTime: string;
+  sessionEndTime: string;
+  sessionStatus: SessionStatus;
+  roomName: string;
+  coachName: string;
+  memberId: number;
+  memberName: string;
+  memberPhone: string;
+  subscriptionId: number;
+  bookedBy: number;
+  status: BookingStatus;
+  bookedAt: string;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  checkedInAt?: string | null;
+}
