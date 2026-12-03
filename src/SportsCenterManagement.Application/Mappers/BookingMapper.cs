@@ -13,6 +13,7 @@ public static class BookingMapper
         SessionStartTime = booking.Session?.StartTime ?? default,
         MemberId         = booking.MemberId,
         MemberName       = booking.Member?.FullName ?? string.Empty,
+        MemberFitnessGoal = booking.Member?.MemberProfile?.FitnessGoal,
         Status           = booking.Status,
         BookedAt         = booking.BookedAt,
         CancelledAt      = booking.CancelledAt,

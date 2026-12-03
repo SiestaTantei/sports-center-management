@@ -4,6 +4,7 @@ namespace SportsCenterManagement.Domain.Repositories;
 
 public interface IClassSessionRepository : IBaseRepository<ClassSession>
 {
+    Task<ClassSession?> LockByIdAsync(long sessionId, CancellationToken ct = default);
     Task<ClassSession?> GetByIdWithDetailsAsync(long sessionId, CancellationToken ct = default);
     Task<ClassSession?> GetByIdWithBookingsAsync(long sessionId, CancellationToken ct = default);
     Task<(IReadOnlyList<ClassSession> Items, int TotalCount)> GetPagedAsync(

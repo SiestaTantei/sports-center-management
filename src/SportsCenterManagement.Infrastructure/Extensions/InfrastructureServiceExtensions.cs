@@ -28,6 +28,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IMembershipPlanRepository,  MembershipPlanRepository>();
         services.AddScoped<ISubscriptionRepository,    SubscriptionRepository>();
         services.AddScoped<IAuditLogRepository,        AuditLogRepository>();
+        services.AddScoped<IClassBookingRepository,    ClassBookingRepository>();
 
         // Flow 2 — Catalog & Schedule Management
         services.AddScoped<ISportRepository,           SportRepository>();

@@ -8,6 +8,7 @@ public sealed class BookingResponse
     public DateTimeOffset SessionStartTime { get; init; }
     public long MemberId { get; init; }
     public string MemberName { get; init; } = default!;
+    public string? MemberFitnessGoal { get; init; }
     public string Status { get; init; } = default!;    // BOOKED | CANCELLED | ATTENDED | NO_SHOW
     public DateTimeOffset BookedAt { get; init; }
     public DateTimeOffset? CancelledAt { get; init; }

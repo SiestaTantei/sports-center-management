@@ -18,7 +18,7 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IClassService,      ClassService>();
 
         // Flow 2 (Người 2) & Flow 3 — uncomment khi implement:
-        // services.AddScoped<IBookingService,    BookingService>();
+        services.AddScoped<IBookingService, BookingService>();
         // services.AddScoped<IPaymentService,    PaymentService>();
         // services.AddScoped<IReportService,     ReportService>();
 

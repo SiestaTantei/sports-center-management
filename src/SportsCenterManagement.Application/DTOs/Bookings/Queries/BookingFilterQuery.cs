@@ -6,6 +6,7 @@ public sealed class BookingFilterQuery
 {
     public long? MemberId { get; init; }
     public long? SessionId { get; init; }
+    public long? CoachId { get; init; }
 
     [RegularExpression(@"BOOKED|CANCELLED|ATTENDED|NO_SHOW")]
     public string? Status { get; init; }

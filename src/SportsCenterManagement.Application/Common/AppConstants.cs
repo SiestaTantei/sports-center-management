@@ -47,6 +47,10 @@ public static class ErrorCodes
     public const string SessionCancelled   = "SESSION_CANCELLED";
     public const string AlreadyBooked      = "ALREADY_BOOKED";
     public const string BookingNotFound    = "BOOKING_NOT_FOUND";
+    public const string BookingNotCancellable = "BOOKING_NOT_CANCELLABLE";
+    public const string BookingCancellationDeadlinePassed = "CANCEL_DEADLINE_PASSED";
+    public const string BookingScheduleConflict = "BOOKING_SCHEDULE_CONFLICT";
+    public const string CheckInNotAllowed = "CHECKIN_NOT_ALLOWED";
 
     // Payment
     public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";
