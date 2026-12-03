@@ -22,6 +22,20 @@ public sealed class UserRepository(SportsCenterDbContext db)
             .Include(u => u.CoachProfile)
             .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower(), ct);
 
+    public async Task<User?> GetByMemberCodeOrPhoneAsync(string identifier, CancellationToken ct = default)
+    {
+        var key = identifier.Trim();
+        var lower = key.ToLower();
+        return await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u =>
+                u.Phone == key ||
+                (u.Email != null && u.Email.ToLower() == lower) ||
+                (u.MemberProfile != null && u.MemberProfile.MemberCode.ToLower() == lower), ct);
+    }
+
     public async Task<User?> GetByGoogleIdAsync(string googleId, CancellationToken ct = default) =>
         await Set
             .Include(u => u.Role)
@@ -46,7 +60,11 @@ public sealed class UserRepository(SportsCenterDbContext db)
         string? keyword, short? roleId, string? status,
         int page, int pageSize, CancellationToken ct = default)
     {
-        var query = Set.Include(u => u.Role).AsQueryable();
+        var query = Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -54,7 +72,8 @@ public sealed class UserRepository(SportsCenterDbContext db)
             query = query.Where(u =>
                 u.FullName.ToLower().Contains(kw) ||
                 u.Phone.Contains(kw) ||
-                (u.Email != null && u.Email.ToLower().Contains(kw)));
+                (u.Email != null && u.Email.ToLower().Contains(kw)) ||
+                (u.MemberProfile != null && u.MemberProfile.MemberCode.ToLower().Contains(kw)));
         }
 
         if (roleId.HasValue)

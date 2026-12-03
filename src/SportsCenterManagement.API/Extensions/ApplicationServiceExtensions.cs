@@ -23,8 +23,10 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IPaymentService,    PaymentService>();
         services.AddScoped<IReportService,     ReportService>();
 
-        // Flow 2 (Booking) — uncomment khi implement:
-        // services.AddScoped<IBookingService,    BookingService>();
+        // Flow 2 (Booking) & Receptionist Module
+        services.AddScoped<IBookingService,        BookingService>();
+        services.AddScoped<ICheckinService,        CheckinService>();
+        services.AddScoped<ISupportRequestService, SupportRequestService>();
 
         return services;
     }

@@ -6,6 +6,8 @@ public sealed class BookingFilterQuery
 {
     public long? MemberId { get; init; }
     public long? SessionId { get; init; }
+    public DateTimeOffset? FromDate { get; init; }
+    public DateTimeOffset? ToDate { get; init; }
 
     [RegularExpression(@"BOOKED|CANCELLED|ATTENDED|NO_SHOW")]
     public string? Status { get; init; }

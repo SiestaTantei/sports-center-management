@@ -243,7 +243,7 @@ function MemberSearch({ onPick, inputRef }: { onPick: (u: UserResponse) => void;
         <Search size={18} aria-hidden="true" style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }} />
         <input ref={inputRef} className="input" autoFocus aria-labelledby="lbl-member" role="combobox"
           aria-expanded={items.length > 0} aria-controls="member-results" aria-activedescendant={items[idx] ? `m-${items[idx].userId}` : undefined}
-          placeholder="Gõ tên, số điện thoại hoặc email (ít nhất 2 ký tự)" value={text}
+          placeholder="Gõ tên, SĐT, email hoặc mã hội viên (ít nhất 2 ký tự)" value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={onKey} style={{ paddingLeft: 42 }} />
       </div>
       {kw.length >= 2 && (
@@ -257,7 +257,7 @@ function MemberSearch({ onPick, inputRef }: { onPick: (u: UserResponse) => void;
                 className="row" style={{ padding: '10px 14px', cursor: 'pointer', background: i === idx ? 'var(--primary-soft)' : undefined, ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
                 <div style={{ minWidth: 0 }}>
-                  <div className="strong">{u.fullName}</div>
+                  <div className="strong">{u.fullName}{u.memberProfile?.memberCode ? <span className="mono muted small" style={{ marginLeft: 8 }}>#{u.memberProfile.memberCode}</span> : null}</div>
                   <div className="small muted">{u.phone}{u.email ? ` · ${u.email}` : ''}</div>
                 </div>
               </div>

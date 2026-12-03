@@ -1,8 +1,9 @@
 import { api } from './client';
 import type {
-  AuthResponse, Checkout, ClassItem, ClassOccupancy, ClassSession, CounterPaymentResult, DailyRevenue,
-  DashboardSummary, Invoice, MembershipOverview, Paged, Payment, PaymentMethod, PaymentStatus, Plan, Sport,
-  Subscription, UpdateMemberProfileRequest, UpdateUserRequest, UserResponse,
+  AuthResponse, BookingItem, CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession,
+  CounterPaymentResult, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, Paged, Payment, PaymentMethod,
+  PaymentStatus, Plan, Sport, Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket,
+  TodayCheckinList, UpdateMemberProfileRequest, UpdateUserRequest, UserResponse,
 } from './types';
 
 export const authApi = {
@@ -24,6 +25,30 @@ export const usersApi = {
     api<void>('/users/me/change-password', { method: 'POST', body }),
   searchMembers: (keyword: string) =>
     api<Paged<UserResponse>>('/users', { query: { keyword, roleCode: 'MEMBER', status: 'ACTIVE', page: 1, pageSize: 8 } }),
+  listMembers: (q: { keyword?: string; status?: string; page?: number; pageSize?: number }) =>
+    api<Paged<UserResponse>>('/users', { query: { roleCode: 'MEMBER', page: 1, pageSize: 20, ...q } }),
+  get: (userId: number) => api<UserResponse>(`/users/${userId}`),
+  createWalkIn: (body: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    password?: string;
+    gender?: string;
+    dateOfBirth?: string;
+    fitnessGoal?: string;
+    emergencyContact?: string;
+    medicalNotes?: string;
+  }) => api<UserResponse>('/users/walk-in', { method: 'POST', body }),
+  update: (userId: number, body: { fullName?: string; email?: string; gender?: string; dateOfBirth?: string }) =>
+    api<UserResponse>(`/users/${userId}`, { method: 'PUT', body }),
+  updateMemberProfileById: (userId: number, body: {
+    fitnessGoal?: string;
+    experienceLevel?: string;
+    heightCm?: number | null;
+    weightKg?: number | null;
+    medicalNotes?: string;
+    emergencyContact?: string;
+  }) => api<UserResponse>(`/users/${userId}/member-profile`, { method: 'PUT', body }),
 };
 
 export const membershipApi = {
@@ -31,6 +56,10 @@ export const membershipApi = {
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
     api<Paged<Subscription>>('/memberships/subscriptions', { query: { page: 1, pageSize: 20, ...q } }),
+  freeze: (subscriptionId: number, body: { frozenUntil?: string; reason?: string }) =>
+    api<Subscription>(`/memberships/subscriptions/${subscriptionId}/freeze`, { method: 'POST', body }),
+  unfreeze: (subscriptionId: number) =>
+    api<Subscription>(`/memberships/subscriptions/${subscriptionId}/unfreeze`, { method: 'POST' }),
 };
 
 export interface PaymentQuery {
@@ -67,6 +96,37 @@ export const catalogApi = {
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   cancelSession: (id: number, reason: string) =>
     api<unknown>(`/class-sessions/${id}/cancel`, { method: 'POST', body: { reason } }),
+};
+
+export const bookingsApi = {
+  list: (q: { sessionId?: number; memberId?: number; status?: string; fromDate?: string; toDate?: string; page?: number; pageSize?: number }) =>
+    api<Paged<BookingItem>>('/bookings', { query: { page: 1, pageSize: 50, ...q } }),
+  create: (body: { sessionId: number; memberId?: number }) =>
+    api<BookingItem>('/bookings', { method: 'POST', body }),
+  cancel: (bookingId: number, cancelReason?: string) =>
+    api<unknown>(`/bookings/${bookingId}/cancel`, { method: 'POST', body: { cancelReason } }),
+  checkin: (bookingId: number) =>
+    api<unknown>(`/bookings/${bookingId}/checkin`, { method: 'PUT' }),
+};
+
+export const checkinsApi = {
+  lookup: (identifier: string) =>
+    api<CheckinLookup>('/checkins/lookup', { query: { identifier } }),
+  create: (body: { memberId: number; classBookingId?: number; note?: string }) =>
+    api<CheckinRecord>('/checkins', { method: 'POST', body }),
+  checkout: (checkinId: number) =>
+    api<CheckinRecord>(`/checkins/${checkinId}/checkout`, { method: 'POST' }),
+  today: (q: { date?: string; keyword?: string; status?: string; page?: number; pageSize?: number }) =>
+    api<TodayCheckinList>('/checkins/today', { query: { page: 1, pageSize: 30, ...q } }),
+};
+
+export const supportApi = {
+  list: (q: { status?: SupportStatus | ''; priority?: SupportPriority | ''; category?: SupportCategory | ''; memberId?: number; keyword?: string; page?: number; pageSize?: number }) =>
+    api<Paged<SupportTicket>>('/support-requests', { query: { page: 1, pageSize: 20, ...q } }),
+  create: (body: { memberId: number; category: SupportCategory; priority: SupportPriority; subject: string; description: string }) =>
+    api<SupportTicket>('/support-requests', { method: 'POST', body }),
+  updateStatus: (id: number, body: { status: SupportStatus; resolutionNote?: string }) =>
+    api<SupportTicket>(`/support-requests/${id}/status`, { method: 'PATCH', body }),
 };
 
 export const reportsApi = {

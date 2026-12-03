@@ -45,8 +45,10 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IInvoiceRepository,         InvoiceRepository>();
         services.AddScoped<IReportRepository,          ReportRepository>();
 
-        // Flow 2 (Booking) — đăng ký khi implement:
-        // services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
+        // Flow 2 (Booking) & Receptionist Module
+        services.AddScoped<IClassBookingRepository,   ClassBookingRepository>();
+        services.AddScoped<IMemberCheckinRepository,  MemberCheckinRepository>();
+        services.AddScoped<ISupportRequestRepository, SupportRequestRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────
         services.AddScoped<IJwtService,         JwtService>();

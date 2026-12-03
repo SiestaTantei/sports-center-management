@@ -19,6 +19,9 @@ public class SubscriptionConfiguration : IEntityTypeConfiguration<Subscription>
         b.Property(x => x.EndDate)              .HasColumnName("end_date").HasColumnType("date").IsRequired();
         b.Property(x => x.RemainingClasses)     .HasColumnName("remaining_classes");
         b.Property(x => x.Status)               .HasColumnName("status").HasMaxLength(20).HasDefaultValue("PENDING_PAYMENT").IsRequired();
+        b.Property(x => x.FrozenAt)             .HasColumnName("frozen_at").HasColumnType("date");
+        b.Property(x => x.FrozenUntil)          .HasColumnName("frozen_until").HasColumnType("date");
+        b.Property(x => x.FreezeReason)         .HasColumnName("freeze_reason").HasMaxLength(255);
         b.Property(x => x.CreatedBy)            .HasColumnName("created_by");
         b.Property(x => x.CreatedAt)            .HasColumnName("created_at").HasDefaultValueSql("NOW()");
         b.Property(x => x.UpdatedAt)            .HasColumnName("updated_at").HasDefaultValueSql("NOW()");

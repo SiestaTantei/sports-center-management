@@ -146,6 +146,36 @@ public sealed class MembershipsController(IMembershipService membershipService) 
     // (POST /api/v1/payments/counter tại quầy, hoặc checkout online) — xem PaymentsController.
 
     // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/subscriptions/{id}/freeze  — bảo lưu gói (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("subscriptions/{id:long}/freeze")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> FreezeSubscription(
+        long id, [FromBody] FreezeSubscriptionRequest? request, CancellationToken ct)
+    {
+        var result = await membershipService.FreezeSubscriptionAsync(
+            id, request ?? new FreezeSubscriptionRequest(), CurrentUserId, ct);
+        return result.IsSuccess
+            ? OkResult(result.Data!, "Đã bảo lưu gói tập thành công.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/memberships/subscriptions/{id}/unfreeze  — mở lại gói bảo lưu (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("subscriptions/{id:long}/unfreeze")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UnfreezeSubscription(long id, CancellationToken ct)
+    {
+        var result = await membershipService.UnfreezeSubscriptionAsync(id, CurrentUserId, ct);
+        return result.IsSuccess
+            ? OkResult(result.Data!, "Đã kích hoạt lại gói tập sau thời gian bảo lưu.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // POST /api/v1/memberships/subscriptions/{id}/cancel  — huỷ (STAFF)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpPost("subscriptions/{id:long}/cancel")]

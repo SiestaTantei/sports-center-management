@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, CalendarDays, CreditCard, Home, LayoutGrid, LogOut, Menu, Receipt, UserRound, Wallet, X, type LucideIcon,
+  BarChart3, CalendarDays, CreditCard, Home, LayoutGrid, LifeBuoy, LogOut, Menu, QrCode, Receipt, UserRound, Users, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi } from '../api/endpoints';
@@ -18,16 +18,22 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true },
       { to: '/admin/payments', label: 'Giao dịch & hoàn tiền', icon: Receipt },
       { to: '/admin/classes', label: 'Lớp học & lịch', icon: CalendarDays },
+      { to: '/desk/checkin', label: 'Điểm danh quầy', icon: QrCode },
+      { to: '/desk/members', label: 'Hội viên & gói tập', icon: Users },
       { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
+      { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
       { to: '/admin/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
   RECEPTIONIST: {
     title: 'Lễ tân',
     items: [
-      { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
-      { to: '/desk/payments', label: 'Giao dịch', icon: Receipt },
-      { to: '/desk/schedule', label: 'Lịch lớp', icon: CalendarDays },
+      { to: '/desk/checkin', label: 'Điểm danh Check-in', icon: QrCode },
+      { to: '/desk/members', label: 'Hội viên & Gói tập', icon: Users },
+      { to: '/desk/schedule', label: 'Lịch & Đặt lớp', icon: CalendarDays },
+      { to: '/desk', label: 'Thu tiền & Hoá đơn', icon: Wallet, end: true },
+      { to: '/desk/payments', label: 'Giao dịch đã thu', icon: Receipt },
+      { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
       { to: '/desk/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
