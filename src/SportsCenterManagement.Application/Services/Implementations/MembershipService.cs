@@ -283,7 +283,8 @@ public sealed class MembershipService(
     public async Task<ServiceResult<SubscriptionResponse>> GetActiveSubscriptionAsync(
         long memberId, CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Ngày theo giờ VN — dùng UTC thì từ 0h–7h sáng bị lệch về hôm trước.
+        var today = VietnamClock.Today;
         var activeSubs = (await subRepo.GetByMemberIdAsync(memberId, ct))
             .Where(s => s.Status == SubscriptionStatus.Active)
             .ToList();
