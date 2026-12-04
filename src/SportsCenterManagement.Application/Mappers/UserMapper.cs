@@ -11,7 +11,16 @@ namespace SportsCenterManagement.Application.Mappers;
 /// </summary>
 public static class UserMapper
 {
-    public static UserResponse ToResponse(User user) => new()
+    /// <summary>Chi tiết (GET /users/{id}, /users/me…) — đầy đủ hồ sơ.</summary>
+    public static UserResponse ToResponse(User user) => ToResponse(user, includeSensitive: true);
+
+    /// <summary>
+    /// Dùng cho danh sách (GET /users): vẫn kèm hồ sơ nhưng ẩn MedicalNotes và
+    /// EmergencyContact — xem đầy đủ qua GET /users/{id}.
+    /// </summary>
+    public static UserResponse ToListItemResponse(User user) => ToResponse(user, includeSensitive: false);
+
+    private static UserResponse ToResponse(User user, bool includeSensitive) => new()
     {
         UserId      = user.Id,
         FullName    = user.FullName,
@@ -23,7 +32,7 @@ public static class UserMapper
         AvatarUrl   = user.AvatarUrl,
         Status      = user.Status,
         CreatedAt   = user.CreatedAt,
-        MemberProfile = user.MemberProfile is { } mp ? ToMemberProfileResponse(mp) : null,
+        MemberProfile = user.MemberProfile is { } mp ? ToMemberProfileResponse(mp, includeSensitive) : null,
         CoachProfile  = user.CoachProfile  is { } cp ? ToCoachProfileResponse(cp)  : null,
     };
 
@@ -37,15 +46,15 @@ public static class UserMapper
         AvatarUrl = user.AvatarUrl,
     };
 
-    private static MemberProfileResponse ToMemberProfileResponse(MemberProfile mp) => new()
+    private static MemberProfileResponse ToMemberProfileResponse(MemberProfile mp, bool includeSensitive) => new()
     {
         MemberCode       = mp.MemberCode,
         FitnessGoal      = mp.FitnessGoal,
         ExperienceLevel  = mp.ExperienceLevel,
         HeightCm         = mp.HeightCm,
         WeightKg         = mp.WeightKg,
-        MedicalNotes     = mp.MedicalNotes,
-        EmergencyContact = mp.EmergencyContact,
+        MedicalNotes     = includeSensitive ? mp.MedicalNotes     : null,
+        EmergencyContact = includeSensitive ? mp.EmergencyContact : null,
     };
 
     private static CoachProfileResponse ToCoachProfileResponse(CoachProfile cp) => new()

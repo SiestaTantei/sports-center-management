@@ -70,6 +70,33 @@ export interface UpdateUserRequest {
   avatarUrl?: string | null;
 }
 
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'LOCKED';
+
+export interface UserListQuery {
+  keyword?: string;
+  roleCode?: RoleCode;
+  status?: UserStatus | '';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateUserRequest {
+  roleCode: RoleCode;
+  phone: string;
+  email?: string | null;
+  password: string;
+  fullName: string;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+}
+
+export interface UpdateCoachProfileRequest {
+  bio?: string | null;
+  specialties?: string[];
+  certifications?: string | null;
+  experienceYears?: number;
+}
+
 export interface UpdateMemberProfileRequest {
   fitnessGoal?: string | null;
   experienceLevel?: string | null;
@@ -213,7 +240,9 @@ export interface ClassItem {
   name: string;
   sportId: number;
   sportName: string;
+  defaultCoachId?: number | null;
   defaultCoachName?: string | null;
+  defaultRoomId?: number | null;
   defaultRoomName?: string | null;
   level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
   defaultCapacity: number;
@@ -224,6 +253,54 @@ export interface ClassItem {
 }
 
 export interface Sport { sportId: number; code: string; name: string; isActive: boolean }
+
+export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
+
+export type ClassLevel = ClassItem['level'];
+
+export interface ClassUpsertRequest {
+  code?: string;
+  sportId?: number;
+  /** Khi sửa: 0 = bỏ HLV / phòng mặc định. */
+  defaultCoachId?: number | null;
+  defaultRoomId?: number | null;
+  name?: string;
+  level?: ClassLevel;
+  defaultCapacity?: number;
+  durationMinutes?: number;
+  schedulePattern?: string | null;
+  description?: string | null;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface BulkSessionsRequest {
+  classId: number;
+  coachId?: number;
+  roomId?: number;
+  maxCapacity?: number;
+  durationMinutes?: number;
+  fromDate: string;   // yyyy-MM-dd
+  toDate: string;
+  daysOfWeek: number[]; // 0 = CN … 6 = T7
+  startTime: string;  // HH:mm:ss
+  notes?: string;
+  dryRun: boolean;
+}
+
+export type BulkItemResult = 'OK' | 'CREATED' | 'ROOM_CONFLICT' | 'COACH_CONFLICT' | 'PAST';
+export interface BulkSessionsResponse {
+  dryRun: boolean;
+  total: number;
+  ok: number;
+  skipped: number;
+  coachId: number;
+  coachName: string;
+  roomId: number;
+  roomName: string;
+  maxCapacity: number;
+  durationMinutes: number;
+  items: { startTime: string; endTime: string; result: BulkItemResult; message?: string | null; sessionId?: number | null }[];
+}
 
 export interface DashboardSummary {
   today: string;

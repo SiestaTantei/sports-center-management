@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, CalendarCheck2, CalendarDays, CreditCard, Home, LayoutGrid, LogOut, Menu, Receipt, UserRound, Wallet, X, type LucideIcon,
+  BarChart3, CalendarCheck2, CalendarDays, CreditCard, Dumbbell, Home, LayoutGrid, LogOut, Menu, Receipt, UserRound, Users, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi } from '../api/endpoints';
@@ -18,6 +18,8 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true },
       { to: '/admin/payments', label: 'Giao dịch & hoàn tiền', icon: Receipt },
       { to: '/admin/classes', label: 'Lớp học & lịch', icon: CalendarDays },
+      { to: '/admin/members', label: 'Hội viên', icon: Users },
+      { to: '/admin/coaches', label: 'Huấn luyện viên', icon: Dumbbell },
       { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
       { to: '/desk/schedule', label: 'Đặt chỗ & điểm danh', icon: CalendarCheck2 },
       { to: '/admin/profile', label: 'Tài khoản', icon: UserRound },

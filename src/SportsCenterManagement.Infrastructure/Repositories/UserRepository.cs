@@ -46,7 +46,11 @@ public sealed class UserRepository(SportsCenterDbContext db)
         string? keyword, short? roleId, string? status,
         int page, int pageSize, CancellationToken ct = default)
     {
-        var query = Set.Include(u => u.Role).AsQueryable();
+        var query = Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {

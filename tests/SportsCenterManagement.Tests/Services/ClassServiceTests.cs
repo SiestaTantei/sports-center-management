@@ -482,4 +482,99 @@ public sealed class ClassServiceTests
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.CoachInvalid);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Xếp lịch lặp lại theo tuần
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private void ArrangeBulkDefaults()
+    {
+        var cls = CreateActiveClass();
+        cls.DefaultCoachId = 4;
+        cls.DefaultRoomId  = 10;
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(cls);
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom());
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach());
+    }
+
+    // Tuần 2030-01-07 (Thứ 2) → 2030-01-13 (CN): chọn T2-T4-T6 ⇒ 3 buổi.
+    private static BulkCreateSessionsRequest BulkRequest(bool dryRun) => new()
+    {
+        ClassId    = 1,
+        FromDate   = new DateOnly(2030, 1, 7),
+        ToDate     = new DateOnly(2030, 1, 13),
+        DaysOfWeek = [1, 3, 5],
+        StartTime  = new TimeOnly(18, 0),
+        DryRun     = dryRun,
+    };
+
+    [Fact]
+    public async Task BulkCreateSessionsAsync_DryRun_UsesClassDefaults_VnTime_AndDoesNotSave()
+    {
+        ArrangeBulkDefaults();
+
+        var result = await _sut.BulkCreateSessionsAsync(BulkRequest(dryRun: true), actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.Total.Should().Be(3);
+        result.Data.Ok.Should().Be(3);
+        result.Data.MaxCapacity.Should().Be(20);
+        result.Data.DurationMinutes.Should().Be(60);
+        // 18:00 giờ VN = 11:00 UTC
+        result.Data.Items[0].StartTime.Should().Be(new DateTimeOffset(2030, 1, 7, 11, 0, 0, TimeSpan.Zero));
+        result.Data.Items[0].EndTime.Should().Be(new DateTimeOffset(2030, 1, 7, 12, 0, 0, TimeSpan.Zero));
+        result.Data.Items.Should().OnlyContain(i => i.Result == "OK");
+        await _sessionRepo.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BulkCreateSessionsAsync_SkipsCoachConflict_CreatesTheRest()
+    {
+        ArrangeBulkDefaults();
+        var wednesday = new DateTimeOffset(2030, 1, 9, 11, 0, 0, TimeSpan.Zero);
+        _sessionRepo.HasCoachConflictAsync(4, wednesday, Arg.Any<DateTimeOffset>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var result = await _sut.BulkCreateSessionsAsync(BulkRequest(dryRun: false), actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.Ok.Should().Be(2);
+        result.Data.Skipped.Should().Be(1);
+        result.Data.Items[1].Result.Should().Be("COACH_CONFLICT");
+        await _sessionRepo.Received(2).AddAsync(Arg.Any<ClassSession>(), Arg.Any<CancellationToken>());
+        await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BulkCreateSessionsAsync_NoDefaultCoachAndNoneChosen_ReturnsValidationError()
+    {
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(CreateActiveClass());
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom());
+
+        var request = new BulkCreateSessionsRequest
+        {
+            ClassId = 1, RoomId = 10, FromDate = new DateOnly(2030, 1, 7), ToDate = new DateOnly(2030, 1, 13),
+            DaysOfWeek = [1], StartTime = new TimeOnly(18, 0),
+        };
+        var result = await _sut.BulkCreateSessionsAsync(request, actorId: 1);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+    }
+
+    [Fact]
+    public async Task BulkCreateSessionsAsync_TooManyOccurrences_ReturnsValidationError()
+    {
+        ArrangeBulkDefaults();
+        var request = new BulkCreateSessionsRequest
+        {
+            ClassId = 1, FromDate = new DateOnly(2030, 1, 1), ToDate = new DateOnly(2030, 6, 30),
+            DaysOfWeek = [0, 1, 2, 3, 4, 5, 6], StartTime = new TimeOnly(18, 0),
+        };
+
+        var result = await _sut.BulkCreateSessionsAsync(request, actorId: 1);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _sessionRepo.DidNotReceive().HasRoomConflictAsync(
+            Arg.Any<int>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
+    }
 }

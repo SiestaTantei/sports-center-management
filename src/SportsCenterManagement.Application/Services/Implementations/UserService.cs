@@ -44,7 +44,7 @@ public sealed class UserService(
         var (items, total) = await userRepo.GetPagedAsync(
             query.Keyword, roleId, query.Status, query.Page, query.PageSize, ct);
 
-        var responses = items.Select(UserMapper.ToResponse).ToList();
+        var responses = items.Select(UserMapper.ToListItemResponse).ToList();
         return ServiceResult<PagedResult<UserResponse>>.Success(
             PagedResult<UserResponse>.From(responses, total, query.Page, query.PageSize));
     }
@@ -53,8 +53,14 @@ public sealed class UserService(
     // CREATE (by staff)
     // -------------------------------------------------------------------------
     public async Task<ServiceResult<UserResponse>> CreateAsync(
-        CreateUserRequest request, long createdBy, CancellationToken ct = default)
+        CreateUserRequest request, long createdBy, string actorRoleCode, CancellationToken ct = default)
     {
+        // Lễ tân chỉ được mở tài khoản hội viên; tài khoản nhân sự (COACH / RECEPTIONIST /
+        // CENTER_MANAGER) chỉ Quản lý trung tâm được tạo.
+        if (actorRoleCode != RoleCodes.CenterManager && request.RoleCode != RoleCodes.Member)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
+                "Chỉ Quản lý trung tâm được tạo tài khoản nhân sự.");
+
         if (await userRepo.ExistsByPhoneAsync(request.Phone.Trim(), ct))
             return ServiceResult<UserResponse>.Failure(ErrorCodes.PhoneTaken, "Số điện thoại đã được sử dụng.");
 
@@ -120,11 +126,16 @@ public sealed class UserService(
     // UPDATE basic info
     // -------------------------------------------------------------------------
     public async Task<ServiceResult<UserResponse>> UpdateAsync(
-        long userId, UpdateUserRequest request, CancellationToken ct = default)
+        long userId, UpdateUserRequest request, string? actorRoleCode = null, CancellationToken ct = default)
     {
         var user = await userRepo.GetByIdWithProfileAsync(userId, ct);
         if (user is null)
             return ServiceResult<UserResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy người dùng.");
+
+        // Lễ tân chỉ sửa được thông tin hội viên, không sửa tài khoản nhân sự.
+        if (actorRoleCode == RoleCodes.Receptionist && user.RoleId != MemberRoleId)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
+                "Lễ tân chỉ được sửa thông tin hội viên.");
 
         if (!string.IsNullOrWhiteSpace(request.Email))
         {
@@ -203,6 +214,9 @@ public sealed class UserService(
     // -------------------------------------------------------------------------
     public async Task<ServiceResult> DeactivateAsync(long userId, long actorId, CancellationToken ct = default)
     {
+        if (userId == actorId)
+            return ServiceResult.Failure(ErrorCodes.Forbidden, "Không thể tự vô hiệu hoá tài khoản của chính mình.");
+
         var user = await userRepo.GetByIdAsync(userId, ct);
         if (user is null)
             return ServiceResult.Failure(ErrorCodes.UserNotFound, "Không tìm thấy người dùng.");
@@ -226,8 +240,95 @@ public sealed class UserService(
     }
 
     // -------------------------------------------------------------------------
+    // UPDATE STATUS (CENTER_MANAGER) — kích hoạt lại / vô hiệu hoá / khoá
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<UserResponse>> UpdateStatusAsync(
+        long userId, UpdateUserStatusRequest request, long actorId, CancellationToken ct = default)
+    {
+        if (userId == actorId)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
+                "Không thể tự đổi trạng thái tài khoản của chính mình.");
+
+        var user = await userRepo.GetByIdWithProfileAsync(userId, ct);
+        if (user is null)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy người dùng.");
+
+        if (user.Status == request.Status)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Conflict,
+                "Tài khoản đã ở trạng thái này rồi.");
+
+        var oldStatus  = user.Status;
+        user.Status    = request.Status;
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+
+        userRepo.Update(user);
+        await userRepo.SaveChangesAsync(ct);
+
+        // Khi tài khoản không còn ACTIVE, AuthService.Refresh sẽ từ chối cấp token mới
+        // ⇒ người dùng bị đăng xuất khi access token hiện tại hết hạn.
+        await auditLogRepo.LogAsync(actorId, "UPDATE_USER_STATUS", "User", userId.ToString(),
+            oldValues: JsonSerializer.Serialize(new { Status = oldStatus }),
+            newValues: JsonSerializer.Serialize(new { request.Status, request.Reason }),
+            ct: ct);
+
+        return ServiceResult<UserResponse>.Success(UserMapper.ToResponse(user));
+    }
+
+    // -------------------------------------------------------------------------
+    // UPDATE coach profile (CENTER_MANAGER)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<UserResponse>> UpdateCoachProfileAsync(
+        long userId, UpdateCoachProfileRequest request, long actorId, CancellationToken ct = default)
+    {
+        var user = await userRepo.GetByIdWithProfileAsync(userId, ct);
+        if (user is null)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy người dùng.");
+
+        if (user.RoleId != CoachRoleId)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.UserRoleMismatch,
+                "Người dùng không phải huấn luyện viên.");
+
+        var now = DateTimeOffset.UtcNow;
+        // Dữ liệu cũ có thể thiếu hồ sơ HLV ⇒ tạo mới thay vì báo lỗi.
+        var cp = user.CoachProfile ??= new CoachProfile { UserId = user.Id, Specialties = "[]" };
+
+        if (request.Bio is not null)            cp.Bio            = NullIfBlank(request.Bio);
+        if (request.Certifications is not null) cp.Certifications = NullIfBlank(request.Certifications);
+        if (request.ExperienceYears.HasValue)   cp.ExperienceYears = request.ExperienceYears.Value;
+        if (request.Specialties is not null)
+        {
+            var list = request.Specialties
+                .Select(s => s.Trim())
+                .Where(s => s.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (list.Any(s => s.Length > 50))
+                return ServiceResult<UserResponse>.Failure(ErrorCodes.ValidationError,
+                    "Mỗi chuyên môn tối đa 50 ký tự.");
+            cp.Specialties = JsonSerializer.Serialize(list);
+        }
+
+        cp.UpdatedAt   = now;
+        user.UpdatedAt = now;
+
+        userRepo.Update(user);
+        await userRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(actorId, "UPDATE_COACH_PROFILE", "User", userId.ToString(),
+            newValues: JsonSerializer.Serialize(new { cp.Specialties, cp.ExperienceYears }),
+            ct: ct);
+
+        return ServiceResult<UserResponse>.Success(UserMapper.ToResponse(user));
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+    private const short CoachRoleId  = 3;
+    private const short MemberRoleId = 4;
+
+    private static string? NullIfBlank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
     private User BuildUser(short roleId, string phone, string? email, string password,
         string fullName, string? gender, DateOnly? dob)
     {

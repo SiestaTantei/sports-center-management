@@ -153,6 +153,21 @@ public sealed class ClassesController(IClassService classService) : BaseApiContr
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    /// <summary>
+    /// Xếp lịch lặp lại theo tuần cho một lớp (CENTER_MANAGER).
+    /// dryRun = true ⇒ chỉ xem trước buổi nào hợp lệ / bị trùng, không ghi DB.
+    /// Buổi bị trùng phòng/HLV hoặc đã qua sẽ được bỏ qua, không chặn cả đợt.
+    /// </summary>
+    [HttpPost("sessions/bulk")]
+    [HttpPost("/api/v1/class-sessions/bulk")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(ApiResponse<BulkCreateSessionsResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> BulkCreateSessions([FromBody] BulkCreateSessionsRequest request, CancellationToken ct)
+    {
+        var result = await classService.BulkCreateSessionsAsync(request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     /// <summary>Cập nhật buổi học (CENTER_MANAGER).</summary>
     [HttpPut("sessions/{id:long}")]
     [HttpPut("/api/v1/class-sessions/{id:long}")]

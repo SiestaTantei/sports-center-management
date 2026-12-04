@@ -20,6 +20,7 @@ public static class ErrorCodes
     public const string PhoneTaken         = "PHONE_TAKEN";
     public const string EmailTaken         = "EMAIL_TAKEN";
     public const string UserNotFound       = "USER_NOT_FOUND";
+    public const string UserRoleMismatch   = "USER_ROLE_MISMATCH";   // 400 — thao tác không áp dụng cho role của người dùng này
 
     // Membership
     public const string PlanNotFound       = "PLAN_NOT_FOUND";

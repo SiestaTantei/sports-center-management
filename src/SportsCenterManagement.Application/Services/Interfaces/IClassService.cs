@@ -19,6 +19,7 @@ public interface IClassService
     Task<ServiceResult<PagedResult<ClassSessionResponse>>> GetSessionsAsync(SessionFilterQuery query, CancellationToken ct = default);
     Task<ServiceResult<ClassSessionResponse>> GetSessionByIdAsync(long sessionId, CancellationToken ct = default);
     Task<ServiceResult<ClassSessionResponse>> CreateSessionAsync(CreateSessionRequest request, long createdBy, CancellationToken ct = default);
+    Task<ServiceResult<BulkCreateSessionsResponse>> BulkCreateSessionsAsync(BulkCreateSessionsRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<ClassSessionResponse>> UpdateSessionAsync(long sessionId, UpdateSessionRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult> CancelSessionAsync(long sessionId, long actorId, string? reason = null, CancellationToken ct = default);
 }
