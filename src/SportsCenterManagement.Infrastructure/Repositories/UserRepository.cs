@@ -36,6 +36,18 @@ public sealed class UserRepository(SportsCenterDbContext db)
             .Include(u => u.CoachProfile)
             .FirstOrDefaultAsync(u => u.Id == userId, ct);
 
+    public async Task<IReadOnlyList<User>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0) return Array.Empty<User>();
+
+        return await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .Where(u => ids.Contains(u.Id))
+            .ToListAsync(ct);
+    }
+
     public async Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default) =>
         await Set.AnyAsync(u => u.Phone == phone, ct);
 

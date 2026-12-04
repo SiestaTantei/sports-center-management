@@ -7,6 +7,7 @@ import MemberHome from './pages/member/MemberHome';
 import MemberSchedule from './pages/member/MemberSchedule';
 import MemberPlans from './pages/member/MemberPlans';
 import MemberPayments from './pages/member/MemberPayments';
+import MemberNotifications from './pages/member/MemberNotifications';
 import InvoicePage from './pages/shared/InvoicePage';
 import ProfilePage from './pages/shared/ProfilePage';
 import CounterPage from './pages/desk/CounterPage';
@@ -15,6 +16,9 @@ import SchedulePage from './pages/shared/SchedulePage';
 import Dashboard from './pages/admin/Dashboard';
 import ClassesPage from './pages/admin/ClassesPage';
 import CoachSchedule from './pages/coach/CoachSchedule';
+import CoachTeaching from './pages/coach/CoachTeaching';
+import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
+import CoachNotifications from './pages/coach/CoachNotifications';
 import NotFound from './pages/shared/NotFound';
 
 const ALL_STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'] as const;
@@ -36,6 +40,7 @@ export const router = createBrowserRouter([
       { path: 'schedule', element: <MemberSchedule /> },
       { path: 'plans', element: <MemberPlans /> },
       { path: 'payments', element: <MemberPayments /> },
+      { path: 'notifications', element: <MemberNotifications /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],
@@ -67,6 +72,9 @@ export const router = createBrowserRouter([
     element: <RequireRole roles={['COACH']}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <CoachSchedule /> },
+      { path: 'teaching', element: <CoachTeaching /> },
+      { path: 'workout-plans', element: <CoachWorkoutPlans /> },
+      { path: 'notifications', element: <CoachNotifications /> },
       { path: 'profile', element: <ProfilePage /> },
     ],
   },

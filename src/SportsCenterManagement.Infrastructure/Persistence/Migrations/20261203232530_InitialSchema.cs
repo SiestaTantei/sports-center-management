@@ -1,40 +1,51 @@
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
+{
+    /// <inheritdoc />
+    public partial class InitialSchema : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.Sql(@"
 -- ============================================================================
 -- HỆ THỐNG QUẢN LÝ TRUNG TÂM THỂ THAO (SPORTS CENTER MANAGEMENT SYSTEM)
 -- DBMS: PostgreSQL 15+
 -- Phạm vi: Tuần 1 Core MVP (Flow 1, Flow 2, Flow 3) + Extension Hooks (Flow 4-6)
 -- ============================================================================
 
-BEGIN;
-
 -- Bật extension btree_gist để chống xếp trùng lịch Phòng tập và trùng lịch Coach ngay ở tầng CSDL
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- Xóa các view và bảng theo thứ tự phụ thuộc nếu chạy lại từ đầu
-DROP VIEW IF EXISTS vw_daily_revenue;
-DROP VIEW IF EXISTS vw_class_occupancy;
-DROP VIEW IF EXISTS vw_membership_overview;
 
-DROP TABLE IF EXISTS audit_logs CASCADE;
-DROP TABLE IF EXISTS invoices CASCADE;
-DROP TABLE IF EXISTS payments CASCADE;
-DROP TABLE IF EXISTS class_bookings CASCADE;
-DROP TABLE IF EXISTS class_sessions CASCADE;
-DROP TABLE IF EXISTS classes CASCADE;
-DROP TABLE IF EXISTS rooms CASCADE;
-DROP TABLE IF EXISTS sports CASCADE;
-DROP TABLE IF EXISTS subscriptions CASCADE;
-DROP TABLE IF EXISTS membership_plans CASCADE;
-DROP TABLE IF EXISTS coach_profiles CASCADE;
-DROP TABLE IF EXISTS member_profiles CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
-DROP TABLE IF EXISTS roles CASCADE;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 -- ============================================================================
 -- FLOW 1: USER, RBAC & MEMBERSHIP MANAGEMENT
 -- ============================================================================
 
 -- 1. Bảng vai trò & phân quyền RBAC tinh gọn
-CREATE TABLE roles (
+CREATE TABLE IF NOT EXISTS roles (
     id              SMALLSERIAL PRIMARY KEY,
     code            VARCHAR(30) NOT NULL UNIQUE
                     CHECK (code IN ('CENTER_MANAGER', 'COACH', 'MEMBER', 'RECEPTIONIST')),
@@ -45,7 +56,7 @@ CREATE TABLE roles (
 );
 
 -- 2. Bảng tài khoản người dùng chung cho 4 vai trò
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id              BIGSERIAL PRIMARY KEY,
     role_id         SMALLINT NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
     phone           VARCHAR(20) NOT NULL UNIQUE,
@@ -64,7 +75,7 @@ CREATE TABLE users (
 );
 
 -- 3. Hồ sơ chuyên biệt của Hội viên (Chứa dữ liệu nền cho AI Flow 5 & 6)
-CREATE TABLE member_profiles (
+CREATE TABLE IF NOT EXISTS member_profiles (
     user_id             BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     member_code         VARCHAR(30) NOT NULL UNIQUE,
     fitness_goal        VARCHAR(50) NOT NULL DEFAULT 'GENERAL_FITNESS'
@@ -81,7 +92,7 @@ CREATE TABLE member_profiles (
 );
 
 -- 4. Hồ sơ chuyên môn của Huấn luyện viên (Coach)
-CREATE TABLE coach_profiles (
+CREATE TABLE IF NOT EXISTS coach_profiles (
     user_id             BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     bio                 TEXT,
     specialties         JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -91,7 +102,7 @@ CREATE TABLE coach_profiles (
 );
 
 -- 5. Danh mục Gói thành viên
-CREATE TABLE membership_plans (
+CREATE TABLE IF NOT EXISTS membership_plans (
     id              SERIAL PRIMARY KEY,
     code            VARCHAR(30) NOT NULL UNIQUE,
     name            VARCHAR(120) NOT NULL,
@@ -108,7 +119,7 @@ CREATE TABLE membership_plans (
 );
 
 -- 6. Hợp đồng / Lượt đăng ký & gia hạn gói tập của Hội viên
-CREATE TABLE subscriptions (
+CREATE TABLE IF NOT EXISTS subscriptions (
     id                      BIGSERIAL PRIMARY KEY,
     member_id               BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     plan_id                 INT NOT NULL REFERENCES membership_plans(id) ON DELETE RESTRICT,
@@ -129,7 +140,7 @@ CREATE TABLE subscriptions (
 -- ============================================================================
 
 -- 7. Danh mục Bộ môn thể thao
-CREATE TABLE sports (
+CREATE TABLE IF NOT EXISTS sports (
     id              SERIAL PRIMARY KEY,
     code            VARCHAR(30) NOT NULL UNIQUE,
     name            VARCHAR(100) NOT NULL,
@@ -139,7 +150,7 @@ CREATE TABLE sports (
 );
 
 -- 8. Danh mục Phòng tập / Khu vực tập luyện
-CREATE TABLE rooms (
+CREATE TABLE IF NOT EXISTS rooms (
     id              SERIAL PRIMARY KEY,
     code            VARCHAR(30) NOT NULL UNIQUE,
     name            VARCHAR(100) NOT NULL,
@@ -151,7 +162,7 @@ CREATE TABLE rooms (
 );
 
 -- 9. Lớp học mẫu (Class Template)
-CREATE TABLE classes (
+CREATE TABLE IF NOT EXISTS classes (
     id                  SERIAL PRIMARY KEY,
     code                VARCHAR(30) NOT NULL UNIQUE,
     sport_id            INT NOT NULL REFERENCES sports(id) ON DELETE RESTRICT,
@@ -172,7 +183,7 @@ CREATE TABLE classes (
 );
 
 -- 10. Buổi học cụ thể trên lịch hoạt động (Class Session)
-CREATE TABLE class_sessions (
+CREATE TABLE IF NOT EXISTS class_sessions (
     id                  BIGSERIAL PRIMARY KEY,
     class_id            INT NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
     coach_id            BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -204,7 +215,7 @@ CREATE TABLE class_sessions (
 );
 
 -- 11. Lượt đặt lớp của Hội viên (Class Booking)
-CREATE TABLE class_bookings (
+CREATE TABLE IF NOT EXISTS class_bookings (
     id                  BIGSERIAL PRIMARY KEY,
     session_id          BIGINT NOT NULL REFERENCES class_sessions(id) ON DELETE RESTRICT,
     member_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -222,7 +233,7 @@ CREATE TABLE class_bookings (
 );
 
 -- Chặn đặt trùng 1 buổi học khi đang giữ chỗ, nhưng cho phép đặt lại nếu trước đó đã CANCELLED
-CREATE UNIQUE INDEX uq_bookings_active_session_member
+CREATE UNIQUE INDEX IF NOT EXISTS uq_bookings_active_session_member
     ON class_bookings (session_id, member_id)
     WHERE status = 'BOOKED';
 
@@ -231,7 +242,7 @@ CREATE UNIQUE INDEX uq_bookings_active_session_member
 -- ============================================================================
 
 -- 12. Giao dịch thanh toán
-CREATE TABLE payments (
+CREATE TABLE IF NOT EXISTS payments (
     id                  BIGSERIAL PRIMARY KEY,
     payment_code        VARCHAR(40) NOT NULL UNIQUE,
     subscription_id     BIGINT NOT NULL REFERENCES subscriptions(id) ON DELETE RESTRICT,
@@ -251,7 +262,7 @@ CREATE TABLE payments (
 );
 
 -- 13. Hóa đơn (Đóng băng thông tin tại thời điểm xuất để phục vụ in/xuất PDF chuẩn kế toán)
-CREATE TABLE invoices (
+CREATE TABLE IF NOT EXISTS invoices (
     id                  BIGSERIAL PRIMARY KEY,
     invoice_number      VARCHAR(40) NOT NULL UNIQUE,
     payment_id          BIGINT NOT NULL UNIQUE REFERENCES payments(id) ON DELETE RESTRICT,
@@ -267,7 +278,7 @@ CREATE TABLE invoices (
 );
 
 -- 14. Nhật ký thao tác hệ thống quan trọng (Audit Log cho Center Manager)
-CREATE TABLE audit_logs (
+CREATE TABLE IF NOT EXISTS audit_logs (
     id                  BIGSERIAL PRIMARY KEY,
     actor_id            BIGINT REFERENCES users(id) ON DELETE SET NULL,
     action              VARCHAR(80) NOT NULL,
@@ -283,36 +294,36 @@ CREATE TABLE audit_logs (
 -- INDEXES TỐI ƯU TRA CỨU TẠI QUẦY, LỊCH HỌC & BÁO CÁO DOANH THU
 -- ============================================================================
 
-CREATE INDEX idx_users_role_status ON users(role_id, status);
-CREATE INDEX idx_users_fullname_lower ON users(LOWER(full_name));
+CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role_id, status);
+CREATE INDEX IF NOT EXISTS idx_users_fullname_lower ON users(LOWER(full_name));
 -- Unique không phân biệt hoa/thường cho email + tăng tốc truy vấn lower(email) khi đăng nhập
-CREATE UNIQUE INDEX uq_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
-CREATE UNIQUE INDEX uq_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
 
-CREATE INDEX idx_subscriptions_member_status_dates
+CREATE INDEX IF NOT EXISTS idx_subscriptions_member_status_dates
     ON subscriptions(member_id, status, start_date, end_date);
-CREATE INDEX idx_subscriptions_end_date_active
+CREATE INDEX IF NOT EXISTS idx_subscriptions_end_date_active
     ON subscriptions(end_date) WHERE status = 'ACTIVE';
 
-CREATE INDEX idx_sessions_start_status ON class_sessions(start_time, status);
-CREATE INDEX idx_sessions_coach_time ON class_sessions(coach_id, start_time);
-CREATE INDEX idx_sessions_class_time ON class_sessions(class_id, start_time);
+CREATE INDEX IF NOT EXISTS idx_sessions_start_status ON class_sessions(start_time, status);
+CREATE INDEX IF NOT EXISTS idx_sessions_coach_time ON class_sessions(coach_id, start_time);
+CREATE INDEX IF NOT EXISTS idx_sessions_class_time ON class_sessions(class_id, start_time);
 
-CREATE INDEX idx_bookings_member_status ON class_bookings(member_id, status, booked_at DESC);
-CREATE INDEX idx_bookings_session_status ON class_bookings(session_id, status);
+CREATE INDEX IF NOT EXISTS idx_bookings_member_status ON class_bookings(member_id, status, booked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bookings_session_status ON class_bookings(session_id, status);
 
-CREATE INDEX idx_payments_paid_at_status ON payments(paid_at, status) WHERE status = 'PAID';
-CREATE INDEX idx_payments_member_created ON payments(member_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payments_paid_at_status ON payments(paid_at, status) WHERE status = 'PAID';
+CREATE INDEX IF NOT EXISTS idx_payments_member_created ON payments(member_id, created_at DESC);
 
-CREATE INDEX idx_audit_logs_created_at ON audit_logs(created_at DESC);
-CREATE INDEX idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
 
 -- ============================================================================
 -- REPORTING VIEWS (DÙNG NGAY CHO DASHBOARD CỦA CENTER MANAGER Ở FLOW 3)
 -- ============================================================================
 
 -- View 1: Doanh thu theo ngày và phương thức thanh toán
-CREATE VIEW vw_daily_revenue AS
+CREATE OR REPLACE VIEW vw_daily_revenue AS
 SELECT
     DATE(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS report_date,
     payment_method,
@@ -323,7 +334,7 @@ WHERE status = 'PAID' AND paid_at IS NOT NULL
 GROUP BY DATE(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), payment_method;
 
 -- View 2: Tình trạng đăng ký lớp & Tỷ lệ lấp đầy (Fill Rate %)
-CREATE VIEW vw_class_occupancy AS
+CREATE OR REPLACE VIEW vw_class_occupancy AS
 SELECT
     cs.id AS session_id,
     c.code AS class_code,
@@ -344,7 +355,7 @@ JOIN users u ON u.id = cs.coach_id
 JOIN rooms r ON r.id = cs.room_id;
 
 -- View 3: Thống kê hội viên & gói thành viên đang hoạt động
-CREATE VIEW vw_membership_overview AS
+CREATE OR REPLACE VIEW vw_membership_overview AS
 SELECT
     mp.code AS plan_code,
     mp.name AS plan_name,
@@ -355,4 +366,85 @@ FROM membership_plans mp
 LEFT JOIN subscriptions sub ON sub.plan_id = mp.id
 GROUP BY mp.id, mp.code, mp.name;
 
-COMMIT;
+CREATE TABLE IF NOT EXISTS workout_plans (
+    id              BIGSERIAL PRIMARY KEY,
+    coach_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    member_id       BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    class_id        INT REFERENCES classes(id) ON DELETE SET NULL,
+    title           VARCHAR(150) NOT NULL,
+    description     VARCHAR(1000),
+    exercises       JSONB NOT NULL DEFAULT '[]'::jsonb,
+    start_date      DATE,
+    end_date        DATE,
+    status          VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
+                    CHECK (status IN ('DRAFT', 'ACTIVE', 'COMPLETED', 'ARCHIVED')),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_workout_plans_coach_id  ON workout_plans (coach_id);
+CREATE INDEX IF NOT EXISTS idx_workout_plans_member_id ON workout_plans (member_id);
+CREATE INDEX IF NOT EXISTS idx_workout_plans_class_id  ON workout_plans (class_id);
+CREATE INDEX IF NOT EXISTS idx_workout_plans_status    ON workout_plans (status);
+
+CREATE TABLE IF NOT EXISTS session_results (
+    id                  BIGSERIAL PRIMARY KEY,
+    session_id          BIGINT NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+    member_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    coach_id            BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    attendance_status   VARCHAR(20) NOT NULL DEFAULT 'ATTENDED'
+                        CHECK (attendance_status IN ('BOOKED', 'CANCELLED', 'ATTENDED', 'NO_SHOW')),
+    performance_score   INT CHECK (performance_score IS NULL OR (performance_score BETWEEN 1 AND 5)),
+    coach_feedback      VARCHAR(1000),
+    progress_note       VARCHAR(1000),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_session_results_session_member ON session_results (session_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_session_results_member_id ON session_results (member_id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_by      BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    title           VARCHAR(200) NOT NULL,
+    message         VARCHAR(1000) NOT NULL,
+    type            VARCHAR(30) NOT NULL DEFAULT 'GENERAL'
+                    CHECK (type IN ('GENERAL', 'REMINDER', 'SCHEDULE_CHANGE')),
+    related_url     VARCHAR(500),
+    is_read         BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    read_at         TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications (user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_is_read ON notifications (user_id, is_read);
+");
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.Sql(@"
+DROP VIEW IF EXISTS vw_membership_overview;
+DROP VIEW IF EXISTS vw_class_occupancy;
+DROP VIEW IF EXISTS vw_daily_revenue;
+DROP TABLE IF EXISTS notifications CASCADE;
+DROP TABLE IF EXISTS session_results CASCADE;
+DROP TABLE IF EXISTS workout_plans CASCADE;
+DROP TABLE IF EXISTS audit_logs CASCADE;
+DROP TABLE IF EXISTS invoices CASCADE;
+DROP TABLE IF EXISTS payments CASCADE;
+DROP TABLE IF EXISTS class_bookings CASCADE;
+DROP TABLE IF EXISTS class_sessions CASCADE;
+DROP TABLE IF EXISTS classes CASCADE;
+DROP TABLE IF EXISTS rooms CASCADE;
+DROP TABLE IF EXISTS sports CASCADE;
+DROP TABLE IF EXISTS subscriptions CASCADE;
+DROP TABLE IF EXISTS membership_plans CASCADE;
+DROP TABLE IF EXISTS coach_profiles CASCADE;
+DROP TABLE IF EXISTS member_profiles CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+DROP TABLE IF EXISTS roles CASCADE;
+");
+        }
+    }
+}

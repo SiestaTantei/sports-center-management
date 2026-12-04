@@ -29,6 +29,61 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
                 .ThenInclude(b => b.Subscription)
             .FirstOrDefaultAsync(s => s.Id == sessionId, ct);
 
+    public async Task<bool> HasMemberInCoachSessionsAsync(
+        long coachId,
+        long memberId,
+        CancellationToken ct = default) =>
+        await Set.AnyAsync(s =>
+            s.CoachId == coachId &&
+            s.Bookings.Any(b => b.MemberId == memberId), ct);
+
+    public async Task<IReadOnlyList<long>> GetCoachMemberIdsAsync(
+        long coachId,
+        CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.CoachId == coachId)
+            .SelectMany(s => s.Bookings)
+            .Where(b => b.Status != BookingStatus.Cancelled)
+            .Select(b => b.MemberId)
+            .Distinct()
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<long>> GetCoachClassMemberIdsAsync(
+        long coachId,
+        int classId,
+        CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.CoachId == coachId && s.ClassId == classId)
+            .SelectMany(s => s.Bookings)
+            .Where(b => b.Status != BookingStatus.Cancelled)
+            .Select(b => b.MemberId)
+            .Distinct()
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount)>> GetCoachClassesAsync(
+        long coachId,
+        CancellationToken ct = default)
+    {
+        var rows = await Set
+            .Where(s => s.CoachId == coachId)
+            .Select(s => new
+            {
+                s.ClassId,
+                ClassName = s.Class!.Name,
+                Members = s.Bookings
+                    .Where(b => b.Status != BookingStatus.Cancelled)
+                    .Select(b => b.MemberId),
+            })
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(r => new { r.ClassId, r.ClassName })
+            .Select(g => (ClassId: g.Key.ClassId, ClassName: g.Key.ClassName ?? string.Empty,
+                MemberCount: g.SelectMany(x => x.Members).Distinct().Count()))
+            .OrderBy(x => x.ClassName)
+            .ToList();
+    }
+
     public async Task<(IReadOnlyList<ClassSession> Items, int TotalCount)> GetPagedAsync(
         int? classId,
         int? sportId,

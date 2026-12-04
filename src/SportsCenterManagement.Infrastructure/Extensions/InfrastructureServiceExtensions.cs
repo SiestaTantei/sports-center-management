@@ -48,6 +48,11 @@ public static class InfrastructureServiceExtensions
         // Flow 2 (Booking) — đăng ký khi implement:
         // services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
 
+        // Coach features — kế hoạch tập luyện, kết quả buổi tập, thông báo
+        services.AddScoped<IWorkoutPlanRepository,   WorkoutPlanRepository>();
+        services.AddScoped<ISessionResultRepository, SessionResultRepository>();
+        services.AddScoped<INotificationRepository,  NotificationRepository>();
+
         // ── Security ──────────────────────────────────────────────────────────
         services.AddScoped<IJwtService,         JwtService>();
         services.AddScoped<IPasswordHasher,     BcryptPasswordHasher>();

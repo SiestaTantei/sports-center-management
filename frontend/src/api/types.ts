@@ -237,6 +237,132 @@ export interface DashboardSummary {
   newMembersThisMonth: number;
 }
 
+/* ── Coach: roster, kế hoạch tập, kết quả buổi tập, thông báo ─────────────── */
+
+export type BookingStatus = 'BOOKED' | 'CANCELLED' | 'ATTENDED' | 'NO_SHOW';
+
+export interface SessionRosterEntry {
+  bookingId: number;
+  memberId: number;
+  memberName: string;
+  status: BookingStatus;
+  checkedInAt?: string | null;
+}
+
+export interface SessionRoster {
+  sessionId: number;
+  className: string;
+  startTime: string;
+  endTime: string;
+  maxCapacity: number;
+  enrolledCount: number;
+  members: SessionRosterEntry[];
+}
+
+export type WorkoutPlanStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+
+export interface WorkoutPlanExercise {
+  dayOfWeek?: string | null;
+  exerciseName: string;
+  sets?: number | null;
+  reps?: number | null;
+  durationMinutes?: number | null;
+  notes?: string | null;
+}
+
+export interface WorkoutPlanResponse {
+  planId: number;
+  coachId: number;
+  memberId?: number | null;
+  classId?: number | null;
+  title: string;
+  description?: string | null;
+  exercises: WorkoutPlanExercise[];
+  startDate?: string | null;
+  endDate?: string | null;
+  status: WorkoutPlanStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateWorkoutPlanRequest {
+  memberId?: number | null;
+  classId?: number | null;
+  title: string;
+  description?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  exercises: WorkoutPlanExercise[];
+}
+
+export interface UpdateWorkoutPlanRequest {
+  title?: string;
+  description?: string | null;
+  status?: WorkoutPlanStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  exercises?: WorkoutPlanExercise[];
+}
+
+export interface SessionResultResponse {
+  resultId: number;
+  sessionId: number;
+  sessionStartTime?: string | null;
+  memberId: number;
+  memberName?: string | null;
+  coachId: number;
+  attendanceStatus: string;
+  performanceScore?: number | null;
+  coachFeedback?: string | null;
+  progressNote?: string | null;
+  createdAt: string;
+}
+
+export interface CreateSessionResultRequest {
+  memberId: number;
+  attendanceStatus?: string | null;
+  performanceScore?: number | null;
+  coachFeedback?: string | null;
+  progressNote?: string | null;
+}
+
+export type NotificationKind = 'GENERAL' | 'REMINDER' | 'SCHEDULE_CHANGE';
+
+export interface NotificationResponse {
+  notificationId: number;
+  userId: number;
+  createdBy?: number | null;
+  title: string;
+  message: string;
+  type: string;
+  relatedUrl?: string | null;
+  isRead: boolean;
+  createdAt: string;
+  readAt?: string | null;
+}
+
+export interface CreateNotificationRequest {
+  recipientUserId: number;
+  title: string;
+  message: string;
+  type?: string;
+  relatedUrl?: string | null;
+}
+
+export interface BulkNotificationRequest {
+  recipientUserIds: number[];
+  title: string;
+  message: string;
+  type?: string;
+  relatedUrl?: string | null;
+}
+
+export interface CoachClass {
+  classId: number;
+  className: string;
+  memberCount: number;
+}
+
 export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number }
 export interface ClassOccupancy {
   sessionId: number; className: string; sportName: string; coachName: string; roomName: string;

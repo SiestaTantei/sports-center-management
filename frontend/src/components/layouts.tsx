@@ -1,15 +1,40 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3, CalendarDays, CreditCard, Home, LayoutGrid, LogOut, Menu, Receipt, UserRound, Wallet, X, type LucideIcon,
+  BarChart3, Bell, CalendarDays, ClipboardList, CreditCard, Dumbbell, Home, LayoutGrid, LogOut, Menu, Receipt,
+  UserRound, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
-import { authApi } from '../api/endpoints';
+import { authApi, notificationsApi } from '../api/endpoints';
 import type { RoleCode } from '../api/types';
 import { BrandMark } from './ui';
 import { initials } from '../lib/format';
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
+
+const NOTIF_BADGE_STYLE: CSSProperties = {
+  marginLeft: 6, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9,
+  background: '#e41e3f', color: '#fff', fontSize: 11, fontWeight: 800, lineHeight: '18px',
+  textAlign: 'center', display: 'inline-block',
+};
+
+function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <span style={NOTIF_BADGE_STYLE} aria-label={`${count} thông báo chưa đọc`}>{count > 99 ? '99+' : count}</span>;
+}
+
+function useUnreadCount(enabled: boolean) {
+  const q = useQuery({
+    queryKey: ['unread-notifs'],
+    queryFn: notificationsApi.unreadCount,
+    enabled,
+    refetchInterval: 20000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  return q.data ?? 0;
+}
 
 const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: NavItem[] }> = {
   CENTER_MANAGER: {
@@ -35,6 +60,9 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
     title: 'HLV',
     items: [
       { to: '/coach', label: 'Lịch dạy', icon: CalendarDays, end: true },
+      { to: '/coach/teaching', label: 'Học viên & điểm danh', icon: ClipboardList },
+      { to: '/coach/workout-plans', label: 'Kế hoạch tập', icon: Dumbbell },
+      { to: '/coach/notifications', label: 'Thông báo', icon: Bell },
       { to: '/coach/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
@@ -68,6 +96,7 @@ export function StaffLayout() {
   const role = auth.user.roleCode as Exclude<RoleCode, 'MEMBER'>;
   const nav = STAFF_NAV[role] ?? STAFF_NAV.RECEPTIONIST;
   const logout = useLogout();
+  const unread = useUnreadCount(role === 'COACH');
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -80,6 +109,7 @@ export function StaffLayout() {
         {nav.items.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             <it.icon size={18} aria-hidden="true" /> {it.label}
+            {it.to === '/coach/notifications' && <UnreadBadge count={unread} />}
           </NavLink>
         ))}
         <div className="sidebar-foot">
@@ -112,6 +142,7 @@ const MEMBER_NAV: NavItem[] = [
   { to: '/app', label: 'Tổng quan', icon: Home, end: true },
   { to: '/app/schedule', label: 'Lịch lớp', icon: CalendarDays },
   { to: '/app/plans', label: 'Gói tập', icon: LayoutGrid },
+  { to: '/app/notifications', label: 'Thông báo', icon: Bell },
   { to: '/app/payments', label: 'Thanh toán', icon: CreditCard },
   { to: '/app/profile', label: 'Tài khoản', icon: UserRound },
 ];
@@ -119,6 +150,7 @@ const MEMBER_NAV: NavItem[] = [
 export function MemberLayout() {
   const auth = useAuth()!;
   const logout = useLogout();
+  const unread = useUnreadCount(true);
   return (
     <div style={{ minHeight: '100%' }}>
       <header className="topbar">
@@ -128,7 +160,10 @@ export function MemberLayout() {
           </Link>
           <nav className="topnav" aria-label="Điều hướng hội viên">
             {MEMBER_NAV.map((it) => (
-              <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'active' : '')}>{it.label}</NavLink>
+              <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'active' : '')}>
+                {it.label}
+                {it.to === '/app/notifications' && <UnreadBadge count={unread} />}
+              </NavLink>
             ))}
           </nav>
           <div className="row" style={{ ['--gap' as string]: '10px', marginLeft: 'auto', flexWrap: 'nowrap' }}>
@@ -142,6 +177,7 @@ export function MemberLayout() {
         {MEMBER_NAV.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'active' : '')}>
             <it.icon size={22} aria-hidden="true" />{it.label}
+            {it.to === '/app/notifications' && <UnreadBadge count={unread} />}
           </NavLink>
         ))}
       </nav>

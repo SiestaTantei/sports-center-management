@@ -1,8 +1,10 @@
 import { api } from './client';
 import type {
-  AuthResponse, Checkout, ClassItem, ClassOccupancy, ClassSession, CounterPaymentResult, DailyRevenue,
-  DashboardSummary, Invoice, MembershipOverview, Paged, Payment, PaymentMethod, PaymentStatus, Plan, Sport,
-  Subscription, UpdateMemberProfileRequest, UpdateUserRequest, UserResponse,
+  AuthResponse, BulkNotificationRequest, Checkout, ClassItem, ClassOccupancy, ClassSession, CoachClass, CounterPaymentResult, CreateNotificationRequest,
+  CreateSessionResultRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview,
+  NotificationResponse, Paged, Payment, PaymentMethod, PaymentStatus, Plan, SessionResultResponse, SessionRoster,
+  Sport, Subscription, UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserResponse,
+  WorkoutPlanResponse,
 } from './types';
 
 export const authApi = {
@@ -24,6 +26,12 @@ export const usersApi = {
     api<void>('/users/me/change-password', { method: 'POST', body }),
   searchMembers: (keyword: string) =>
     api<Paged<UserResponse>>('/users', { query: { keyword, roleCode: 'MEMBER', status: 'ACTIVE', page: 1, pageSize: 8 } }),
+};
+
+export const notificationsApi = {
+  mine: (page = 1, pageSize = 50) => api<NotificationResponse[]>('/notifications/me', { query: { page, pageSize } }),
+  unreadCount: () => api<number>('/notifications/me/unread-count'),
+  markRead: (id: number) => api<NotificationResponse>(`/notifications/me/${id}/read`, { method: 'PUT' }),
 };
 
 export const membershipApi = {
@@ -55,6 +63,49 @@ export const paymentsApi = {
     memberId?: number; planId?: number; subscriptionId?: number;
     paymentMethod: 'CASH' | 'CARD_POS' | 'BANK_TRANSFER'; amountReceived?: number; gatewayRef?: string; note?: string;
   }) => api<CounterPaymentResult>('/payments/counter', { method: 'POST', body }),
+};
+
+/* ── Coach abilities ────────────────────────────────────────────────────── */
+export const coachApi = {
+  roster: (sessionId: number) => api<SessionRoster>(`/coach/sessions/${sessionId}/roster`),
+  memberProfile: (memberId: number) => api<UserResponse>(`/coach/members/${memberId}/profile`),
+  myMembers: (keyword?: string) =>
+    api<UserResponse[]>('/coach/members', { query: keyword ? { keyword } : {} }),
+  myClasses: () => api<CoachClass[]>('/coach/classes'),
+  classMembers: (classId: number) => api<UserResponse[]>(`/coach/classes/${classId}/members`),
+
+  workoutPlans: {
+    mine: () => api<WorkoutPlanResponse[]>('/coach/workout-plans'),
+    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse>('/coach/workout-plans', { method: 'POST', body }),
+    get: (id: number) => api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`),
+    update: (id: number, body: UpdateWorkoutPlanRequest) =>
+      api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`, { method: 'PUT', body }),
+    byMember: (memberId: number) => api<WorkoutPlanResponse[]>(`/coach/members/${memberId}/workout-plans`),
+  },
+
+  sessionResults: {
+    record: (sessionId: number, body: CreateSessionResultRequest) =>
+      api<SessionResultResponse>(`/coach/sessions/${sessionId}/results`, { method: 'POST', body }),
+    bySession: (sessionId: number) => api<SessionResultResponse[]>(`/coach/sessions/${sessionId}/results`),
+    byMember: (memberId: number) => api<SessionResultResponse[]>(`/coach/members/${memberId}/results`),
+  },
+
+  notifications: {
+    send: (body: CreateNotificationRequest) => api<NotificationResponse>('/coach/notifications', { method: 'POST', body }),
+    broadcast: (body: { title: string; message: string; type?: string; relatedUrl?: string | null }) =>
+      api<number>('/coach/notifications/broadcast', { method: 'POST', body }),
+    bulk: (body: BulkNotificationRequest) => api<number>('/coach/notifications/bulk', { method: 'POST', body }),
+    sent: (page = 1, pageSize = 20) => api<NotificationResponse[]>(`/coach/notifications/sent`, { query: { page, pageSize } }),
+    mine: (page = 1, pageSize = 20) => api<NotificationResponse[]>(`/coach/me/notifications`, { query: { page, pageSize } }),
+    unreadCount: () => api<number>(`/coach/me/notifications/unread-count`),
+    markRead: (id: number) => api<NotificationResponse>(`/coach/me/notifications/${id}/read`, { method: 'PUT' }),
+  },
+};
+
+/* ── Điểm danh (check-in / no-show) ─────────────────────────────────────── */
+export const bookingApi = {
+  checkIn: (id: number) => api<unknown>(`/bookings/${id}/checkin`, { method: 'PUT' }),
+  markNoShow: (id: number) => api<unknown>(`/bookings/${id}/no-show`, { method: 'PUT' }),
 };
 
 export const catalogApi = {

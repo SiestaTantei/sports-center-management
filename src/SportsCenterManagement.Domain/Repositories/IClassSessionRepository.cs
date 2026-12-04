@@ -29,4 +29,16 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
         DateTimeOffset end,
         long? excludeSessionId = null,
         CancellationToken ct = default);
+
+    /// <summary>Kiểm tra học viên có ít nhất một lần đặt chỗ trong lớp do HLV phụ trách.</summary>
+    Task<bool> HasMemberInCoachSessionsAsync(long coachId, long memberId, CancellationToken ct = default);
+
+    /// <summary>Danh sách ID học viên (distinct) đã từng đặt chỗ trong các buổi do HLV phụ trách.</summary>
+    Task<IReadOnlyList<long>> GetCoachMemberIdsAsync(long coachId, CancellationToken ct = default);
+
+    /// <summary>Danh sách ID học viên (distinct) đã đặt chỗ trong các buổi thuộc MỘT lớp do HLV phụ trách.</summary>
+    Task<IReadOnlyList<long>> GetCoachClassMemberIdsAsync(long coachId, int classId, CancellationToken ct = default);
+
+    /// <summary>Các lớp HLV đang dạy kèm số học viên (distinct) mỗi lớp.</summary>
+    Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount)>> GetCoachClassesAsync(long coachId, CancellationToken ct = default);
 }

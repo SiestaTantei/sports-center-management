@@ -26,6 +26,12 @@ public static class ApplicationServiceExtensions
         // Flow 2 (Booking) — uncomment khi implement:
         // services.AddScoped<IBookingService,    BookingService>();
 
+        // Coach năng lực: roster buổi học & hồ sơ mục tiêu học viên
+        services.AddScoped<ICoachService, CoachService>();
+        services.AddScoped<IWorkoutPlanService, WorkoutPlanService>();
+        services.AddScoped<ISessionResultService, SessionResultService>();
+        services.AddScoped<INotificationService, NotificationService>();
+
         return services;
     }
 
