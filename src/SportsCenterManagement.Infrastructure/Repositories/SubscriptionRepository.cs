@@ -17,6 +17,18 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db)
             .OrderByDescending(s => s.EndDate)
             .FirstOrDefaultAsync(ct);
 
+    public async Task<Subscription?> GetUsableForBookingAsync(
+        long memberId, DateOnly sessionDate, CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.MemberId == memberId
+                     && s.Status == SubscriptionStatus.Active
+                     && s.StartDate <= sessionDate
+                     && s.EndDate >= sessionDate
+                     && (s.RemainingClasses == null || s.RemainingClasses > 0))
+            .OrderBy(s => s.EndDate)
+            .ThenBy(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<Subscription>> GetByMemberIdAsync(long memberId, CancellationToken ct = default) =>
         await Set
             .Include(s => s.Plan)

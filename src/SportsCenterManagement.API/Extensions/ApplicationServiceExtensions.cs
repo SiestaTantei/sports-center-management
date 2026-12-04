@@ -23,8 +23,8 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IPaymentService,    PaymentService>();
         services.AddScoped<IReportService,     ReportService>();
 
-        // Flow 2 (Booking) — uncomment khi implement:
-        // services.AddScoped<IBookingService,    BookingService>();
+        // Flow 2 — Booking & Attendance
+        services.AddScoped<IBookingService,    BookingService>();
 
         // Coach năng lực: roster buổi học & hồ sơ mục tiêu học viên
         services.AddScoped<ICoachService, CoachService>();

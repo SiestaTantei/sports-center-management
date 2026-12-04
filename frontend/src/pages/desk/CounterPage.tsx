@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, CheckCircle2, CreditCard, Landmark, Search, UserRound, X } from 'lucide-react';
-import { membershipApi, paymentsApi, usersApi } from '../../api/endpoints';
+import { Banknote, CheckCircle2, CreditCard, Landmark, X } from 'lucide-react';
+import { membershipApi, paymentsApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { CounterPaymentResult, Subscription, UserResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
 import { dmy, initials, vnd } from '../../lib/format';
 import { invoicePath } from '../../lib/paths';
-import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useDebounced, useToast } from '../../components/ui';
+import { Dialog, SkeletonRows, Spinner, useToast } from '../../components/ui';
+import { MemberSearch } from '../../components/MemberSearch';
 import { PendingTransfers } from './PendingTransfers';
 
 type Method = 'CASH' | 'CARD_POS' | 'BANK_TRANSFER';
@@ -105,7 +106,7 @@ export default function CounterPage() {
                 <button type="button" className="icon-btn" aria-label="Chọn hội viên khác" onClick={reset}><X size={18} /></button>
               </div>
             ) : (
-              <MemberSearch inputRef={searchRef} onPick={(u) => { setMember(u); setPendingSub(undefined); }} />
+              <MemberSearch inputRef={searchRef} labelledBy="lbl-member" onPick={(u) => { setMember(u); setPendingSub(undefined); }} />
             )}
           </div>
 
@@ -218,52 +219,5 @@ export default function CounterPage() {
         )}
       </Dialog>
     </main>
-  );
-}
-
-/** Ô tìm hội viên: gõ tên/SĐT/email, ↑↓ để chọn, Enter để xác nhận. */
-function MemberSearch({ onPick, inputRef }: { onPick: (u: UserResponse) => void; inputRef: React.RefObject<HTMLInputElement> }) {
-  const [text, setText] = useState('');
-  const [idx, setIdx] = useState(0);
-  const kw = useDebounced(text.trim(), 250);
-  const q = useQuery({ queryKey: ['member-search', kw], queryFn: () => usersApi.searchMembers(kw), enabled: kw.length >= 2 });
-  const items = useMemo(() => q.data?.items ?? [], [q.data]);
-  useEffect(() => setIdx(0), [kw]);
-
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!items.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(items.length - 1, i + 1)); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(0, i - 1)); }
-    if (e.key === 'Enter') { e.preventDefault(); onPick(items[idx]); }
-  };
-
-  return (
-    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-      <div style={{ position: 'relative' }}>
-        <Search size={18} aria-hidden="true" style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }} />
-        <input ref={inputRef} className="input" autoFocus aria-labelledby="lbl-member" role="combobox"
-          aria-expanded={items.length > 0} aria-controls="member-results" aria-activedescendant={items[idx] ? `m-${items[idx].userId}` : undefined}
-          placeholder="Gõ tên, số điện thoại hoặc email (ít nhất 2 ký tự)" value={text}
-          onChange={(e) => setText(e.target.value)} onKeyDown={onKey} style={{ paddingLeft: 42 }} />
-      </div>
-      {kw.length >= 2 && (
-        <div id="member-results" role="listbox" aria-label="Kết quả tìm hội viên" style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
-          {q.isLoading ? <div style={{ padding: 12 }}><SkeletonRows rows={2} /></div>
-            : q.isError ? <div style={{ padding: 12 }}><ErrorBox error={q.error} /></div>
-            : !items.length ? <Empty title="Không tìm thấy hội viên" icon={<UserRound size={30} aria-hidden="true" />}><span className="small">Kiểm tra lại SĐT/email hoặc đăng ký hội viên mới.</span></Empty>
-            : items.map((u, i) => (
-              <div key={u.userId} id={`m-${u.userId}`} role="option" aria-selected={i === idx}
-                onMouseEnter={() => setIdx(i)} onClick={() => onPick(u)}
-                className="row" style={{ padding: '10px 14px', cursor: 'pointer', background: i === idx ? 'var(--primary-soft)' : undefined, ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
-                <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
-                <div style={{ minWidth: 0 }}>
-                  <div className="strong">{u.fullName}</div>
-                  <div className="small muted">{u.phone}{u.email ? ` · ${u.email}` : ''}</div>
-                </div>
-              </div>
-            ))}
-        </div>
-      )}
-    </div>
   );
 }

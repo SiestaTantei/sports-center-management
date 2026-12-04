@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Search } from 'lucide-react';
+import { Ban, Search, Users } from 'lucide-react';
 import { catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { ClassSession } from '../../api/types';
 import { addDays, dmy, dow, hm, levelLabel, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { AttendanceRoster } from '../../components/AttendanceRoster';
 
 export default function ClassesPage() {
   const [keyword, setKeyword] = useState('');
@@ -13,6 +14,7 @@ export default function ClassesPage() {
   const [status, setStatus] = useState('ACTIVE');
   const kw = useDebounced(keyword.trim(), 300);
   const [cancelling, setCancelling] = useState<ClassSession>();
+  const [roster, setRoster] = useState<ClassSession>();
 
   const sports = useQuery({ queryKey: ['sports'], queryFn: catalogApi.sports, staleTime: 10 * 60_000 });
   const classes = useQuery({
@@ -102,7 +104,10 @@ export default function ClassesPage() {
                       <td className="num">{s.enrolledCount}/{s.maxCapacity}</td>
                       <td><StatusBadge map={sessionStatus} value={s.status} /></td>
                       <td className="muted">{s.notes}</td>
-                      <td className="right">
+                      <td className="right nowrap">
+                        <button type="button" className="btn btn-sm btn-ghost" style={{ marginRight: 6 }} onClick={() => setRoster(s)}>
+                          <Users size={14} aria-hidden="true" /> Học viên
+                        </button>
                         {s.status === 'SCHEDULED' && (
                           <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelling(s)}><Ban size={14} aria-hidden="true" /> Huỷ buổi</button>
                         )}
@@ -116,6 +121,7 @@ export default function ClassesPage() {
       </section>
 
       <CancelSessionDialog session={cancelling} onClose={() => setCancelling(undefined)} />
+      <AttendanceRoster session={roster} canCancel onClose={() => setRoster(undefined)} />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, Clock, MapPin, Sparkles } from 'lucide-react';
-import { catalogApi, membershipApi, paymentsApi } from '../../api/endpoints';
+import { bookingsApi, catalogApi, membershipApi, paymentsApi } from '../../api/endpoints';
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../auth/authStore';
 import { addDays, daysBetween, dmy, dow, dowLong, firstName, hm, parseDateOnly, paymentStatus, vnd } from '../../lib/format';
@@ -17,6 +17,9 @@ export default function MemberHome() {
     queryKey: ['upcoming-sessions'],
     queryFn: () => catalogApi.sessions({ fromDate: now.toISOString(), toDate: addDays(now, 7).toISOString(), status: 'SCHEDULED', pageSize: 6 }),
   });
+
+  const mine = useQuery({ queryKey: ['my-bookings'], queryFn: () => bookingsApi.mine() });
+  const bookedIds = new Set((mine.data?.items ?? []).filter((b) => b.status === 'BOOKED').map((b) => b.sessionId));
 
   const pending = payments.data?.items.find((p) => p.status === 'PENDING');
   // Backend trả 400 NO_ACTIVE_SUBSCRIPTION khi chưa có gói ⇒ hiển thị lời mời mua gói, không phải lỗi.
@@ -76,9 +79,11 @@ export default function MemberHome() {
                     <Clock size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {hm(s.startTime)} · <MapPin size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {s.roomName}
                   </div>
                 </div>
-                <span className="small nowrap" style={{ color: s.availableSlots <= 2 ? 'var(--warn)' : 'var(--muted)', fontWeight: 600 }}>
-                  {s.availableSlots > 0 ? `Còn ${s.availableSlots}` : 'Hết chỗ'}
-                </span>
+                {bookedIds.has(s.sessionId) ? <span className="badge badge-info">Đã đặt</span> : (
+                  <span className="small nowrap" style={{ color: s.availableSlots <= 2 ? 'var(--warn)' : 'var(--muted)', fontWeight: 600 }}>
+                    {s.availableSlots > 0 ? `Còn ${s.availableSlots}` : 'Hết chỗ'}
+                  </span>
+                )}
               </div>
             ))}
         </section>

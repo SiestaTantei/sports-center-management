@@ -1,17 +1,132 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Bookings.Queries;
+using SportsCenterManagement.Application.DTOs.Bookings.Requests;
+using SportsCenterManagement.Application.DTOs.Bookings.Responses;
+using SportsCenterManagement.Application.Services.Interfaces;
 
 namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
-/// Flow 2 — Đặt lớp học và điểm danh.
-/// TODO: Inject IBookingService khi sẵn sàng.
+/// Flow 2 — Đặt chỗ buổi học và điểm danh.
+/// <list type="bullet">
+/// <item>MEMBER: tự đặt / huỷ / xem booking của mình.</item>
+/// <item>RECEPTIONIST, CENTER_MANAGER: đặt hộ, huỷ, xem mọi booking, điểm danh.</item>
+/// <item>COACH: xem danh sách và điểm danh các buổi mình dạy.</item>
+/// </list>
 /// </summary>
 [Authorize]
-public sealed class BookingsController : BaseApiController
+public sealed class BookingsController(IBookingService bookingService) : BaseApiController
 {
-    // POST   /api/v1/bookings             — Đặt lớp (MEMBER tự đặt hoặc RECEPTIONIST đặt hộ)
-    // DELETE /api/v1/bookings/{id}        — Huỷ lịch đặt
-    // GET    /api/v1/bookings             — Danh sách booking (lọc theo member/session/status)
-    // PUT    /api/v1/bookings/{id}/checkin — Điểm danh vào lớp (COACH / RECEPTIONIST)
+    private const string BookerRoles = $"{RoleCodes.Member},{RoleCodes.Receptionist},{RoleCodes.CenterManager}";
+
+    /// <summary>Đặt chỗ buổi học. MEMBER tự đặt; Lễ tân / Quản lý đặt hộ (truyền memberId).</summary>
+    [HttpPost]
+    [Authorize(Roles = BookerRoles)]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Create([FromBody] CreateBookingRequest request, CancellationToken ct)
+    {
+        var result = await bookingService.CreateBookingAsync(request, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess
+            ? CreatedResult("GetBookingById", new { id = result.Data!.BookingId }, result.Data!)
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>
+    /// Danh sách booking (lọc theo member / buổi học / HLV / trạng thái).
+    /// MEMBER chỉ thấy booking của mình; COACH chỉ thấy booking các buổi mình dạy.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<BookingResponse>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPaged([FromQuery] BookingFilterQuery query, CancellationToken ct)
+    {
+        var role = CurrentRoleCode;
+        var scoped = new BookingFilterQuery
+        {
+            MemberId  = role == RoleCodes.Member ? CurrentUserId : query.MemberId,
+            CoachId   = role == RoleCodes.Coach  ? CurrentUserId : query.CoachId,
+            SessionId = query.SessionId,
+            Status    = query.Status,
+            Page      = query.Page,
+            PageSize  = query.PageSize,
+        };
+
+        var result = await bookingService.GetPagedAsync(scoped, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>Lịch đã đặt của hội viên đang đăng nhập.</summary>
+    [HttpGet("me")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<BookingResponse>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMine([FromQuery] BookingFilterQuery query, CancellationToken ct)
+    {
+        var result = await bookingService.GetPagedAsync(new BookingFilterQuery
+        {
+            MemberId = CurrentUserId,
+            Status   = query.Status,
+            Page     = query.Page,
+            PageSize = query.PageSize,
+        }, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>Chi tiết một booking.</summary>
+    [HttpGet("{id:long}", Name = "GetBookingById")]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetById(long id, CancellationToken ct)
+    {
+        var result = await bookingService.GetByIdAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>Huỷ đặt chỗ trước giờ học — hoàn lại 1 lượt cho gói giới hạn buổi.</summary>
+    [HttpDelete("{id:long}")]
+    [Authorize(Roles = BookerRoles)]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
+    public Task<IActionResult> Cancel(long id, [FromQuery] string? reason, CancellationToken ct) =>
+        CancelCore(id, new CancelBookingRequest { CancelReason = reason }, ct);
+
+    /// <summary>Huỷ đặt chỗ kèm body lý do (cho client không gửi được body với DELETE).</summary>
+    [HttpPost("{id:long}/cancel")]
+    [Authorize(Roles = BookerRoles)]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
+    public Task<IActionResult> CancelWithBody(long id, [FromBody] CancelBookingRequest? request, CancellationToken ct) =>
+        CancelCore(id, request ?? new CancelBookingRequest(), ct);
+
+    /// <summary>Điểm danh CÓ MẶT (COACH buổi mình dạy / RECEPTIONIST / CENTER_MANAGER).</summary>
+    [HttpPut("{id:long}/checkin")]
+    [Authorize(Policy = "RequireStaffOrCoach")]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CheckIn(long id, CancellationToken ct)
+    {
+        var result = await bookingService.CheckInAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess
+            ? OkResult(result.Data!, "Đã điểm danh có mặt.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>Đánh dấu VẮNG MẶT sau khi buổi học bắt đầu (COACH buổi mình dạy / RECEPTIONIST / CENTER_MANAGER).</summary>
+    [HttpPut("{id:long}/no-show")]
+    [Authorize(Policy = "RequireStaffOrCoach")]
+    [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkNoShow(long id, CancellationToken ct)
+    {
+        var result = await bookingService.MarkNoShowAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess
+            ? OkResult(result.Data!, "Đã đánh dấu vắng mặt.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    private async Task<IActionResult> CancelCore(long id, CancelBookingRequest request, CancellationToken ct)
+    {
+        var result = await bookingService.CancelBookingAsync(id, request, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess
+            ? OkResult(result.Data!, "Đã huỷ đặt chỗ.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
 }

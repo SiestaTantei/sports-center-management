@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarX2, ChevronLeft, ChevronRight, Clock, MapPin, User } from 'lucide-react';
 import { catalogApi } from '../api/endpoints';
@@ -6,8 +6,14 @@ import type { ClassSession } from '../api/types';
 import { addDays, dmy, dowLong, hm, sessionStatus, startOfDay, startOfWeek, toDateOnly } from '../lib/format';
 import { Empty, ErrorBox, SkeletonRows, StatusBadge } from './ui';
 
-/** Lịch lớp theo tuần, nhóm theo ngày, lọc bộ môn — dùng cho hội viên và lễ tân. */
-export function SessionBoard({ showBookingHint = false }: { showBookingHint?: boolean }) {
+/**
+ * Lịch lớp theo tuần, nhóm theo ngày, lọc bộ môn — dùng cho hội viên và lễ tân.
+ * <c>renderAction</c>: nút hành động cuối mỗi dòng (đặt chỗ, đặt hộ, điểm danh…) do trang cha quyết định.
+ */
+export function SessionBoard({ renderAction, notice }: {
+  renderAction?: (s: ClassSession) => ReactNode;
+  notice?: ReactNode;
+}) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [sportId, setSportId] = useState<number | undefined>();
   const weekEnd = addDays(weekStart, 6);
@@ -52,9 +58,7 @@ export function SessionBoard({ showBookingHint = false }: { showBookingHint?: bo
         </div>
       </div>
 
-      {showBookingHint && (
-        <div className="alert alert-info">Đặt chỗ trực tuyến sẽ mở sớm. Hiện tại bạn có thể đặt chỗ tại quầy lễ tân hoặc qua hotline.</div>
-      )}
+      {notice}
 
       {q.isLoading ? <SkeletonRows rows={5} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
@@ -69,7 +73,7 @@ export function SessionBoard({ showBookingHint = false }: { showBookingHint?: bo
               <h2 className="row" style={{ fontSize: 16, fontWeight: 800, ['--gap' as string]: '8px', marginBottom: 4 }}>
                 {dowLong(d)}, {dmy(d)} {day === today && <span className="badge badge-lime">Hôm nay</span>}
               </h2>
-              {list.map((s) => <SessionRow key={s.sessionId} s={s} />)}
+              {list.map((s) => <SessionRow key={s.sessionId} s={s} action={renderAction?.(s)} />)}
             </section>
           );
         })}
@@ -77,7 +81,7 @@ export function SessionBoard({ showBookingHint = false }: { showBookingHint?: bo
   );
 }
 
-function SessionRow({ s }: { s: ClassSession }) {
+function SessionRow({ s, action }: { s: ClassSession; action?: ReactNode }) {
   const cancelled = s.status === 'CANCELLED';
   const pct = s.maxCapacity ? Math.round((s.enrolledCount / s.maxCapacity) * 100) : 0;
   const almostFull = !cancelled && pct >= 80;
@@ -104,6 +108,7 @@ function SessionRow({ s }: { s: ClassSession }) {
           </>
         )}
       </div>
+      {action && <div className="row" style={{ flex: 'none', marginLeft: 'auto', ['--gap' as string]: '8px' }}>{action}</div>}
     </div>
   );
 }

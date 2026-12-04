@@ -87,8 +87,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /* ── Dialog (native <dialog>: có sẵn focus trap + Esc) ─────────────────── */
-export function Dialog({ open, onClose, title, children, actions }: {
-  open: boolean; onClose: () => void; title: string; children: ReactNode; actions?: ReactNode;
+export function Dialog({ open, onClose, title, children, actions, wide = false }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; actions?: ReactNode; wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function Dialog({ open, onClose, title, children, actions }: {
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="dlg-title"
+    <dialog ref={ref} className={`dialog${wide ? ' dialog-wide' : ''}`} onClose={onClose} aria-labelledby="dlg-title"
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="dialog-body">
         <div className="row-between">

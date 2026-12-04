@@ -1,4 +1,4 @@
-import type { PaymentMethod, PaymentStatus, SessionStatus, SubscriptionStatus } from '../api/types';
+import type { BookingStatus, PaymentMethod, PaymentStatus, SessionStatus, SubscriptionStatus } from '../api/types';
 
 const vndFmt = new Intl.NumberFormat('vi-VN');
 export const vnd = (n: number | null | undefined) => `${vndFmt.format(Math.round(n ?? 0))}đ`;
@@ -55,6 +55,17 @@ export const sessionStatus: Record<SessionStatus, [string, Tone]> = {
   COMPLETED: ['Đã diễn ra', 'neutral'],
   CANCELLED: ['Đã huỷ', 'danger'],
 };
+export const bookingStatus: Record<BookingStatus, [string, Tone]> = {
+  BOOKED: ['Đã đặt', 'info'],
+  ATTENDED: ['Có mặt', 'success'],
+  NO_SHOW: ['Vắng', 'danger'],
+  CANCELLED: ['Đã huỷ', 'neutral'],
+};
+
+/** Khung giờ điểm danh — khớp BookingService (mở 30' trước giờ học, khoá 24h sau khi kết thúc). */
+export const ATTENDANCE_OPENS_BEFORE_MS = 30 * 60_000;
+export const ATTENDANCE_CLOSES_AFTER_MS = 24 * 3_600_000;
+
 export const methodLabel: Record<PaymentMethod, string> = {
   CASH: 'Tiền mặt',
   CARD_POS: 'Thẻ POS',
