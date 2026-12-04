@@ -17,7 +17,9 @@ public sealed class ClassService(
     ISportRepository        sportRepo,
     IRoomRepository         roomRepo,
     IUserRepository         userRepo,
-    IAuditLogRepository     auditLogRepo) : IClassService
+    IAuditLogRepository     auditLogRepo,
+    IClassBookingRepository bookingRepo,
+    INotificationRepository notifRepo) : IClassService
 {
     // =========================================================================
     // CLASS TEMPLATES (LỚP HỌC MẪU)
@@ -505,6 +507,8 @@ public sealed class ClassService(
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.CoachConflict, $"Huấn luyện viên '{coach.FullName}' đã có lịch dạy khác trùng khung giờ này.");
 
+        var before = (session.StartTime, session.EndTime, RoomName: session.Room?.Name, session.RoomId, CoachName: session.Coach?.FullName, session.CoachId);
+
         session.ClassId     = cls.Id;
         session.Class       = cls;
         session.RoomId      = room.Id;
@@ -522,6 +526,30 @@ public sealed class ClassService(
             session.Notes = request.Notes.Trim();
 
         session.UpdatedAt = DateTimeOffset.UtcNow;
+
+        // Báo cho hội viên đã giữ chỗ khi đổi giờ / phòng / HLV — lưu cùng transaction với buổi học.
+        var changeLines = new List<string>();
+        if (before.StartTime != targetStartUtc || before.EndTime != targetEndUtc)
+            changeLines.Add($"Thời gian: {FormatSlot(before.StartTime, before.EndTime)} → {FormatSlot(targetStartUtc, targetEndUtc)}");
+        if (before.RoomId != room.Id)
+            changeLines.Add($"Phòng: {before.RoomName ?? "cũ"} → {room.Name}");
+        if (before.CoachId != coach.Id)
+            changeLines.Add($"Huấn luyện viên: {before.CoachName ?? "cũ"} → {coach.FullName}");
+
+        if (changeLines.Count > 0 && session.EnrolledCount > 0)
+        {
+            var memberIds = await bookingRepo.GetBookedMemberIdsAsync(session.Id, ct);
+            var now = DateTimeOffset.UtcNow;
+            foreach (var memberId in memberIds)
+            {
+                await AddScheduleNotificationAsync(
+                    memberId, actorId,
+                    $"Lịch học thay đổi: {cls.Name}",
+                    $"Buổi {cls.Name} bạn đã đặt có thay đổi:\n" + string.Join("\n", changeLines)
+                        + "\nChỗ của bạn vẫn được giữ. Nếu không tham gia được, vui lòng huỷ đặt chỗ để nhận lại lượt.",
+                    now, ct);
+            }
+        }
 
         try
         {
@@ -595,6 +623,21 @@ public sealed class ClassService(
                 booking.Subscription.UpdatedAt = now;
                 refundedCount++;
             }
+        }
+
+        // Báo cho từng hội viên bị huỷ chỗ — lưu cùng transaction với việc huỷ.
+        var className = session.Class?.Name ?? "lớp học";
+        foreach (var booking in activeBookings.DistinctBy(b => b.MemberId))
+        {
+            var refunded = booking.Subscription?.RemainingClasses.HasValue == true;
+            await AddScheduleNotificationAsync(
+                booking.MemberId, actorId,
+                $"Buổi học bị huỷ: {className}",
+                $"Buổi {className} lúc {FormatSlot(session.StartTime, session.EndTime)} đã bị trung tâm huỷ."
+                    + (string.IsNullOrWhiteSpace(reason) ? "" : $"\nLý do: {reason.Trim()}")
+                    + (refunded ? "\nLượt tập đã được hoàn lại vào gói của bạn." : "")
+                    + "\nBạn có thể đặt buổi khác trong lịch học.",
+                now, ct);
         }
 
         session.Status        = SessionStatus.Cancelled;
@@ -793,6 +836,31 @@ public sealed class ClassService(
         user is not null &&
         user.Status == UserStatus.Active &&
         user.Role?.Code == RoleCodes.Coach;
+
+    /// <summary>Thêm (chưa lưu) thông báo SCHEDULE_CHANGE — caller SaveChanges cùng thay đổi lịch.</summary>
+    private Task AddScheduleNotificationAsync(
+        long memberId, long actorId, string title, string message, DateTimeOffset now, CancellationToken ct) =>
+        notifRepo.AddAsync(new Notification
+        {
+            UserId     = memberId,
+            CreatedBy  = actorId,
+            Title      = title,
+            Message    = message,
+            Type       = NotificationType.ScheduleChange,
+            RelatedUrl = "/app/schedule",
+            IsRead     = false,
+            CreatedAt  = now,
+        }, ct);
+
+    private static readonly string[] VnWeekdays = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+
+    /// <summary>"T7 05/12 07:00–08:00" theo giờ Việt Nam.</summary>
+    private static string FormatSlot(DateTimeOffset startUtc, DateTimeOffset endUtc)
+    {
+        var s = startUtc.ToOffset(VietnamClock.Offset);
+        var e = endUtc.ToOffset(VietnamClock.Offset);
+        return $"{VnWeekdays[(int)s.DayOfWeek]} {s:dd/MM HH:mm}–{e:HH:mm}";
+    }
 
     private static ServiceResult<ClassSessionResponse> MapExclusionConflict(string? constraintName) =>
         constraintName switch

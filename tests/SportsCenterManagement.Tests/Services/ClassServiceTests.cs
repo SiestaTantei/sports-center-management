@@ -18,6 +18,8 @@ public sealed class ClassServiceTests
     private readonly IRoomRepository         _roomRepo     = Substitute.For<IRoomRepository>();
     private readonly IUserRepository         _userRepo     = Substitute.For<IUserRepository>();
     private readonly IAuditLogRepository     _auditLogRepo = Substitute.For<IAuditLogRepository>();
+    private readonly IClassBookingRepository _bookingRepo  = Substitute.For<IClassBookingRepository>();
+    private readonly INotificationRepository _notifRepo    = Substitute.For<INotificationRepository>();
     private readonly ClassService            _sut;
 
     public ClassServiceTests()
@@ -28,7 +30,9 @@ public sealed class ClassServiceTests
             _sportRepo,
             _roomRepo,
             _userRepo,
-            _auditLogRepo);
+            _auditLogRepo,
+            _bookingRepo,
+            _notifRepo);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -169,6 +173,50 @@ public sealed class ClassServiceTests
 
         await _sessionRepo.Received(1).HasRoomConflictAsync(
             10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), excludeSessionId: 99, Arg.Any<CancellationToken>());
+        await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        // Chỉ đổi sức chứa / ghi chú → không làm phiền học viên.
+        await _notifRepo.DidNotReceive().AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateSessionAsync_WhenTimeChangesWithBookings_NotifiesEachBookedMember()
+    {
+        // Arrange — buổi 09:00–10:00 UTC (16:00 giờ VN), 2 học viên đã đặt
+        var existingSession = new ClassSession
+        {
+            Id            = 99,
+            ClassId       = 1,
+            RoomId        = 10,
+            CoachId       = 4,
+            StartTime     = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero),
+            EndTime       = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero),
+            MaxCapacity   = 15,
+            EnrolledCount = 2,
+            Status        = SessionStatus.Scheduled,
+            Class         = CreateActiveClass(1),
+            Room          = CreateRoom(10, 25),
+            Coach         = CreateCoach(4),
+        };
+        _sessionRepo.GetByIdWithDetailsAsync(99, Arg.Any<CancellationToken>()).Returns(existingSession);
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
+        _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
+        _bookingRepo.GetBookedMemberIdsAsync(99, Arg.Any<CancellationToken>()).Returns(new List<long> { 21, 22 });
+
+        var sent = new List<Notification>();
+        await _notifRepo.AddAsync(Arg.Do<Notification>(sent.Add), Arg.Any<CancellationToken>());
+
+        // Act — dời sang 18:00–19:00 giờ VN
+        var result = await _sut.UpdateSessionAsync(99, new UpdateSessionRequest
+        {
+            StartTime = new DateTimeOffset(2026, 12, 6, 18, 0, 0, TimeSpan.FromHours(7)),
+            EndTime   = new DateTimeOffset(2026, 12, 6, 19, 0, 0, TimeSpan.FromHours(7)),
+        }, actorId: 1);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        sent.Select(n => n.UserId).Should().BeEquivalentTo(new[] { 21L, 22L });
+        sent.Should().OnlyContain(n => n.Type == NotificationType.ScheduleChange && n.CreatedBy == 1);
+        sent[0].Message.Should().Contain("CN 06/12 16:00–17:00 → CN 06/12 18:00–19:00");
         await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -423,8 +471,18 @@ public sealed class ClassServiceTests
         _sessionRepo.GetByIdWithBookingsAsync(55, Arg.Any<CancellationToken>())
             .Returns(session);
 
+        var sent = new List<Notification>();
+        await _notifRepo.AddAsync(Arg.Do<Notification>(sent.Add), Arg.Any<CancellationToken>());
+
         // Act
         var result = await _sut.CancelSessionAsync(55, actorId: 1, reason: "Bảo trì hệ thống điều hoà");
+
+        // Thông báo: chỉ 2 hội viên đang giữ chỗ (không gửi cho người đã tự huỷ trước)
+        sent.Select(n => n.UserId).Should().BeEquivalentTo(new[] { 8L, 7L });
+        sent.Should().OnlyContain(n => n.Type == NotificationType.ScheduleChange
+                                       && n.Message.Contains("Lý do: Bảo trì hệ thống điều hoà"));
+        sent.Single(n => n.UserId == 8).Message.Should().Contain("hoàn lại");      // gói giới hạn buổi
+        sent.Single(n => n.UserId == 7).Message.Should().NotContain("hoàn lại");   // gói không giới hạn
 
         // Assert
         result.IsSuccess.Should().BeTrue();

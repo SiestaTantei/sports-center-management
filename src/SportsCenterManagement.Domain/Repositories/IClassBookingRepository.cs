@@ -18,6 +18,9 @@ public interface IClassBookingRepository : IBaseRepository<ClassBooking>
     Task<IReadOnlyList<ClassBooking>> GetMemberBookingsForDateRangeAsync(
         long memberId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
 
+    /// <summary>Id các hội viên đang giữ chỗ (BOOKED) trong buổi học — dùng gửi thông báo khi đổi lịch.</summary>
+    Task<IReadOnlyList<long>> GetBookedMemberIdsAsync(long sessionId, CancellationToken ct = default);
+
     /// <summary>
     /// Danh sách booking (mới nhất trước khi lọc theo member; theo tên khi lọc theo buổi học).
     /// <paramref name="coachId"/> giới hạn trong các buổi do HLV đó dạy.

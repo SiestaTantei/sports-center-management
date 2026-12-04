@@ -77,7 +77,7 @@ function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number
           <span className="strong" style={{ fontSize: 15 }}>{n.title}</span>
           <span className="small" style={{ background: 'rgba(0,0,0,0.06)', padding: '2px 8px', borderRadius: 10, fontSize: 12 }}>{typeLabel[n.type] ?? n.type}</span>
         </div>
-        <div className="small muted" style={{ marginTop: 4 }}>{n.message}</div>
+        <div className="small muted" style={{ marginTop: 4, whiteSpace: 'pre-line' }}>{n.message}</div>
         <div className="small muted" style={{ marginTop: 4 }}>{dmy(n.createdAt)} · {hm(n.createdAt)}</div>
       </div>
       {!n.isRead ? (

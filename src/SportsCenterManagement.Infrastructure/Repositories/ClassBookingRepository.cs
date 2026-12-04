@@ -53,6 +53,13 @@ public sealed class ClassBookingRepository(SportsCenterDbContext db)
             .OrderBy(b => b.Session.StartTime)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<long>> GetBookedMemberIdsAsync(long sessionId, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+            .Where(b => b.SessionId == sessionId && b.Status == "BOOKED")
+            .Select(b => b.MemberId)
+            .Distinct()
+            .ToListAsync(ct);
+
     public async Task<(IReadOnlyList<ClassBooking> Items, int TotalCount)> GetPagedAsync(
         long? memberId, long? sessionId, long? coachId, string? status,
         int page, int pageSize, CancellationToken ct = default)

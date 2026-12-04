@@ -10,6 +10,7 @@ import { AttendanceRoster } from '../../components/AttendanceRoster';
 import { ClassFormDialog } from './classes/ClassFormDialog';
 import { ScheduleDialog } from './classes/ScheduleDialog';
 import { ChangeCoachDialog } from './classes/ChangeCoachDialog';
+import { EditSessionDialog } from './classes/EditSessionDialog';
 
 export default function ClassesPage() {
   const [keyword, setKeyword] = useState('');
@@ -19,6 +20,7 @@ export default function ClassesPage() {
   const [cancelling, setCancelling] = useState<ClassSession>();
   const [roster, setRoster] = useState<ClassSession>();
   const [changingCoach, setChangingCoach] = useState<ClassSession>();
+  const [editing, setEditing] = useState<ClassSession>();
   const [classForm, setClassForm] = useState<{ editing?: ClassItem }>();
   const [schedule, setSchedule] = useState<{ classId?: number }>();
   const [weekOffset, setWeekOffset] = useState(0);
@@ -155,7 +157,12 @@ export default function ClassesPage() {
                           <Users size={14} aria-hidden="true" /> Học viên
                         </button>
                         {s.status === 'SCHEDULED' && (
-                          <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelling(s)}><Ban size={14} aria-hidden="true" /> Huỷ buổi</button>
+                          <>
+                            <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 6 }} onClick={() => setEditing(s)}>
+                              <Pencil size={14} aria-hidden="true" /> Sửa
+                            </button>
+                            <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelling(s)}><Ban size={14} aria-hidden="true" /> Huỷ buổi</button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -170,6 +177,7 @@ export default function ClassesPage() {
         onSaved={(cls, scheduleNow) => { setClassForm(undefined); if (scheduleNow) setSchedule({ classId: cls.classId }); }} />
       <ScheduleDialog open={!!schedule} initialClassId={schedule?.classId} onClose={() => setSchedule(undefined)} />
       <ChangeCoachDialog session={changingCoach} onClose={() => setChangingCoach(undefined)} />
+      <EditSessionDialog session={editing} onClose={() => setEditing(undefined)} />
       <CancelSessionDialog session={cancelling} onClose={() => setCancelling(undefined)} />
       <AttendanceRoster session={roster} canCancel onClose={() => setRoster(undefined)} />
     </main>
@@ -183,7 +191,9 @@ function CancelSessionDialog({ session, onClose }: { session?: ClassSession; onC
   const m = useMutation({
     mutationFn: () => catalogApi.cancelSession(session!.sessionId, reason.trim()),
     onSuccess: () => {
-      toast('Đã huỷ buổi học và hoàn lượt cho học viên đã đặt.');
+      toast(session!.enrolledCount > 0
+        ? `Đã huỷ buổi học, hoàn lượt và gửi thông báo cho ${session!.enrolledCount} học viên.`
+        : 'Đã huỷ buổi học.');
       qc.invalidateQueries({ queryKey: ['sessions'] });
       setReason('');
       onClose();
@@ -202,7 +212,7 @@ function CancelSessionDialog({ session, onClose }: { session?: ClassSession; onC
         <>
           <div className="alert alert-warn">
             {session.className} · {dow(session.startTime)} {dmy(session.startTime)} {hm(session.startTime)}.
-            {session.enrolledCount > 0 ? ` ${session.enrolledCount} học viên đã đặt sẽ được hoàn lượt.` : ' Chưa có học viên đặt chỗ.'}
+            {session.enrolledCount > 0 ? ` ${session.enrolledCount} học viên đã đặt sẽ được hoàn lượt và nhận thông báo kèm lý do.` : ' Chưa có học viên đặt chỗ.'}
           </div>
           <div className="field">
             <label className="label" htmlFor="cancel-reason">Lý do (hiển thị cho học viên)</label>
