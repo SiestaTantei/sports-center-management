@@ -12,7 +12,7 @@ public sealed class UpdateUserRequest
     [MaxLength(150)]
     public string? Email { get; init; }
 
-    [RegularExpression(@"MALE|FEMALE|OTHER", ErrorMessage = "gender phải là MALE, FEMALE hoặc OTHER.")]
+    [RegularExpression(@"^(MALE|FEMALE|OTHER)$", ErrorMessage = "gender phải là MALE, FEMALE hoặc OTHER.")]
     public string? Gender { get; init; }
 
     public DateOnly? DateOfBirth { get; init; }

@@ -1,0 +1,552 @@
+// Kiểu dữ liệu khớp với DTO backend (ASP.NET serialize camelCase).
+
+export type RoleCode = 'CENTER_MANAGER' | 'RECEPTIONIST' | 'COACH' | 'MEMBER';
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message?: string | null;
+  data?: T;
+  errorCode?: string | null;
+}
+
+export interface Paged<T> {
+  items: T[];
+  pagination: { totalCount: number; page: number; pageSize: number; totalPages: number };
+}
+
+export interface UserTokenInfo {
+  userId: number;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  roleCode: RoleCode;
+  avatarUrl?: string | null;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: number;
+  user: UserTokenInfo;
+}
+
+export interface MemberProfile {
+  memberCode: string;
+  fitnessGoal: string;
+  experienceLevel: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  medicalNotes?: string | null;
+  emergencyContact?: string | null;
+}
+
+export interface CoachProfile {
+  bio?: string | null;
+  specialties: string;
+  certifications?: string | null;
+  experienceYears: number;
+}
+
+export interface UserResponse {
+  userId: number;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  roleCode: RoleCode;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  avatarUrl?: string | null;
+  status: string;
+  createdAt?: string;
+  memberProfile?: MemberProfile | null;
+  coachProfile?: CoachProfile | null;
+}
+
+export interface UpdateUserRequest {
+  fullName?: string;
+  email?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  avatarUrl?: string | null;
+}
+
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'LOCKED';
+
+export interface UserListQuery {
+  keyword?: string;
+  roleCode?: RoleCode;
+  status?: UserStatus | '';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateUserRequest {
+  roleCode: RoleCode;
+  phone: string;
+  email?: string | null;
+  password: string;
+  fullName: string;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+}
+
+export interface UpdateCoachProfileRequest {
+  bio?: string | null;
+  specialties?: string[];
+  certifications?: string | null;
+  experienceYears?: number;
+}
+
+export interface UpdateMemberProfileRequest {
+  fitnessGoal?: string | null;
+  experienceLevel?: string | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  medicalNotes?: string | null;
+  emergencyContact?: string | null;
+}
+
+export interface Plan {
+  planId: number;
+  code: string;
+  name: string;
+  description?: string | null;
+  durationDays: number;
+  maxClasses?: number | null;
+  price: number;
+  benefits: string; // JSON array string
+  isActive: boolean;
+}
+
+export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
+
+export interface Subscription {
+  subscriptionId: number;
+  memberId: number;
+  memberName: string;
+  planId: number;
+  planName: string;
+  startDate: string;
+  endDate: string;
+  remainingClasses?: number | null;
+  status: SubscriptionStatus;
+  frozenAt?: string | null;
+  frozenUntil?: string | null;
+  freezeReason?: string | null;
+}
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD_POS' | 'ONLINE_GATEWAY';
+
+export interface Payment {
+  paymentId: number;
+  paymentCode: string;
+  subscriptionId: number;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionStartDate?: string | null;
+  subscriptionEndDate?: string | null;
+  memberId: number;
+  memberName: string;
+  planId: number;
+  planName: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  status: PaymentStatus;
+  gatewayRef?: string | null;
+  paidAt?: string | null;
+  note?: string | null;
+  invoiceId?: number | null;
+  invoiceNumber?: string | null;
+  createdAt: string;
+}
+
+export interface Checkout {
+  paymentId: number;
+  paymentCode: string;
+  subscriptionId: number;
+  planName: string;
+  amount: number;
+  status: PaymentStatus;
+  expectedStartDate: string;
+  expectedEndDate: string;
+  gateway: 'Mock' | 'VietQr' | string;
+  payUrl?: string | null;
+  qrCodeDataUrl: string;
+  bankTransfer?: {
+    bankName: string;
+    bankBin: string;
+    accountNo: string;
+    accountName: string;
+    amount: number;
+    transferContent: string;
+  } | null;
+  expiresAt: string;
+  isExistingOrder: boolean;
+}
+
+export interface Invoice {
+  invoiceId: number;
+  invoiceNumber: string;
+  paymentId: number;
+  paymentCode: string;
+  paymentMethod: PaymentMethod;
+  memberId: number;
+  customer: { fullName: string; phone?: string | null; email?: string | null; memberCode?: string | null };
+  lineItems: {
+    planCode: string;
+    planName: string;
+    durationDays: number;
+    maxClasses?: number | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    unitPrice: number;
+    qty: number;
+  }[];
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  issuedAt: string;
+}
+
+export interface CounterPaymentResult {
+  payment: Payment;
+  invoice: Invoice;
+  amountReceived?: number | null;
+  changeAmount?: number | null;
+}
+
+export type SessionStatus = 'SCHEDULED' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
+
+export interface ClassSession {
+  sessionId: number;
+  classId: number;
+  classCode: string;
+  className: string;
+  sportId: number;
+  sportName: string;
+  coachId: number;
+  coachName: string;
+  roomId: number;
+  roomName: string;
+  startTime: string;
+  endTime: string;
+  maxCapacity: number;
+  enrolledCount: number;
+  availableSlots: number;
+  status: SessionStatus;
+  notes?: string | null;
+}
+
+export interface ClassItem {
+  classId: number;
+  code: string;
+  name: string;
+  sportId: number;
+  sportName: string;
+  defaultCoachId?: number | null;
+  defaultCoachName?: string | null;
+  defaultRoomId?: number | null;
+  defaultRoomName?: string | null;
+  level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
+  defaultCapacity: number;
+  durationMinutes: number;
+  schedulePattern?: string | null;
+  description?: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface Sport { sportId: number; code: string; name: string; isActive: boolean }
+
+export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
+
+export type ClassLevel = ClassItem['level'];
+
+export interface ClassUpsertRequest {
+  code?: string;
+  sportId?: number;
+  /** Khi sửa: 0 = bỏ HLV / phòng mặc định. */
+  defaultCoachId?: number | null;
+  defaultRoomId?: number | null;
+  name?: string;
+  level?: ClassLevel;
+  defaultCapacity?: number;
+  durationMinutes?: number;
+  schedulePattern?: string | null;
+  description?: string | null;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface BulkSessionsRequest {
+  classId: number;
+  coachId?: number;
+  roomId?: number;
+  maxCapacity?: number;
+  durationMinutes?: number;
+  fromDate: string;   // yyyy-MM-dd
+  toDate: string;
+  daysOfWeek: number[]; // 0 = CN … 6 = T7
+  startTime: string;  // HH:mm:ss
+  notes?: string;
+  dryRun: boolean;
+}
+
+export type BulkItemResult = 'OK' | 'CREATED' | 'ROOM_CONFLICT' | 'COACH_CONFLICT' | 'PAST';
+export interface BulkSessionsResponse {
+  dryRun: boolean;
+  total: number;
+  ok: number;
+  skipped: number;
+  coachId: number;
+  coachName: string;
+  roomId: number;
+  roomName: string;
+  maxCapacity: number;
+  durationMinutes: number;
+  items: { startTime: string; endTime: string; result: BulkItemResult; message?: string | null; sessionId?: number | null }[];
+}
+
+export interface DashboardSummary {
+  today: string;
+  revenueToday: number;
+  revenueThisMonth: number;
+  paidTransactionsThisMonth: number;
+  pendingPayments: number;
+  activeSubscriptions: number;
+  expiringIn7Days: number;
+  totalMembers: number;
+  newMembersThisMonth: number;
+}
+
+/* ── Coach: roster, kế hoạch tập, kết quả buổi tập, thông báo ─────────────── */
+
+export type BookingStatus = 'BOOKED' | 'CANCELLED' | 'ATTENDED' | 'NO_SHOW';
+
+export interface SessionRosterEntry {
+  bookingId: number;
+  memberId: number;
+  memberName: string;
+  status: BookingStatus;
+  checkedInAt?: string | null;
+}
+
+export interface SessionRoster {
+  sessionId: number;
+  className: string;
+  startTime: string;
+  endTime: string;
+  maxCapacity: number;
+  enrolledCount: number;
+  members: SessionRosterEntry[];
+}
+
+export type WorkoutPlanStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+
+export interface WorkoutPlanExercise {
+  dayOfWeek?: string | null;
+  exerciseName: string;
+  sets?: number | null;
+  reps?: number | null;
+  durationMinutes?: number | null;
+  notes?: string | null;
+}
+
+export interface WorkoutPlanResponse {
+  planId: number;
+  coachId: number;
+  memberId?: number | null;
+  classId?: number | null;
+  title: string;
+  description?: string | null;
+  exercises: WorkoutPlanExercise[];
+  startDate?: string | null;
+  endDate?: string | null;
+  status: WorkoutPlanStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateWorkoutPlanRequest {
+  memberId?: number | null;
+  classId?: number | null;
+  title: string;
+  description?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  exercises: WorkoutPlanExercise[];
+}
+
+export interface UpdateWorkoutPlanRequest {
+  title?: string;
+  description?: string | null;
+  status?: WorkoutPlanStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  exercises?: WorkoutPlanExercise[];
+}
+
+export interface SessionResultResponse {
+  resultId: number;
+  sessionId: number;
+  sessionStartTime?: string | null;
+  memberId: number;
+  memberName?: string | null;
+  coachId: number;
+  attendanceStatus: string;
+  performanceScore?: number | null;
+  coachFeedback?: string | null;
+  progressNote?: string | null;
+  createdAt: string;
+}
+
+export interface CreateSessionResultRequest {
+  memberId: number;
+  attendanceStatus?: string | null;
+  performanceScore?: number | null;
+  coachFeedback?: string | null;
+  progressNote?: string | null;
+}
+
+export type NotificationKind = 'GENERAL' | 'REMINDER' | 'SCHEDULE_CHANGE';
+
+export interface NotificationResponse {
+  notificationId: number;
+  userId: number;
+  createdBy?: number | null;
+  title: string;
+  message: string;
+  type: string;
+  relatedUrl?: string | null;
+  isRead: boolean;
+  createdAt: string;
+  readAt?: string | null;
+}
+
+export interface CreateNotificationRequest {
+  recipientUserId: number;
+  title: string;
+  message: string;
+  type?: string;
+  relatedUrl?: string | null;
+}
+
+export interface BulkNotificationRequest {
+  recipientUserIds: number[];
+  title: string;
+  message: string;
+  type?: string;
+  relatedUrl?: string | null;
+}
+
+export interface CoachClass {
+  classId: number;
+  className: string;
+  memberCount: number;
+}
+
+export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number }
+export interface ClassOccupancy {
+  sessionId: number; className: string; sportName: string; coachName: string; roomName: string;
+  startTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
+}
+export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
+
+export interface Booking {
+  bookingId: number;
+  sessionId: number;
+  className: string;
+  sportName?: string | null;
+  sessionStartTime: string;
+  sessionEndTime: string;
+  sessionStatus: SessionStatus;
+  roomName: string;
+  coachName: string;
+  memberId: number;
+  memberCode?: string | null;
+  memberName: string;
+  memberPhone: string;
+  subscriptionId: number;
+  bookedBy: number;
+  status: BookingStatus;
+  bookedAt: string;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  checkedInAt?: string | null;
+}
+
+// Alias giữ tương thích với UI Lễ tân (vốn dùng tên BookingItem).
+export type BookingItem = Booking;
+
+export type CheckinStatus = 'ALLOWED' | 'WARNING' | 'DENIED';
+
+export interface CheckinTodayBooking {
+  bookingId: number;
+  sessionId: number;
+  className: string;
+  roomName: string;
+  coachName: string;
+  startTime: string;
+  endTime: string;
+  status: BookingStatus;
+}
+
+export interface CheckinLookup {
+  member: UserResponse;
+  currentSubscription?: Subscription | null;
+  canCheckin: boolean;
+  evaluationStatus: CheckinStatus;
+  evaluationMessage: string;
+  todayBookings: CheckinTodayBooking[];
+}
+
+export interface CheckinRecord {
+  checkinId: number;
+  memberId: number;
+  memberCode: string;
+  memberName: string;
+  memberPhone: string;
+  subscriptionId?: number | null;
+  planName?: string | null;
+  subscriptionEndDate?: string | null;
+  remainingClasses?: number | null;
+  classBookingId?: number | null;
+  className?: string | null;
+  checkinStatus: CheckinStatus;
+  warningMessage?: string | null;
+  checkedInAt: string;
+  checkedOutAt?: string | null;
+  checkedInByName: string;
+  note?: string | null;
+}
+
+export interface TodayCheckinList {
+  date: string;
+  totalToday: number;
+  warningCount: number;
+  checkins: Paged<CheckinRecord>;
+}
+
+export type SupportStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
+export type SupportPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type SupportCategory = 'MEMBERSHIP' | 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'COACH' | 'OTHER';
+
+export interface SupportTicket {
+  id: number;
+  ticketCode: string;
+  memberId: number;
+  memberCode: string;
+  memberName: string;
+  memberPhone: string;
+  createdBy: number;
+  createdByName: string;
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  category: SupportCategory;
+  priority: SupportPriority;
+  subject: string;
+  description: string;
+  status: SupportStatus;
+  resolutionNote?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

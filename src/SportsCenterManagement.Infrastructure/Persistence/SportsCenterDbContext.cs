@@ -20,6 +20,11 @@ public class SportsCenterDbContext(DbContextOptions<SportsCenterDbContext> optio
     public DbSet<Payment>        Payments        => Set<Payment>();
     public DbSet<Invoice>        Invoices        => Set<Invoice>();
     public DbSet<AuditLog>       AuditLogs       => Set<AuditLog>();
+    public DbSet<WorkoutPlan>    WorkoutPlans    => Set<WorkoutPlan>();
+    public DbSet<SessionResult>  SessionResults  => Set<SessionResult>();
+    public DbSet<Notification>   Notifications   => Set<Notification>();
+    public DbSet<MemberCheckin>  MemberCheckins  => Set<MemberCheckin>();
+    public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -5,9 +5,9 @@ namespace SportsCenterManagement.Application.DTOs.Auth.Requests;
 public sealed class LoginRequest
 {
     [Required]
-    [Phone]
-    [MaxLength(20)]
-    public string Phone { get; init; } = default!;
+    [EmailAddress]
+    [MaxLength(150)]
+    public string Email { get; init; } = default!;
 
     [Required]
     [MinLength(6)]

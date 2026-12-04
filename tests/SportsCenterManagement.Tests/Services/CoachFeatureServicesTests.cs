@@ -1,0 +1,160 @@
+using FluentAssertions;
+using NSubstitute;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Coach;
+using SportsCenterManagement.Application.Services.Implementations;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Repositories;
+
+namespace SportsCenterManagement.Tests.Services;
+
+/// <summary>Test 3 năng lực mới của Coach: kế hoạch tập luyện, kết quả buổi tập, thông báo.</summary>
+public sealed class CoachFeatureServicesTests
+{
+    private const long CoachId   = 5;
+    private const long MemberId  = 7;
+    private const long SessionId = 100;
+
+    // ── Kế hoạch tập luyện ──────────────────────────────────────────────────
+    private readonly IWorkoutPlanRepository _planRepo = Substitute.For<IWorkoutPlanRepository>();
+
+    [Fact]
+    public async Task CreateWorkoutPlan_Valid_ReturnsDraftWithExercises()
+    {
+        var sut = new WorkoutPlanService(_planRepo);
+        var request = new CreateWorkoutPlanRequest
+        {
+            MemberId = MemberId,
+            Title = "Giảm cân 4 tuần",
+            Exercises = [new WorkoutPlanExerciseDto { ExerciseName = "Squat", Sets = 3, Reps = 12 }],
+        };
+
+        var result = await sut.CreateAsync(request, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        result.Data!.Status.Should().Be(WorkoutPlanStatus.Draft);
+        result.Data.MemberId.Should().Be(MemberId);
+        result.Data.Exercises.Should().ContainSingle(e => e.ExerciseName == "Squat" && e.Sets == 3);
+        await _planRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_NoTarget_ReturnsValidationError()
+    {
+        var sut = new WorkoutPlanService(_planRepo);
+
+        var result = await sut.CreateAsync(new CreateWorkoutPlanRequest { Title = "Kế hoạch" }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+    }
+
+    [Fact]
+    public async Task GetWorkoutPlan_OfAnotherCoach_ReturnsForbidden()
+    {
+        var sut = new WorkoutPlanService(_planRepo);
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId + 1, Title = "X" });
+
+        var result = await sut.GetByIdAsync(1, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+
+    // ── Kết quả & đánh giá buổi tập ─────────────────────────────────────────
+    private readonly ISessionResultRepository _resultRepo  = Substitute.For<ISessionResultRepository>();
+    private readonly IClassSessionRepository _sessionRepo = Substitute.For<IClassSessionRepository>();
+
+    [Fact]
+    public async Task RecordSessionResult_CoachOfSession_ReturnsResult()
+    {
+        var userRepo = Substitute.For<IUserRepository>();
+        var sut = new SessionResultService(_resultRepo, _sessionRepo, userRepo);
+
+        _sessionRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new ClassSession { Id = SessionId, CoachId = CoachId, StartTime = DateTimeOffset.UtcNow });
+        _resultRepo.GetAsync(SessionId, MemberId, Arg.Any<CancellationToken>()).Returns((SessionResult?)null);
+        userRepo.GetByIdAsync(MemberId, Arg.Any<CancellationToken>())
+            .Returns(new User { Id = MemberId, FullName = "Nguyễn Thị Lan" });
+
+        var result = await sut.RecordAsync(SessionId,
+            new CreateSessionResultRequest { MemberId = MemberId, PerformanceScore = 4, CoachFeedback = "Tốt" }, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        result.Data!.MemberName.Should().Be("Nguyễn Thị Lan");
+        result.Data.PerformanceScore.Should().Be(4);
+        result.Data.CoachFeedback.Should().Be("Tốt");
+        await _resultRepo.Received(1).AddAsync(Arg.Any<SessionResult>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RecordSessionResult_CoachOfAnotherSession_ReturnsForbidden()
+    {
+        var userRepo = Substitute.For<IUserRepository>();
+        var sut = new SessionResultService(_resultRepo, _sessionRepo, userRepo);
+        _sessionRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new ClassSession { Id = SessionId, CoachId = CoachId + 1 });
+
+        var result = await sut.RecordAsync(SessionId,
+            new CreateSessionResultRequest { MemberId = MemberId }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+
+    // ── Thông báo ───────────────────────────────────────────────────────────
+    private readonly INotificationRepository _notifRepo = Substitute.For<INotificationRepository>();
+    private readonly IUserRepository _userRepo = Substitute.For<IUserRepository>();
+
+    [Fact]
+    public async Task SendNotification_Valid_ReturnsUnreadNotification()
+    {
+        var sut = new NotificationService(_notifRepo, _userRepo, _sessionRepo);
+        _userRepo.GetByIdAsync(MemberId, Arg.Any<CancellationToken>())
+            .Returns(new User { Id = MemberId, FullName = "Học viên" });
+
+        var result = await sut.SendAsync(
+            new CreateNotificationRequest { RecipientUserId = MemberId, Title = "Nhắc lịch", Message = "Mai 7h tập" }, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        result.Data!.IsRead.Should().BeFalse();
+        result.Data.Title.Should().Be("Nhắc lịch");
+        await _notifRepo.Received(1).AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SendNotification_RecipientNotFound_ReturnsUserNotFound()
+    {
+        var sut = new NotificationService(_notifRepo, _userRepo, _sessionRepo);
+        _userRepo.GetByIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns((User?)null);
+
+        var result = await sut.SendAsync(
+            new CreateNotificationRequest { RecipientUserId = 999, Title = "X", Message = "Y" }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.UserNotFound);
+    }
+
+    [Fact]
+    public async Task MarkRead_OwnNotification_MarksRead()
+    {
+        var sut = new NotificationService(_notifRepo, _userRepo, _sessionRepo);
+        var notif = new Notification { Id = 10, UserId = MemberId, Title = "T", Message = "M", IsRead = false };
+        _notifRepo.GetByIdAsync(10L, Arg.Any<CancellationToken>()).Returns(notif);
+
+        var result = await sut.MarkReadAsync(10, MemberId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        result.Data!.IsRead.Should().BeTrue();
+        result.Data.ReadAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task MarkRead_OthersNotification_ReturnsForbidden()
+    {
+        var sut = new NotificationService(_notifRepo, _userRepo, _sessionRepo);
+        _notifRepo.GetByIdAsync(10L, Arg.Any<CancellationToken>())
+            .Returns(new Notification { Id = 10, UserId = MemberId, Title = "T", Message = "M" });
+
+        var result = await sut.MarkReadAsync(10, MemberId + 1);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+}

@@ -1,6 +1,7 @@
 using SportsCenterManagement.API.Extensions;
 using SportsCenterManagement.API.Middlewares;
 using SportsCenterManagement.Infrastructure.Extensions;
+using SportsCenterManagement.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,7 @@ builder.Services.AddSwaggerWithJwt();
 
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddBackgroundJobs();
 
 builder.Services.AddCors(options =>
     options.AddPolicy("Frontend", policy => policy
@@ -27,18 +29,19 @@ builder.Services.AddCors(options =>
 // ── Build ─────────────────────────────────────────────────────────────────────
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sports Center Management API v1");
-        c.RoutePrefix = "swagger";
-    });
-}
+await ReceptionistSchemaInitializer.EnsureSchemaAsync(app.Services);
 
-app.UseCors("Frontend");
+// Swagger luôn bật để chạy app là xem/test API được ngay
+app.UseSwagger();
+app.UseSwaggerUI(c =>
+{
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sports Center Management API v1");
+    c.RoutePrefix = "swagger";
+});
+
 app.UseExceptionHandler();
+app.UseStaticFiles();   // wwwroot/ — trang cổng thanh toán giả lập (/mock-gateway/pay.html)
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -50,6 +53,9 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
     version   = "1.0.0",
     timestamp = DateTimeOffset.UtcNow,
 })).AllowAnonymous();
+
+// Mở trang gốc là vào thẳng Swagger
+app.MapGet("/", () => Results.Redirect("/swagger"));
 
 app.MapControllers();
 app.Run();

@@ -1,6 +1,79 @@
-@SportsCenterManagement.API_HostAddress = http://localhost:5158
+@host = http://localhost:5158
+@accessToken = PASTE_ACCESS_TOKEN_HERE
+@refreshToken = PASTE_REFRESH_TOKEN_HERE
 
-GET {{SportsCenterManagement.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health check
+GET {{host}}/api/v1/health
 
-###
+### Register (self — MEMBER)
+POST {{host}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "newmember@example.com",
+  "password": "Password@123",
+  "fullName": "New Member",
+  "phone": "0909000999",
+  "gender": "MALE",
+  "dateOfBirth": "1998-01-01"
+}
+
+### Login (email + password) — dùng tài khoản demo Password@123
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "manager@nexussport.vn",
+  "password": "Password@123",
+  "deviceInfo": "web"
+}
+
+### Login with Google (idToken lấy từ Google Sign-In SDK)
+POST {{host}}/api/v1/auth/google
+Content-Type: application/json
+
+{
+  "idToken": "PASTE_GOOGLE_ID_TOKEN_HERE",
+  "deviceInfo": "web"
+}
+
+### Refresh access token
+POST {{host}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout (revoke refresh token)
+POST {{host}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Get my profile
+GET {{host}}/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
+### Change my password
+POST {{host}}/api/v1/users/me/change-password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Password@123",
+  "newPassword": "Password@456"
+}
+
+### List users (STAFF) — filter theo role MEMBER
+GET {{host}}/api/v1/users?roleCode=MEMBER&page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### List membership plans (public)
+GET {{host}}/api/v1/memberships/plans
+
+### Get plan by id (read-only)
+GET {{host}}/api/v1/memberships/plans/1

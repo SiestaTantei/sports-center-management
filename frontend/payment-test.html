@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flow 3 — Test thanh toán</title>
+  <style>
+    :root { --bg:#f4f6fa; --card:#fff; --text:#1d2433; --muted:#6b7489; --line:#e3e7ef;
+            --brand:#0b6bcb; --ok:#138a4b; --bad:#c62f2f; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+    h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 12px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .card { background:var(--card); border-radius:14px; padding:18px; margin-top:16px; box-shadow:0 4px 18px rgba(20,30,60,.06); }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+    label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
+    input, select { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; min-width:0; }
+    button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 14px; cursor:pointer; background:var(--brand); color:#fff; }
+    button.ghost { background:transparent; color:var(--brand); border:1px solid var(--brand); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+    .plan { border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+    .plan b { font-size:15px; } .price { font-size:20px; font-weight:700; }
+    .qrbox { display:grid; grid-template-columns: 240px 1fr; gap:20px; align-items:start; }
+    .qrbox img { width:240px; height:240px; border:1px solid var(--line); border-radius:12px; image-rendering:pixelated; }
+    @media (max-width:640px){ .qrbox { grid-template-columns: 1fr; } .qrbox img { margin:0 auto; } }
+    .status { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; background:#eef2f8; }
+    .status.PAID { background:#e3f5ea; color:var(--ok); } .status.FAILED,.status.REFUNDED { background:#fbe7e7; color:var(--bad); }
+    .msg { margin-top:10px; font-size:14px; } .msg.err { color:var(--bad); } .msg.ok { color:var(--ok); }
+    table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+    td.num, th.num { text-align:right; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+    .kpi { border:1px solid var(--line); border-radius:10px; padding:12px; } .kpi div { font-size:20px; font-weight:700; margin-top:4px; }
+    pre { background:#0f1525; color:#d7e0f5; padding:12px; border-radius:10px; overflow:auto; font-size:12px; max-height:260px; }
+    .bank { border:1px dashed var(--line); border-radius:10px; padding:12px; margin:10px 0; }
+    .bank dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:8px 0; font-size:14px; }
+    .bank dt { color:var(--muted); } .bank dd { margin:0; font-weight:500; word-break:break-all; }
+    .hidden { display:none !important; }
+
+    /* Hoá đơn in */
+    #invoice .inv-head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    @media print {
+      body { background:#fff; } .wrap > *:not(#invoiceCard) { display:none !important; }
+      #invoiceCard { box-shadow:none; margin:0; } #invoiceCard .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Flow 3 — Test thanh toán (QR giả lập)</h1>
+  <div class="muted">Trang test nội bộ. Tài khoản demo mật khẩu <code>Password@123</code>.</div>
+
+  <!-- ĐĂNG NHẬP -->
+  <div class="card">
+    <div class="row">
+      <label>API base <input id="apiBase" value="http://localhost:5158" size="24" /></label>
+      <label>Tài khoản
+        <select id="email">
+          <option value="hung.pham@gmail.com">MEMBER — Phạm Gia Hưng (đang có gói)</option>
+          <option value="mai.le@gmail.com">MEMBER — Lê Phương Mai (gói hết hạn)</option>
+          <option value="vy.nguyen@gmail.com">MEMBER — Nguyễn Thảo Vy</option>
+          <option value="reception1@nexussport.vn">RECEPTIONIST — Trần Thu Hà</option>
+          <option value="manager@nexussport.vn">CENTER_MANAGER — Nguyễn Minh Quân</option>
+        </select>
+      </label>
+      <button id="btnLogin">Đăng nhập</button>
+    </div>
+    <div id="who" class="msg"></div>
+  </div>
+
+  <!-- MEMBER: CHỌN GÓI -->
+  <div id="memberCard" class="card hidden">
+    <h2>Mua / gia hạn gói</h2>
+    <div id="plans" class="plans"></div>
+    <div id="checkoutMsg" class="msg"></div>
+  </div>
+
+  <!-- MEMBER: QR -->
+  <div id="qrCard" class="card hidden">
+    <h2>Quét mã QR để thanh toán</h2>
+    <div class="qrbox">
+      <img id="qrImg" alt="QR thanh toán" />
+      <div>
+        <p><b id="qrPlan"></b></p>
+        <p class="price" id="qrAmount"></p>
+        <p class="muted">Mã giao dịch: <b id="qrCode"></b> — Trạng thái: <span id="qrStatus" class="status"></span></p>
+        <p class="muted">Gói dự kiến: <span id="qrPeriod"></span></p>
+        <div id="bankInfo" class="bank hidden">
+          <div class="muted">Mở app ngân hàng → quét QR, hoặc chuyển khoản thủ công:</div>
+          <dl>
+            <dt>Ngân hàng</dt><dd id="bkName"></dd>
+            <dt>Số tài khoản</dt><dd id="bkAcc"></dd>
+            <dt>Chủ tài khoản</dt><dd id="bkOwner"></dd>
+            <dt>Số tiền</dt><dd id="bkAmount"></dd>
+            <dt>Nội dung CK</dt><dd><b id="bkContent"></b></dd>
+          </dl>
+          <div class="muted">⚠ Giữ nguyên nội dung chuyển khoản. Gói được kích hoạt sau khi lễ tân xác nhận đã nhận tiền.</div>
+        </div>
+        <p class="muted">Đơn giữ đến hết <b id="qrCountdown"></b>. Trang tự cập nhật khi thanh toán xong.</p>
+        <div class="row">
+          <a id="qrLink" target="_blank"><button class="ghost">Mở trang cổng thanh toán ↗</button></a>
+          <button class="ghost" id="btnCancelOrder">Huỷ đơn</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEMBER: LỊCH SỬ -->
+  <div id="historyCard" class="card hidden">
+    <h2>Giao dịch của tôi</h2>
+    <table><thead><tr><th>Mã</th><th>Gói</th><th class="num">Số tiền</th><th>Kênh</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody id="historyBody"></tbody></table>
+  </div>
+
+  <!-- LỄ TÂN: THU TẠI QUẦY -->
+  <div id="counterCard" class="card hidden">
+    <h2>Thu tiền tại quầy</h2>
+    <div class="row">
+      <label>Member ID <input id="cMember" type="number" value="9" style="width:90px" /></label>
+      <label>Gói <select id="cPlan"></select></label>
+      <label>Phương thức
+        <select id="cMethod"><option>CASH</option><option>CARD_POS</option><option>BANK_TRANSFER</option></select>
+      </label>
+      <label>Khách đưa (CASH) <input id="cReceived" type="number" placeholder="VD 1000000" style="width:140px" /></label>
+      <button id="btnCounter">Thu tiền &amp; xuất hoá đơn</button>
+    </div>
+    <div id="counterMsg" class="msg"></div>
+
+    <h2 style="margin-top:20px">Đơn chờ chuyển khoản / thanh toán</h2>
+    <div class="muted">Đối chiếu sao kê ngân hàng theo cột "Nội dung CK", thấy tiền về thì bấm xác nhận.</div>
+    <table><thead><tr><th>Mã GD</th><th>Nội dung CK</th><th>Hội viên</th><th>Gói</th><th class="num">Số tiền</th><th>Tạo lúc</th><th></th></tr></thead>
+      <tbody id="pendingBody"></tbody></table>
+  </div>
+
+  <!-- QUẢN LÝ: DASHBOARD -->
+  <div id="managerCard" class="card hidden">
+    <h2>Dashboard</h2>
+    <div id="kpis" class="kpis"></div>
+    <h2 style="margin-top:18px">Doanh thu 30 ngày</h2>
+    <table><thead><tr><th>Ngày</th><th>Kênh</th><th class="num">Số GD</th><th class="num">Doanh thu</th></tr></thead>
+      <tbody id="revenueBody"></tbody></table>
+  </div>
+
+  <!-- HOÁ ĐƠN -->
+  <div id="invoiceCard" class="card hidden">
+    <div id="invoice"></div>
+    <div class="row no-print" style="margin-top:14px"><button onclick="window.print()">In / Lưu PDF</button></div>
+  </div>
+
+  <details class="card"><summary class="muted">Response gần nhất (debug)</summary><pre id="debug"></pre></details>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const vnd = (n) => Number(n).toLocaleString("vi-VN") + " ₫";
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString("vi-VN") : "";
+let token = null, role = null, pollTimer = null, countdownTimer = null, currentPaymentId = null;
+
+async function api(path, options = {}) {
+  const res = await fetch($("apiBase").value.replace(/\/$/, "") + "/api/v1" + path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  $("debug").textContent = `${options.method || "GET"} ${path} → ${res.status}\n` + JSON.stringify(body, null, 2);
+  if (!res.ok || body.success === false) {
+    const msg = body.message || body.title || (body.errors ? Object.values(body.errors).flat().join(" ") : `HTTP ${res.status}`);
+    throw new Error(msg);
+  }
+  return body.data;
+}
+const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
+const msg = (id, text, kind) => { $(id).textContent = text; $(id).className = "msg " + (kind || ""); };
+
+$("btnLogin").onclick = async () => {
+  try {
+    const data = await api("/auth/login", { method: "POST", body: JSON.stringify({ email: $("email").value, password: "Password@123" }) });
+    token = data.accessToken;
+    role = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"];
+    msg("who", `Đã đăng nhập: ${$("email").value} (${role})`, "ok");
+    ["memberCard","qrCard","historyCard","counterCard","managerCard","invoiceCard"].forEach((c) => show(c, false));
+    stopTimers();
+    const plans = await api("/memberships/plans");
+    if (role === "MEMBER") { renderPlans(plans); show("memberCard"); show("historyCard"); loadHistory(); }
+    if (role === "RECEPTIONIST" || role === "CENTER_MANAGER") {
+      $("cPlan").innerHTML = plans.map((p) => `<option value="${p.planId}">${p.name} — ${vnd(p.price)}</option>`).join("");
+      show("counterCard");
+      loadPending();
+    }
+    if (role === "CENTER_MANAGER") loadDashboard();
+  } catch (e) { msg("who", e.message, "err"); }
+};
+
+// ── MEMBER ────────────────────────────────────────────────────────────────
+function renderPlans(plans) {
+  $("plans").innerHTML = plans.map((p) => `
+    <div class="plan">
+      <b>${p.name}</b>
+      <span class="muted">${p.durationDays} ngày · ${p.maxClasses ? p.maxClasses + " buổi" : "không giới hạn buổi"}</span>
+      <span class="price">${vnd(p.price)}</span>
+      <button onclick="checkout(${p.planId})">Thanh toán QR</button>
+    </div>`).join("");
+}
+
+async function checkout(planId) {
+  try {
+    msg("checkoutMsg", "");
+    const c = await api("/payments/checkout", { method: "POST", body: JSON.stringify({ planId }) });
+    currentPaymentId = c.paymentId;
+    $("qrImg").src = c.qrCodeDataUrl;
+    $("qrPlan").textContent = c.planName;
+    $("qrAmount").textContent = vnd(c.amount);
+    $("qrCode").textContent = c.paymentCode;
+    $("qrPeriod").textContent = `${fmtDate(c.expectedStartDate)} → ${fmtDate(c.expectedEndDate)}`;
+    // Mock: có link trang cổng giả lập. VietQR: không có link, hiện thông tin chuyển khoản.
+    show("qrLink", !!c.payUrl);
+    if (c.payUrl) $("qrLink").href = c.payUrl;
+    show("bankInfo", !!c.bankTransfer);
+    if (c.bankTransfer) {
+      const b = c.bankTransfer;
+      $("bkName").textContent = `${b.bankName} (${b.bankBin})`;
+      $("bkAcc").textContent = b.accountNo;
+      $("bkOwner").textContent = b.accountName;
+      $("bkAmount").textContent = vnd(b.amount);
+      $("bkContent").textContent = b.transferContent;
+    }
+    setStatus(c.status);
+    show("qrCard"); show("invoiceCard", false);
+    if (c.isExistingOrder) msg("checkoutMsg", "Bạn đang có đơn chờ cho gói này — hiển thị lại mã QR cũ.");
+    startCountdown(c.expiresAt);
+    startPolling();
+    $("qrCard").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { msg("checkoutMsg", e.message, "err"); }
+}
+
+function setStatus(s) { $("qrStatus").textContent = s; $("qrStatus").className = "status " + s; }
+
+function startCountdown(expiresAt) {
+  clearInterval(countdownTimer);
+  const end = new Date(expiresAt).getTime();
+  const tick = () => {
+    const left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+    $("qrCountdown").textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+  };
+  tick(); countdownTimer = setInterval(tick, 1000);
+}
+
+function startPolling() {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const p = await api(`/payments/${currentPaymentId}`);
+      setStatus(p.status);
+      if (p.status !== "PENDING") {
+        stopTimers();
+        loadHistory();
+        if (p.status === "PAID") { show("qrCard", false); showInvoice(p.paymentId); }
+      }
+    } catch { /* bỏ qua lỗi mạng tạm thời */ }
+  }, 2000);
+}
+function stopTimers() { clearInterval(pollTimer); clearInterval(countdownTimer); }
+
+$("btnCancelOrder").onclick = async () => {
+  try { await api(`/payments/${currentPaymentId}/cancel`, { method: "POST" }); stopTimers(); setStatus("FAILED"); loadHistory(); }
+  catch (e) { msg("checkoutMsg", e.message, "err"); }
+};
+
+async function loadHistory() {
+  const page = await api("/payments/my?pageSize=10");
+  $("historyBody").innerHTML = page.items.map((p) => `
+    <tr><td>${p.paymentCode}</td><td>${p.planName}</td><td class="num">${vnd(p.amount)}</td>
+        <td>${p.paymentMethod}</td><td><span class="status ${p.status}">${p.status}</span></td>
+        <td>${p.invoiceId ? `<button class="ghost" onclick="showInvoice(${p.paymentId})">Hoá đơn</button>` : ""}</td></tr>`).join("");
+}
+
+// ── LỄ TÂN ───────────────────────────────────────────────────────────────
+$("btnCounter").onclick = async () => {
+  try {
+    const received = $("cReceived").value;
+    const r = await api("/payments/counter", { method: "POST", body: JSON.stringify({
+      memberId: Number($("cMember").value), planId: Number($("cPlan").value),
+      paymentMethod: $("cMethod").value, amountReceived: received ? Number(received) : null,
+    }) });
+    msg("counterMsg", `Đã thu ${vnd(r.payment.amount)}` + (r.changeAmount != null ? ` — tiền thối: ${vnd(r.changeAmount)}` : ""), "ok");
+    renderInvoice(r.invoice);
+    if (role === "CENTER_MANAGER") loadDashboard();
+  } catch (e) { msg("counterMsg", e.message, "err"); }
+};
+
+// Nội dung CK = mã giao dịch bỏ ký tự đặc biệt (giống VietQrPaymentGateway.ToTransferContent)
+const transferContent = (code) => code.replace(/[^A-Za-z0-9]/g, "");
+
+async function loadPending() {
+  const page = await api("/payments?status=PENDING&pageSize=50");
+  $("pendingBody").innerHTML = page.items.map((p) => `
+    <tr><td>${p.paymentCode}</td><td><b>${transferContent(p.paymentCode)}</b></td><td>${p.memberName}</td>
+        <td>${p.planName}</td><td class="num">${vnd(p.amount)}</td><td>${new Date(p.createdAt).toLocaleString("vi-VN")}</td>
+        <td><button onclick="confirmTransfer(${p.subscriptionId}, '${p.paymentCode}')">Đã nhận tiền</button></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">Không có đơn nào đang chờ.</td></tr>`;
+}
+
+async function confirmTransfer(subscriptionId, paymentCode) {
+  const ref = prompt(`Xác nhận đã nhận tiền cho ${paymentCode}.\nNhập mã giao dịch ngân hàng trên sao kê (có thể bỏ trống):`, "");
+  if (ref === null) return;
+  try {
+    const r = await api("/payments/counter", { method: "POST", body: JSON.stringify({
+      subscriptionId, paymentMethod: "BANK_TRANSFER", gatewayRef: ref || null, note: "Xác nhận chuyển khoản VietQR",
+    }) });
+    msg("counterMsg", `Đã xác nhận ${r.payment.paymentCode} — gói ${r.payment.planName} kích hoạt.`, "ok");
+    renderInvoice(r.invoice);
+    loadPending();
+    if (role === "CENTER_MANAGER") loadDashboard();
+  } catch (e) { msg("counterMsg", e.message, "err"); }
+}
+
+// ── QUẢN LÝ ──────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  const s = await api("/reports/summary");
+  const k = [["Doanh thu hôm nay", vnd(s.revenueToday)], ["Doanh thu tháng", vnd(s.revenueThisMonth)],
+             ["GD đã thu (tháng)", s.paidTransactionsThisMonth], ["Đơn chờ thanh toán", s.pendingPayments],
+             ["Gói đang hoạt động", s.activeSubscriptions], ["Sắp hết hạn (7 ngày)", s.expiringIn7Days],
+             ["Tổng hội viên", s.totalMembers], ["Hội viên mới (tháng)", s.newMembersThisMonth]];
+  $("kpis").innerHTML = k.map(([t, v]) => `<div class="kpi"><span class="muted">${t}</span><div>${v}</div></div>`).join("");
+  const rows = await api("/reports/daily-revenue");
+  $("revenueBody").innerHTML = rows.map((r) => `<tr><td>${fmtDate(r.reportDate)}</td><td>${r.paymentMethod}</td>
+    <td class="num">${r.transactionCount}</td><td class="num">${vnd(r.grossRevenue)}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="muted">Chưa có doanh thu.</td></tr>`;
+  show("managerCard");
+}
+
+// ── HOÁ ĐƠN ──────────────────────────────────────────────────────────────
+async function showInvoice(paymentId) { renderInvoice(await api(`/payments/${paymentId}/invoice`)); }
+
+function renderInvoice(inv) {
+  $("invoice").innerHTML = `
+    <div class="inv-head">
+      <div><h2 style="margin:0">HOÁ ĐƠN ${inv.invoiceNumber}</h2>
+        <div class="muted">Nexus Sports Center · ${new Date(inv.issuedAt).toLocaleString("vi-VN")}</div></div>
+      <div class="muted" style="text-align:right">Mã GD: ${inv.paymentCode}<br/>Thanh toán: ${inv.paymentMethod}</div>
+    </div>
+    <p><b>Khách hàng:</b> ${inv.customer.fullName} · ${inv.customer.phone || ""} · ${inv.customer.memberCode || ""}</p>
+    <table><thead><tr><th>Gói</th><th>Thời hạn</th><th class="num">SL</th><th class="num">Đơn giá</th></tr></thead><tbody>
+      ${inv.lineItems.map((l) => `<tr><td>${l.planName}<div class="muted">${l.planCode}</div></td>
+        <td>${l.startDate ? fmtDate(l.startDate) + " → " + fmtDate(l.endDate) : l.durationDays + " ngày"}</td>
+        <td class="num">${l.qty}</td><td class="num">${vnd(l.unitPrice)}</td></tr>`).join("")}
+    </tbody></table>
+    <p style="text-align:right">Tạm tính: ${vnd(inv.subtotal)}<br/>Giảm giá: ${vnd(inv.discountAmount)}<br/>
+      <b style="font-size:18px">Tổng cộng: ${vnd(inv.totalAmount)}</b></p>`;
+  show("invoiceCard");
+  $("invoiceCard").scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>

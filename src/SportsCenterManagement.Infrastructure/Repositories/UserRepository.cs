@@ -18,7 +18,30 @@ public sealed class UserRepository(SportsCenterDbContext db)
     public async Task<User?> GetByEmailAsync(string email, CancellationToken ct = default) =>
         await Set
             .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
             .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower(), ct);
+
+    public async Task<User?> GetByMemberCodeOrPhoneAsync(string identifier, CancellationToken ct = default)
+    {
+        var key = identifier.Trim();
+        var lower = key.ToLower();
+        return await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u =>
+                u.Phone == key ||
+                (u.Email != null && u.Email.ToLower() == lower) ||
+                (u.MemberProfile != null && u.MemberProfile.MemberCode.ToLower() == lower), ct);
+    }
+
+    public async Task<User?> GetByGoogleIdAsync(string googleId, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .FirstOrDefaultAsync(u => u.GoogleId == googleId, ct);
 
     public async Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default) =>
         await Set
@@ -26,6 +49,18 @@ public sealed class UserRepository(SportsCenterDbContext db)
             .Include(u => u.MemberProfile)
             .Include(u => u.CoachProfile)
             .FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+    public async Task<IReadOnlyList<User>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0) return Array.Empty<User>();
+
+        return await Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .Where(u => ids.Contains(u.Id))
+            .ToListAsync(ct);
+    }
 
     public async Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default) =>
         await Set.AnyAsync(u => u.Phone == phone, ct);
@@ -37,7 +72,11 @@ public sealed class UserRepository(SportsCenterDbContext db)
         string? keyword, short? roleId, string? status,
         int page, int pageSize, CancellationToken ct = default)
     {
-        var query = Set.Include(u => u.Role).AsQueryable();
+        var query = Set
+            .Include(u => u.Role)
+            .Include(u => u.MemberProfile)
+            .Include(u => u.CoachProfile)
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -45,7 +84,8 @@ public sealed class UserRepository(SportsCenterDbContext db)
             query = query.Where(u =>
                 u.FullName.ToLower().Contains(kw) ||
                 u.Phone.Contains(kw) ||
-                (u.Email != null && u.Email.ToLower().Contains(kw)));
+                (u.Email != null && u.Email.ToLower().Contains(kw)) ||
+                (u.MemberProfile != null && u.MemberProfile.MemberCode.ToLower().Contains(kw)));
         }
 
         if (roleId.HasValue)

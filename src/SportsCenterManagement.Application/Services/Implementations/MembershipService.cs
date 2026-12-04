@@ -1,0 +1,443 @@
+using System.Text.Json;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Memberships.Requests;
+using SportsCenterManagement.Application.DTOs.Memberships.Responses;
+using SportsCenterManagement.Application.Mappers;
+using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Repositories;
+
+namespace SportsCenterManagement.Application.Services.Implementations;
+
+public sealed class MembershipService(
+    IMembershipPlanRepository planRepo,
+    ISubscriptionRepository   subRepo,
+    IUserRepository           userRepo,
+    IAuditLogRepository       auditLogRepo) : IMembershipService
+{
+    // -------------------------------------------------------------------------
+    // Plans — public list
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<IReadOnlyList<MembershipPlanResponse>>> GetAllActivePlansAsync(
+        CancellationToken ct = default)
+    {
+        var plans = await planRepo.GetAllActiveAsync(ct);
+        var result = plans.Select(MembershipMapper.ToPlanResponse).ToList();
+        return ServiceResult<IReadOnlyList<MembershipPlanResponse>>.Success(result);
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — paged (manager)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<PagedResult<MembershipPlanResponse>>> GetPlansPagedAsync(
+        int page, int pageSize, bool? isActive, CancellationToken ct = default)
+    {
+        IEnumerable<MembershipPlan> all = await planRepo.GetAllAsync(ct);
+        if (isActive.HasValue)
+            all = all.Where(p => p.IsActive == isActive.Value);
+        var filtered = all.ToList();
+
+        var totalCount = filtered.Count;
+        var items = filtered
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(MembershipMapper.ToPlanResponse)
+            .ToList();
+
+        return ServiceResult<PagedResult<MembershipPlanResponse>>.Success(
+            PagedResult<MembershipPlanResponse>.From(items, totalCount, page, pageSize));
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — get by id (read-only)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<MembershipPlanResponse>> GetPlanByIdAsync(
+        int planId, CancellationToken ct = default)
+    {
+        var plan = await planRepo.GetByIdAsync(planId, ct);
+        return plan is null
+            ? ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.")
+            : ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — create
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<MembershipPlanResponse>> CreatePlanAsync(
+        CreatePlanRequest request, CancellationToken ct = default)
+    {
+        if (await planRepo.GetByCodeAsync(request.Code.Trim().ToUpper(), ct) is not null)
+            return ServiceResult<MembershipPlanResponse>.Failure(
+                ErrorCodes.Conflict, $"Mã gói '{request.Code}' đã tồn tại.");
+
+        var now  = DateTimeOffset.UtcNow;
+        var plan = new MembershipPlan
+        {
+            Code         = request.Code.Trim().ToUpper(),
+            Name         = request.Name.Trim(),
+            Description  = request.Description?.Trim(),
+            DurationDays = request.DurationDays,
+            MaxClasses   = request.MaxClasses,
+            Price        = request.Price,
+            Benefits     = "[]",
+            IsActive     = true,
+            CreatedAt    = now,
+            UpdatedAt    = now,
+        };
+
+        await planRepo.AddAsync(plan, ct);
+        await planRepo.SaveChangesAsync(ct);
+
+        return ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — update
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<MembershipPlanResponse>> UpdatePlanAsync(
+        int planId, UpdatePlanRequest request, CancellationToken ct = default)
+    {
+        var plan = (MembershipPlan?)await planRepo.GetByIdAsync(planId, ct);
+        if (plan is null)
+            return ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
+
+        if (!string.IsNullOrWhiteSpace(request.Name))
+            plan.Name = request.Name.Trim();
+
+        if (request.Description is not null)
+            plan.Description = request.Description.Trim();
+
+        if (request.DurationDays.HasValue)
+            plan.DurationDays = request.DurationDays.Value;
+
+        if (request.MaxClasses.HasValue)
+            plan.MaxClasses = request.MaxClasses.Value == 0 ? null : request.MaxClasses.Value;
+
+        if (request.Price.HasValue)
+            plan.Price = request.Price.Value;
+
+        if (request.IsActive.HasValue)
+            plan.IsActive = request.IsActive.Value;
+
+        plan.UpdatedAt = DateTimeOffset.UtcNow;
+        planRepo.Update(plan);
+        await planRepo.SaveChangesAsync(ct);
+
+        return ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — create
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> CreateSubscriptionAsync(
+        CreateSubscriptionRequest request, long createdBy, CancellationToken ct = default)
+    {
+        // Validate member tồn tại và có role MEMBER
+        var member = await userRepo.GetByIdWithProfileAsync(request.MemberId, ct);
+        if (member is null)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy học viên.");
+
+        if (member.Role?.Code != "MEMBER")
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.ValidationError, "UserId không phải học viên (MEMBER).");
+
+        // Validate plan
+        var plan = (MembershipPlan?)await planRepo.GetByIdAsync(request.PlanId, ct);
+        if (plan is null)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
+
+        if (!plan.IsActive)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanInactive, "Gói thành viên không còn hoạt động.");
+
+        // Gia hạn sớm: nếu hội viên đang có gói ACTIVE, gói mới nối tiếp sau ngày kết thúc gói cũ (+1 ngày).
+        var activeSub = await subRepo.GetActiveByMemberIdAsync(request.MemberId, ct);
+        var startDate = request.StartDate;
+        if (activeSub is not null && startDate <= activeSub.EndDate)
+            startDate = activeSub.EndDate.AddDays(1);
+
+        var endDate = startDate.AddDays(plan.DurationDays);
+        var now     = DateTimeOffset.UtcNow;
+
+        var sub = new Subscription
+        {
+            MemberId             = request.MemberId,
+            PlanId               = request.PlanId,
+            SourceSubscriptionId = request.SourceSubscriptionId ?? activeSub?.Id,
+            StartDate            = startDate,
+            EndDate              = endDate,
+            RemainingClasses     = plan.MaxClasses,
+            Status               = SubscriptionStatus.PendingPayment,
+            CreatedBy            = createdBy,
+            CreatedAt            = now,
+            UpdatedAt            = now,
+        };
+
+        await subRepo.AddAsync(sub, ct);
+        await subRepo.SaveChangesAsync(ct);
+
+        // Reload để có navigation
+        var created = await subRepo.GetByIdAsync(sub.Id, ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    createdBy,
+            action:     "CREATE_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   sub.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                sub.MemberId,
+                sub.PlanId,
+                StartDate = sub.StartDate.ToString("yyyy-MM-dd"),
+                EndDate   = sub.EndDate.ToString("yyyy-MM-dd"),
+                sub.Status,
+            }),
+            ct: ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(created!));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — self subscribe (member tự đăng ký / gia hạn)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> SubscribeSelfAsync(
+        long memberId, int planId, CancellationToken ct = default)
+    {
+        var member = await userRepo.GetByIdWithProfileAsync(memberId, ct);
+        if (member is null)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy học viên.");
+
+        if (member.Role?.Code != "MEMBER")
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.ValidationError, "Chỉ hội viên (MEMBER) mới có thể tự đăng ký gói.");
+
+        var plan = (MembershipPlan?)await planRepo.GetByIdAsync(planId, ct);
+        if (plan is null)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
+
+        if (!plan.IsActive)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanInactive, "Gói thành viên không còn hoạt động.");
+
+        var today    = DateOnly.FromDateTime(DateTime.UtcNow);
+        var existing = await subRepo.GetActiveByMemberIdAsync(memberId, ct);
+
+        // Nếu đang có gói ACTIVE còn hạn → xếp gói mới nối tiếp sau ngày kết thúc (gia hạn).
+        var startDate = existing is not null && existing.EndDate >= today
+            ? existing.EndDate.AddDays(1)
+            : today;
+        var endDate = startDate.AddDays(plan.DurationDays);
+        var now     = DateTimeOffset.UtcNow;
+
+        var sub = new Subscription
+        {
+            MemberId             = memberId,
+            PlanId               = planId,
+            SourceSubscriptionId = existing?.Id,
+            StartDate            = startDate,
+            EndDate              = endDate,
+            RemainingClasses     = plan.MaxClasses,
+            Status               = SubscriptionStatus.Active,
+            CreatedBy            = memberId,
+            CreatedAt            = now,
+            UpdatedAt            = now,
+        };
+
+        await subRepo.AddAsync(sub, ct);
+        await subRepo.SaveChangesAsync(ct);
+
+        var created = await subRepo.GetByIdAsync(sub.Id, ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    memberId,
+            action:     "SELF_SUBSCRIBE",
+            entityType: "Subscription",
+            entityId:   sub.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                sub.MemberId,
+                sub.PlanId,
+                StartDate = sub.StartDate.ToString("yyyy-MM-dd"),
+                EndDate   = sub.EndDate.ToString("yyyy-MM-dd"),
+                sub.Status,
+            }),
+            ct: ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(created!));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — get by id
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> GetSubscriptionByIdAsync(
+        long subscriptionId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        return sub is null
+            ? ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.")
+            : ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — get active for member
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> GetActiveSubscriptionAsync(
+        long memberId, CancellationToken ct = default)
+    {
+        // Ngày theo giờ VN — dùng UTC thì từ 0h–7h sáng bị lệch về hôm trước.
+        var today = VietnamClock.Today;
+        var activeSubs = (await subRepo.GetByMemberIdAsync(memberId, ct))
+            .Where(s => s.Status == SubscriptionStatus.Active)
+            .ToList();
+
+        // Ưu tiên gói đang hiệu lực hôm nay (còn ngày dùng), rồi tới gói kế tiếp sắp bắt đầu,
+        // để không "mất" gói cũ khi đã gia hạn sớm.
+        var sub = activeSubs
+            .Where(s => s.StartDate <= today && s.EndDate >= today)
+            .OrderByDescending(s => s.EndDate)
+            .FirstOrDefault()
+            ?? activeSubs.Where(s => s.StartDate > today)
+                         .OrderBy(s => s.StartDate)
+                         .FirstOrDefault()
+            ?? activeSubs.OrderByDescending(s => s.EndDate)
+                         .FirstOrDefault();
+
+        return sub is null
+            ? ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.NoActiveSubscription, "Học viên không có gói tập đang hoạt động.")
+            : ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — get paged
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<PagedResult<SubscriptionResponse>>> GetSubscriptionsPagedAsync(
+        long? memberId, string? status, int page, int pageSize, CancellationToken ct = default)
+    {
+        var (items, total) = await subRepo.GetPagedAsync(memberId, status, page, pageSize, ct);
+        var responses = items.Select(MembershipMapper.ToSubscriptionResponse).ToList();
+        return ServiceResult<PagedResult<SubscriptionResponse>>.Success(
+            PagedResult<SubscriptionResponse>.From(responses, total, page, pageSize));
+    }
+
+    // Subscriptions — activate: đã chuyển sang PaymentService.ConfirmPaidAsync
+    // (gói chỉ ACTIVE khi có payment PAID + hoá đơn, trong cùng 1 transaction).
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — freeze / unfreeze (Receptionist / Staff)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> FreezeSubscriptionAsync(
+        long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        if (sub is null)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+
+        if (sub.Status != SubscriptionStatus.Active)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionStatusConflict,
+                $"Chỉ có thể bảo lưu gói tập đang ACTIVE (trạng thái hiện tại: {sub.Status}).");
+
+        var today = VietnamClock.Today;
+        if (sub.EndDate < today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionExpired, "Gói tập đã quá ngày hết hạn, không thể bảo lưu.");
+
+        if (request.FrozenUntil.HasValue && request.FrozenUntil.Value <= today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.ValidationError, "Ngày kết thúc bảo lưu dự kiến phải sau ngày hôm nay.");
+
+        sub.Status       = SubscriptionStatus.Frozen;
+        sub.FrozenAt     = today;
+        sub.FrozenUntil  = request.FrozenUntil;
+        sub.FreezeReason = request.Reason?.Trim();
+        sub.UpdatedAt    = DateTimeOffset.UtcNow;
+
+        subRepo.Update(sub);
+        await subRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "FREEZE_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   subscriptionId.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                sub.Status,
+                FrozenAt    = sub.FrozenAt?.ToString("yyyy-MM-dd"),
+                FrozenUntil = sub.FrozenUntil?.ToString("yyyy-MM-dd"),
+                sub.FreezeReason,
+            }),
+            ct: ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    public async Task<ServiceResult<SubscriptionResponse>> UnfreezeSubscriptionAsync(
+        long subscriptionId, long actorId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        if (sub is null)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+
+        if (sub.Status != SubscriptionStatus.Frozen)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionStatusConflict,
+                $"Gói tập hiện không ở trạng thái bảo lưu FROZEN (hiện tại: {sub.Status}).");
+
+        var today      = VietnamClock.Today;
+        var frozenFrom = sub.FrozenAt ?? today;
+        var frozenDays = Math.Max(0, today.DayNumber - frozenFrom.DayNumber);
+
+        var oldEndDate   = sub.EndDate;
+        sub.EndDate      = sub.EndDate.AddDays(frozenDays);
+        sub.Status       = SubscriptionStatus.Active;
+        sub.FrozenAt     = null;
+        sub.FrozenUntil  = null;
+        sub.FreezeReason = null;
+        sub.UpdatedAt    = DateTimeOffset.UtcNow;
+
+        subRepo.Update(sub);
+        await subRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "UNFREEZE_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   subscriptionId.ToString(),
+            oldValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.Frozen, EndDate = oldEndDate.ToString("yyyy-MM-dd") }),
+            newValues:  JsonSerializer.Serialize(new { sub.Status, EndDate = sub.EndDate.ToString("yyyy-MM-dd"), ExtendedDays = frozenDays }),
+            ct:         ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    // -------------------------------------------------------------------------
+    // Subscriptions — cancel
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult> CancelSubscriptionAsync(
+        long subscriptionId, long actorId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        if (sub is null)
+            return ServiceResult.Failure(ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+
+        if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Expired)
+            return ServiceResult.Failure(ErrorCodes.Conflict, $"Không thể huỷ: trạng thái hiện tại là '{sub.Status}'.");
+
+        sub.Status    = SubscriptionStatus.Cancelled;
+        sub.UpdatedAt = DateTimeOffset.UtcNow;
+        subRepo.Update(sub);
+        await subRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "CANCEL_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   subscriptionId.ToString(),
+            ct:         ct);
+
+        return ServiceResult.Success();
+    }
+}

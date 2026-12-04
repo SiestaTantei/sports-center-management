@@ -9,6 +9,7 @@ public sealed class ClassOccupancyResponse
     public string CoachName { get; init; } = default!;
     public string RoomName { get; init; } = default!;
     public DateTimeOffset StartTime { get; init; }
+    public DateTimeOffset EndTime { get; init; }
     public string SessionStatus { get; init; } = default!;
     public int EnrolledCount { get; init; }
     public int MaxCapacity { get; init; }

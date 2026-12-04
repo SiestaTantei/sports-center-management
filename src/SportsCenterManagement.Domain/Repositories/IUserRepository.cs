@@ -6,7 +6,10 @@ public interface IUserRepository : IBaseRepository<User>
 {
     Task<User?> GetByPhoneAsync(string phone, CancellationToken ct = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken ct = default);
+    Task<User?> GetByMemberCodeOrPhoneAsync(string identifier, CancellationToken ct = default);
+    Task<User?> GetByGoogleIdAsync(string googleId, CancellationToken ct = default);
     Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default);
+    Task<IReadOnlyList<User>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
     Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default);
     Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default);
     Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(

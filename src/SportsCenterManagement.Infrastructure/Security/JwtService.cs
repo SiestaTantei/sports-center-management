@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -15,6 +16,10 @@ public sealed class JwtService(IConfiguration config) : IJwtService
     private readonly string _audience = config["Jwt:Audience"] ?? "SportsCenterManagement.Client";
     private readonly int _expiryMin   = int.TryParse(config["Jwt:ExpiryMinutes"], out var m) ? m : 60;
     private readonly int _refreshDays = int.TryParse(config["Jwt:RefreshTokenDays"], out var d) ? d : 30;
+
+    // Blacklist jti của refresh token đã logout (in-memory, dùng chung trong 1 process).
+    // Lưu ý: chưa hỗ trợ multi-instance — khi scale nhiều pod cần thay bằng Redis/bảng DB.
+    private static readonly ConcurrentDictionary<string, DateTime> _revokedRefreshJti = new();
 
     public (string Token, DateTime ExpiresAt) GenerateAccessToken(User user)
     {
@@ -86,6 +91,9 @@ public sealed class JwtService(IConfiguration config) : IJwtService
             var typeClaim = principal.FindFirstValue("type");
             if (typeClaim != "refresh") return null;
 
+            var jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if (jti is not null && _revokedRefreshJti.ContainsKey(jti)) return null;
+
             var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
             return long.TryParse(sub, out var userId) ? userId : null;
         }
@@ -97,7 +105,23 @@ public sealed class JwtService(IConfiguration config) : IJwtService
 
     public void RevokeRefreshToken(string refreshToken)
     {
-        // TODO: Tuần 2 — lưu vào Redis blacklist hoặc bảng refresh_token_revocations
-        // Hiện tại stateless — client xoá token phía local là đủ cho MVP.
+        if (string.IsNullOrWhiteSpace(refreshToken)) return;
+        try
+        {
+            var token = new JwtSecurityTokenHandler().ReadJwtToken(refreshToken);
+            var jti = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Jti)?.Value;
+            if (jti is null) return;
+
+            _revokedRefreshJti[jti] = token.ValidTo;
+
+            // Dọn các jti đã hết hạn để tránh rò rỉ bộ nhớ.
+            foreach (var kv in _revokedRefreshJti)
+                if (kv.Value < DateTime.UtcNow)
+                    _revokedRefreshJti.TryRemove(kv.Key, out _);
+        }
+        catch
+        {
+            // Token không đọc được — không có gì để revoke.
+        }
     }
 }

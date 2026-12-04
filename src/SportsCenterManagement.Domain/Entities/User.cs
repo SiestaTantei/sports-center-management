@@ -15,6 +15,7 @@ public class User
     public string? Gender { get; set; }                 // MALE | FEMALE | OTHER
     public DateOnly? DateOfBirth { get; set; }
     public string? AvatarUrl { get; set; }
+    public string? GoogleId { get; set; }               // NULL nếu chưa liên kết Google
     public string Status { get; set; } = "ACTIVE";      // ACTIVE | INACTIVE | LOCKED
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

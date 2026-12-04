@@ -1,0 +1,194 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Exceptions;
+using SportsCenterManagement.Domain.Repositories;
+using SportsCenterManagement.Infrastructure.Persistence;
+
+namespace SportsCenterManagement.Infrastructure.Repositories;
+
+public sealed class ClassSessionRepository(SportsCenterDbContext db)
+    : BaseRepository<ClassSession>(db), IClassSessionRepository
+{
+    public Task<ClassSession?> LockByIdAsync(long sessionId, CancellationToken ct = default) =>
+        Db.ClassSessions.FromSqlInterpolated($"SELECT * FROM class_sessions WHERE id = {sessionId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<ClassSession?> GetByIdWithDetailsAsync(long sessionId, CancellationToken ct = default) =>
+        await Set
+            .Include(s => s.Class)
+                .ThenInclude(c => c.Sport)
+            .Include(s => s.Coach)
+            .Include(s => s.Room)
+            .FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+
+    public async Task<ClassSession?> GetByIdWithBookingsAsync(long sessionId, CancellationToken ct = default) =>
+        await Set
+            .Include(s => s.Class)
+                .ThenInclude(c => c.Sport)
+            .Include(s => s.Coach)
+            .Include(s => s.Room)
+            .Include(s => s.Bookings)
+                .ThenInclude(b => b.Subscription)
+            .FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+
+    public async Task<bool> HasMemberInCoachSessionsAsync(
+        long coachId,
+        long memberId,
+        CancellationToken ct = default) =>
+        await Set.AnyAsync(s =>
+            s.CoachId == coachId &&
+            s.Bookings.Any(b => b.MemberId == memberId), ct);
+
+    public async Task<IReadOnlyList<long>> GetCoachMemberIdsAsync(
+        long coachId,
+        CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.CoachId == coachId)
+            .SelectMany(s => s.Bookings)
+            .Where(b => b.Status != BookingStatus.Cancelled)
+            .Select(b => b.MemberId)
+            .Distinct()
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<long>> GetCoachClassMemberIdsAsync(
+        long coachId,
+        int classId,
+        CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.CoachId == coachId && s.ClassId == classId)
+            .SelectMany(s => s.Bookings)
+            .Where(b => b.Status != BookingStatus.Cancelled)
+            .Select(b => b.MemberId)
+            .Distinct()
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount)>> GetCoachClassesAsync(
+        long coachId,
+        CancellationToken ct = default)
+    {
+        var rows = await Set
+            .Where(s => s.CoachId == coachId)
+            .Select(s => new
+            {
+                s.ClassId,
+                ClassName = s.Class!.Name,
+                Members = s.Bookings
+                    .Where(b => b.Status != BookingStatus.Cancelled)
+                    .Select(b => b.MemberId),
+            })
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(r => new { r.ClassId, r.ClassName })
+            .Select(g => (ClassId: g.Key.ClassId, ClassName: g.Key.ClassName ?? string.Empty,
+                MemberCount: g.SelectMany(x => x.Members).Distinct().Count()))
+            .OrderBy(x => x.ClassName)
+            .ToList();
+    }
+
+    public async Task<(IReadOnlyList<ClassSession> Items, int TotalCount)> GetPagedAsync(
+        int? classId,
+        int? sportId,
+        int? roomId,
+        long? coachId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = Set
+            .Include(s => s.Class)
+                .ThenInclude(c => c.Sport)
+            .Include(s => s.Coach)
+            .Include(s => s.Room)
+            .AsQueryable();
+
+        if (classId.HasValue)
+            query = query.Where(s => s.ClassId == classId.Value);
+
+        if (sportId.HasValue)
+            query = query.Where(s => s.Class.SportId == sportId.Value);
+
+        if (roomId.HasValue)
+            query = query.Where(s => s.RoomId == roomId.Value);
+
+        if (coachId.HasValue)
+            query = query.Where(s => s.CoachId == coachId.Value);
+
+        if (from.HasValue)
+        {
+            var fromUtc = from.Value.ToUniversalTime();
+            query = query.Where(s => s.StartTime >= fromUtc);
+        }
+
+        if (to.HasValue)
+        {
+            var toUtc = to.Value.ToUniversalTime();
+            query = query.Where(s => s.StartTime <= toUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(s => s.Status == status.Trim().ToUpper());
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(s => s.StartTime)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
+
+    public async Task<bool> HasRoomConflictAsync(
+        int roomId,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        long? excludeSessionId = null,
+        CancellationToken ct = default)
+    {
+        var startUtc = start.ToUniversalTime();
+        var endUtc   = end.ToUniversalTime();
+
+        return await Set.AnyAsync(s =>
+            s.RoomId == roomId &&
+            s.Status != SessionStatus.Cancelled &&
+            (!excludeSessionId.HasValue || s.Id != excludeSessionId.Value) &&
+            s.StartTime < endUtc &&
+            s.EndTime > startUtc, ct);
+    }
+
+    public async Task<bool> HasCoachConflictAsync(
+        long coachId,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        long? excludeSessionId = null,
+        CancellationToken ct = default)
+    {
+        var startUtc = start.ToUniversalTime();
+        var endUtc   = end.ToUniversalTime();
+
+        return await Set.AnyAsync(s =>
+            s.CoachId == coachId &&
+            s.Status != SessionStatus.Cancelled &&
+            (!excludeSessionId.HasValue || s.Id != excludeSessionId.Value) &&
+            s.StartTime < endUtc &&
+            s.EndTime > startUtc, ct);
+    }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23P01" } pgEx)
+        {
+            throw new ScheduleConflictException(pgEx.ConstraintName, pgEx.MessageText, ex);
+        }
+    }
+}

@@ -11,5 +11,8 @@ public sealed class SubscriptionResponse
     public DateOnly EndDate { get; init; }
     public int? RemainingClasses { get; init; }
     public string Status { get; init; } = default!;
+    public DateOnly? FrozenAt { get; init; }
+    public DateOnly? FrozenUntil { get; init; }
+    public string? FreezeReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }

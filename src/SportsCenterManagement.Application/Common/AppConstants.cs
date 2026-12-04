@@ -20,6 +20,7 @@ public static class ErrorCodes
     public const string PhoneTaken         = "PHONE_TAKEN";
     public const string EmailTaken         = "EMAIL_TAKEN";
     public const string UserNotFound       = "USER_NOT_FOUND";
+    public const string UserRoleMismatch   = "USER_ROLE_MISMATCH";   // 400 — thao tác không áp dụng cho role của người dùng này
 
     // Membership
     public const string PlanNotFound       = "PLAN_NOT_FOUND";
@@ -27,16 +28,50 @@ public static class ErrorCodes
     public const string SubscriptionNotFound = "SUBSCRIPTION_NOT_FOUND";
     public const string NoActiveSubscription = "NO_ACTIVE_SUBSCRIPTION";
 
+    // Catalog & Schedule
+    public const string SportNotFound        = "SPORT_NOT_FOUND";
+    public const string SportInactive        = "SPORT_INACTIVE";
+    public const string RoomNotFound         = "ROOM_NOT_FOUND";
+    public const string RoomInactive         = "ROOM_INACTIVE";
+    public const string CapacityExceeded     = "CAPACITY_EXCEEDED";
+    public const string ClassNotFound        = "CLASS_NOT_FOUND";
+    public const string ClassInactive        = "CLASS_INACTIVE";
+    public const string CoachInvalid         = "COACH_INVALID";
+    public const string RoomConflict         = "ROOM_CONFLICT";
+    public const string CoachConflict        = "COACH_CONFLICT";
+    public const string ScheduleConflict     = "SCHEDULE_CONFLICT";
+    public const string SessionInvalidStatus = "SESSION_INVALID_STATUS";
+
     // Booking
-    public const string SessionNotFound    = "SESSION_NOT_FOUND";
-    public const string SessionFull        = "SESSION_FULL";
-    public const string SessionCancelled   = "SESSION_CANCELLED";
-    public const string AlreadyBooked      = "ALREADY_BOOKED";
-    public const string BookingNotFound    = "BOOKING_NOT_FOUND";
+    public const string SessionNotFound      = "SESSION_NOT_FOUND";
+    public const string SessionFull          = "SESSION_FULL";
+    public const string SessionCancelled     = "SESSION_CANCELLED";
+    public const string AlreadyBooked        = "ALREADY_BOOKED";
+    public const string BookingNotFound      = "BOOKING_NOT_FOUND";
+    public const string BookingTimeConflict  = "BOOKING_TIME_CONFLICT";
+    public const string BookingInvalidStatus = "BOOKING_INVALID_STATUS";   // 400 — trạng thái booking không cho phép thao tác
+    public const string SessionStarted       = "SESSION_STARTED";          // 400 — buổi học đã bắt đầu, không đặt/huỷ được nữa
+    public const string AttendanceNotOpen    = "ATTENDANCE_NOT_OPEN";      // 400 — ngoài khung giờ điểm danh
+    public const string MemberInvalid        = "MEMBER_INVALID";           // 400 — người được đặt hộ không phải hội viên ACTIVE
+
+    // Check-in & Support
+    public const string SubscriptionFrozen     = "SUBSCRIPTION_FROZEN";
+    public const string SubscriptionExpired    = "SUBSCRIPTION_EXPIRED";
+    public const string RemainingClassesZero   = "REMAINING_CLASSES_ZERO";
+    public const string DuplicateCheckin       = "DUPLICATE_CHECKIN_CONFLICT";
+    public const string CheckinNotFound        = "CHECKIN_NOT_FOUND";
+    public const string SupportRequestNotFound = "SUPPORT_REQUEST_NOT_FOUND";
 
     // Payment
     public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";
     public const string PaymentAlreadyPaid = "PAYMENT_ALREADY_PAID";
+    public const string PaymentStatusConflict      = "PAYMENT_STATUS_CONFLICT";      // 409 — trạng thái không cho phép thao tác
+    public const string PaymentExpired             = "PAYMENT_EXPIRED";              // 400 — quá hạn chờ thanh toán
+    public const string SubscriptionStatusConflict = "SUBSCRIPTION_STATUS_CONFLICT"; // 409
+    public const string AmountReceivedInsufficient = "AMOUNT_RECEIVED_INSUFFICIENT"; // 400 — khách đưa thiếu tiền
+    public const string GatewaySignatureInvalid    = "GATEWAY_SIGNATURE_INVALID";    // 400 — callback giả mạo
+    public const string InvoiceNotFound            = "INVOICE_NOT_FOUND";
+    public const string GatewaySimulationDisabled  = "GATEWAY_SIMULATION_DISABLED";  // 400 — đang dùng VietQR thật
 
     // Generic
     public const string Forbidden          = "FORBIDDEN";
@@ -55,6 +90,7 @@ public static class SubscriptionStatus
 {
     public const string PendingPayment = "PENDING_PAYMENT";
     public const string Active         = "ACTIVE";
+    public const string Frozen         = "FROZEN";
     public const string Expired        = "EXPIRED";
     public const string Cancelled      = "CANCELLED";
 }
@@ -81,4 +117,65 @@ public static class PaymentStatus
     public const string Paid     = "PAID";
     public const string Failed   = "FAILED";
     public const string Refunded = "REFUNDED";
+}
+
+public static class RoomStatus
+{
+    public const string Active      = "ACTIVE";
+    public const string Maintenance = "MAINTENANCE";
+    public const string Inactive    = "INACTIVE";
+}
+
+public static class ClassStatus
+{
+    public const string Active   = "ACTIVE";
+    public const string Inactive = "INACTIVE";
+}
+
+public static class ClassLevel
+{
+    public const string Beginner     = "BEGINNER";
+    public const string Intermediate = "INTERMEDIATE";
+    public const string Advanced     = "ADVANCED";
+    public const string All          = "ALL";
+}
+
+public static class SessionStatus
+{
+    public const string Scheduled = "SCHEDULED";
+    public const string Ongoing   = "ONGOING";
+    public const string Completed = "COMPLETED";
+    public const string Cancelled = "CANCELLED";
+}
+
+public static class CheckinStatus
+{
+    public const string Allowed = "ALLOWED";
+    public const string Warning = "WARNING";
+    public const string Denied  = "DENIED";
+}
+
+public static class SupportStatus
+{
+    public const string Pending    = "PENDING";
+    public const string InProgress = "IN_PROGRESS";
+    public const string Resolved   = "RESOLVED";
+}
+
+public static class SupportPriority
+{
+    public const string Low    = "LOW";
+    public const string Normal = "NORMAL";
+    public const string High   = "HIGH";
+    public const string Urgent = "URGENT";
+}
+
+public static class SupportCategory
+{
+    public const string Membership = "MEMBERSHIP";
+    public const string Booking    = "BOOKING";
+    public const string Payment    = "PAYMENT";
+    public const string Facility   = "FACILITY";
+    public const string Coach      = "COACH";
+    public const string Other      = "OTHER";
 }

@@ -1,0 +1,10 @@
+using SportsCenterManagement.Domain.Entities;
+
+namespace SportsCenterManagement.Domain.Repositories;
+
+public interface INotificationRepository : IBaseRepository<Notification>
+{
+    Task<(IReadOnlyList<Notification> Items, int TotalCount)> GetByUserAsync(long userId, int page, int pageSize, CancellationToken ct = default);
+    Task<IReadOnlyList<Notification>> GetBySenderAsync(long senderId, int page, int pageSize, CancellationToken ct = default);
+    Task<int> GetUnreadCountAsync(long userId, CancellationToken ct = default);
+}

@@ -22,11 +22,12 @@ public class ClassSessionConfiguration : IEntityTypeConfiguration<ClassSession>
         b.Property(x => x.Status)       .HasColumnName("status").HasMaxLength(20).HasDefaultValue("SCHEDULED").IsRequired();
         b.Property(x => x.WorkoutPlanId).HasColumnName("workout_plan_id");
         b.Property(x => x.Notes)        .HasColumnName("notes");
-        b.Property(x => x.CreatedAt)    .HasColumnName("created_at").HasDefaultValueSql("NOW()");
-        b.Property(x => x.UpdatedAt)    .HasColumnName("updated_at").HasDefaultValueSql("NOW()");
+        b.Property(x => x.CreatedAt)    .HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("NOW()");
+        b.Property(x => x.UpdatedAt)    .HasColumnName("updated_at").HasColumnType("timestamptz").HasDefaultValueSql("NOW()");
 
         b.HasIndex(x => new { x.StartTime, x.Status }).HasDatabaseName("idx_sessions_start_status");
         b.HasIndex(x => new { x.CoachId, x.StartTime }).HasDatabaseName("idx_sessions_coach_time");
+        b.HasIndex(x => new { x.ClassId, x.StartTime }).HasDatabaseName("idx_sessions_class_time");
 
         b.HasOne(x => x.Class).WithMany(x => x.Sessions).HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Coach).WithMany().HasForeignKey(x => x.CoachId).OnDelete(DeleteBehavior.Restrict);

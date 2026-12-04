@@ -137,6 +137,14 @@ Khi lỗi:
 - **Không** viết business logic trong Repository.
 - **Không** gọi `SaveChangesAsync` từ Service nhiều lần trong 1 transaction — gom vào cuối.
 
+### Transaction & khoá dòng (Unit of Work)
+
+- Nghiệp vụ ghi nhiều bảng / dễ tranh chấp (đặt lớp, xác nhận thanh toán…) **bắt buộc** dùng `IUnitOfWork`:
+  `await using var tx = await unitOfWork.BeginTransactionAsync(ct);` → `GetByIdForUpdateAsync(id)` (SELECT … FOR UPDATE) → sửa → `unitOfWork.SaveChangesAsync()` → `tx.CommitAsync()`.
+- Return sớm / exception ⇒ tự ROLLBACK.
+- Thứ tự khoá chung toàn hệ thống: `users → class_sessions → class_bookings → payments → subscriptions`.
+- Chi tiết + ví dụ: [docs/04-unit-of-work-guide.md](docs/04-unit-of-work-guide.md).
+
 ---
 
 ## 7. RBAC Policies (4 roles)

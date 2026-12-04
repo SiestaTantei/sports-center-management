@@ -4,8 +4,26 @@ namespace SportsCenterManagement.Domain.Repositories;
 
 public interface IPaymentRepository : IBaseRepository<Payment>
 {
+    /// <summary>Cấp trước Id từ sequence của bảng payments — dùng để sinh payment_code theo Id.</summary>
+    Task<long> NextIdAsync(CancellationToken ct = default);
+
     Task<Payment?> GetByCodeAsync(string paymentCode, CancellationToken ct = default);
+
+    /// <summary>Payment kèm Member, Subscription.Plan, Invoice — dùng để trả response.</summary>
+    Task<Payment?> GetByIdWithDetailsAsync(long paymentId, CancellationToken ct = default);
+
+    /// <summary>Payment PENDING (mới nhất) của 1 subscription.</summary>
+    Task<Payment?> GetPendingBySubscriptionIdAsync(long subscriptionId, CancellationToken ct = default);
+
+    /// <summary>Các đơn online PENDING của member (để tái sử dụng / huỷ khi checkout lại).</summary>
+    Task<IReadOnlyList<Payment>> GetPendingOnlineByMemberIdAsync(long memberId, CancellationToken ct = default);
+
+    /// <summary>Id các đơn online PENDING đã tạo trước <paramref name="createdBefore"/> (quá hạn thanh toán).</summary>
+    Task<IReadOnlyList<long>> GetStalePendingOnlineIdsAsync(
+        DateTimeOffset createdBefore, int take, CancellationToken ct = default);
+
     Task<(IReadOnlyList<Payment> Items, int TotalCount)> GetPagedAsync(
-        long? memberId, string? status, DateOnly? from, DateOnly? to,
+        long? memberId, string? status, string? paymentMethod,
+        DateTimeOffset? from, DateTimeOffset? to,
         int page, int pageSize, CancellationToken ct = default);
 }

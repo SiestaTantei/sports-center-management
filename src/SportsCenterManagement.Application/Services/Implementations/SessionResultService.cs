@@ -1,0 +1,138 @@
+using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Coach;
+using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Domain.Entities;
+using SportsCenterManagement.Domain.Repositories;
+
+namespace SportsCenterManagement.Application.Services.Implementations;
+
+/// <summary>Ghi nhận kết quả & đánh giá buổi tập của Huấn luyện viên.</summary>
+public sealed class SessionResultService(
+    ISessionResultRepository resultRepo,
+    IClassSessionRepository sessionRepo,
+    IUserRepository userRepo) : ISessionResultService
+{
+    public async Task<ServiceResult<SessionResultResponse>> RecordAsync(
+        long sessionId, CreateSessionResultRequest request, long coachId, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdAsync(sessionId, ct);
+        if (session is null)
+            return ServiceResult<SessionResultResponse>.Failure("SESSION_RESULT_NOT_FOUND", "Không tìm thấy buổi học.");
+        if (session.CoachId != coachId)
+            return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.Forbidden, "Bạn chỉ đánh giá buổi học do mình phụ trách.");
+
+        if (request.PerformanceScore is not null &&
+            (request.PerformanceScore < 1 || request.PerformanceScore > 5))
+        {
+            return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.ValidationError, "Điểm đánh giá phải trong khoảng 1–5.");
+        }
+
+        var status = string.IsNullOrWhiteSpace(request.AttendanceStatus)
+            ? BookingStatus.Attended
+            : request.AttendanceStatus.Trim();
+
+        var now = DateTimeOffset.UtcNow;
+        var existing = await resultRepo.GetAsync(sessionId, request.MemberId, ct);
+        if (existing is null)
+        {
+            existing = new SessionResult
+            {
+                SessionId = sessionId,
+                MemberId = request.MemberId,
+                CoachId = coachId,
+                AttendanceStatus = status,
+                PerformanceScore = request.PerformanceScore,
+                CoachFeedback = request.CoachFeedback?.Trim(),
+                ProgressNote = request.ProgressNote?.Trim(),
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            await resultRepo.AddAsync(existing, ct);
+        }
+        else
+        {
+            existing.AttendanceStatus = status;
+            existing.PerformanceScore = request.PerformanceScore;
+            existing.CoachFeedback = request.CoachFeedback?.Trim();
+            existing.ProgressNote = request.ProgressNote?.Trim();
+            existing.UpdatedAt = now;
+            resultRepo.Update(existing);
+        }
+        await resultRepo.SaveChangesAsync(ct);
+
+        var member = await userRepo.GetByIdAsync(request.MemberId, ct);
+        var memberName = member?.FullName;
+
+        // EF đã gán Id (identity) sau SaveChanges ở trên; dùng trực tiếp `existing`.
+        return ServiceResult<SessionResultResponse>.Success(new SessionResultResponse
+        {
+            ResultId = existing.Id,
+            SessionId = existing.SessionId,
+            SessionStartTime = session.StartTime,
+            MemberId = existing.MemberId,
+            MemberName = memberName,
+            CoachId = existing.CoachId,
+            AttendanceStatus = existing.AttendanceStatus,
+            PerformanceScore = existing.PerformanceScore,
+            CoachFeedback = existing.CoachFeedback,
+            ProgressNote = existing.ProgressNote,
+            CreatedAt = existing.CreatedAt,
+        });
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<SessionResultResponse>>> GetBySessionAsync(
+        long sessionId, long coachId, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdAsync(sessionId, ct);
+        if (session is null)
+            return ServiceResult<IReadOnlyList<SessionResultResponse>>.Failure("SESSION_RESULT_NOT_FOUND", "Không tìm thấy buổi học.");
+        if (session.CoachId != coachId)
+            return ServiceResult<IReadOnlyList<SessionResultResponse>>.Failure(ErrorCodes.Forbidden, "Bạn không có quyền xem kết quả buổi này.");
+
+        var results = await resultRepo.GetBySessionAsync(sessionId, ct);
+        var memberIds = results.Select(x => x.MemberId).Distinct().ToList();
+        var names = new Dictionary<long, string>();
+        foreach (var mId in memberIds)
+        {
+            var m = await userRepo.GetByIdAsync(mId, ct);
+            names[mId] = m?.FullName ?? string.Empty;
+        }
+
+        return ServiceResult<IReadOnlyList<SessionResultResponse>>.Success(results.Select(r => new SessionResultResponse
+        {
+            ResultId = r.Id,
+            SessionId = r.SessionId,
+            SessionStartTime = session.StartTime,
+            MemberId = r.MemberId,
+            MemberName = names.TryGetValue(r.MemberId, out var n) ? n : string.Empty,
+            CoachId = r.CoachId,
+            AttendanceStatus = r.AttendanceStatus,
+            PerformanceScore = r.PerformanceScore,
+            CoachFeedback = r.CoachFeedback,
+            ProgressNote = r.ProgressNote,
+            CreatedAt = r.CreatedAt,
+        }).ToList());
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<SessionResultResponse>>> GetByMemberAsync(
+        long memberId, CancellationToken ct = default)
+    {
+        var results = await resultRepo.GetByMemberAsync(memberId, ct);
+        var member = await userRepo.GetByIdAsync(memberId, ct);
+        var memberName = member?.FullName;
+        return ServiceResult<IReadOnlyList<SessionResultResponse>>.Success(results.Select(r => new SessionResultResponse
+        {
+            ResultId = r.Id,
+            SessionId = r.SessionId,
+            SessionStartTime = default,
+            MemberId = r.MemberId,
+            MemberName = memberName,
+            CoachId = r.CoachId,
+            AttendanceStatus = r.AttendanceStatus,
+            PerformanceScore = r.PerformanceScore,
+            CoachFeedback = r.CoachFeedback,
+            ProgressNote = r.ProgressNote,
+            CreatedAt = r.CreatedAt,
+        }).ToList());
+    }
+}
