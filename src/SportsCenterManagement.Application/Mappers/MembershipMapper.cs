@@ -29,6 +29,9 @@ public static class MembershipMapper
         EndDate          = sub.EndDate,
         RemainingClasses = sub.RemainingClasses,
         Status           = sub.Status,
+        FrozenAt         = sub.FrozenAt,
+        FrozenUntil      = sub.FrozenUntil,
+        FreezeReason     = sub.FreezeReason,
         CreatedAt        = sub.CreatedAt,
     };
 }

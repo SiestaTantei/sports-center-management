@@ -1,4 +1,6 @@
-import type { BookingStatus, PaymentMethod, PaymentStatus, SessionStatus, SubscriptionStatus } from '../api/types';
+import type {
+  BookingStatus, PaymentMethod, PaymentStatus, SessionStatus, SubscriptionStatus, SupportCategory, SupportPriority, SupportStatus,
+} from '../api/types';
 
 const vndFmt = new Intl.NumberFormat('vi-VN');
 export const vnd = (n: number | null | undefined) => `${vndFmt.format(Math.round(n ?? 0))}đ`;
@@ -46,20 +48,44 @@ export const paymentStatus: Record<PaymentStatus, [string, Tone]> = {
 export const subscriptionStatus: Record<SubscriptionStatus, [string, Tone]> = {
   PENDING_PAYMENT: ['Chờ thanh toán', 'warn'],
   ACTIVE: ['Đang hoạt động', 'lime'],
+  FROZEN: ['Đang bảo lưu', 'info'],
   EXPIRED: ['Đã hết hạn', 'neutral'],
   CANCELLED: ['Đã huỷ', 'danger'],
+};
+
+export const bookingStatus: Record<BookingStatus, [string, Tone]> = {
+  BOOKED: ['Đã đặt chỗ', 'info'],
+  ATTENDED: ['Đã điểm danh', 'success'],
+  CANCELLED: ['Đã huỷ', 'neutral'],
+  NO_SHOW: ['Vắng mặt', 'danger'],
+};
+
+export const supportStatus: Record<SupportStatus, [string, Tone]> = {
+  PENDING: ['Chờ xử lý', 'warn'],
+  IN_PROGRESS: ['Đang xử lý', 'info'],
+  RESOLVED: ['Đã giải quyết', 'success'],
+};
+
+export const supportPriority: Record<SupportPriority, [string, Tone]> = {
+  LOW: ['Thấp', 'neutral'],
+  NORMAL: ['Bình thường', 'info'],
+  HIGH: ['Cao', 'warn'],
+  URGENT: ['Khẩn cấp', 'danger'],
+};
+
+export const supportCategoryLabel: Record<SupportCategory, string> = {
+  MEMBERSHIP: 'Gói tập',
+  BOOKING: 'Lịch & Đặt lớp',
+  PAYMENT: 'Thanh toán / Hoá đơn',
+  FACILITY: 'Cơ sở vật chất',
+  COACH: 'Huấn luyện viên',
+  OTHER: 'Khác',
 };
 export const sessionStatus: Record<SessionStatus, [string, Tone]> = {
   SCHEDULED: ['Đã lên lịch', 'info'],
   ONGOING: ['Đang diễn ra', 'success'],
   COMPLETED: ['Đã diễn ra', 'neutral'],
   CANCELLED: ['Đã huỷ', 'danger'],
-};
-export const bookingStatus: Record<BookingStatus, [string, Tone]> = {
-  BOOKED: ['Đã đặt', 'info'],
-  ATTENDED: ['Có mặt', 'success'],
-  NO_SHOW: ['Vắng', 'danger'],
-  CANCELLED: ['Đã huỷ', 'neutral'],
 };
 
 /** Khung giờ điểm danh — khớp BookingService (mở 30' trước giờ học, khoá 24h sau khi kết thúc). */

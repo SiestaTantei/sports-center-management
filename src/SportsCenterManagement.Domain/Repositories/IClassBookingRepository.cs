@@ -14,6 +14,10 @@ public interface IClassBookingRepository : IBaseRepository<ClassBooking>
     Task<bool> HasOverlappingBookingAsync(
         long memberId, DateTimeOffset start, DateTimeOffset end, CancellationToken ct = default);
 
+    /// <summary>Booking (chưa huỷ) của hội viên trong khoảng ngày — dùng cho tra cứu điểm danh.</summary>
+    Task<IReadOnlyList<ClassBooking>> GetMemberBookingsForDateRangeAsync(
+        long memberId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
+
     /// <summary>
     /// Danh sách booking (mới nhất trước khi lọc theo member; theo tên khi lọc theo buổi học).
     /// <paramref name="coachId"/> giới hạn trong các buổi do HLV đó dạy.

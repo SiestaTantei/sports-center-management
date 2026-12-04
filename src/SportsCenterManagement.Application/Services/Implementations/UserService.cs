@@ -32,7 +32,7 @@ public sealed class UserService(
     public async Task<ServiceResult<PagedResult<UserResponse>>> GetPagedAsync(
         UserFilterQuery query, CancellationToken ct = default)
     {
-        short? roleId = query.RoleCode switch
+        short? roleId = query.RoleId ?? query.RoleCode switch
         {
             RoleCodes.CenterManager => 1,
             RoleCodes.Receptionist  => 2,
@@ -86,6 +86,49 @@ public sealed class UserService(
 
         await auditLogRepo.LogAsync(createdBy, "CREATE_USER", "User", user.Id.ToString(),
             newValues: JsonSerializer.Serialize(new { user.Phone, user.FullName, RoleCode = request.RoleCode }),
+            ct: ct);
+
+        return ServiceResult<UserResponse>.Success(UserMapper.ToResponse(created!));
+    }
+
+    // -------------------------------------------------------------------------
+    // CREATE WALK-IN MEMBER (by receptionist / staff at counter)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<UserResponse>> CreateWalkInMemberAsync(
+        CreateWalkInMemberRequest request, long createdBy, CancellationToken ct = default)
+    {
+        if (await userRepo.ExistsByPhoneAsync(request.Phone.Trim(), ct))
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.PhoneTaken, "Số điện thoại đã được sử dụng.");
+
+        if (!string.IsNullOrWhiteSpace(request.Email) &&
+            await userRepo.ExistsByEmailAsync(request.Email.Trim(), ct))
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.EmailTaken, "Email đã được sử dụng.");
+
+        var password = string.IsNullOrWhiteSpace(request.Password) ? "Password@123" : request.Password;
+        var user = BuildUser(4, request.Phone, request.Email, password,
+                             request.FullName, request.Gender, request.DateOfBirth);
+
+        user.MemberProfile = new MemberProfile
+        {
+            MemberCode       = GenerateMemberCode(),
+            FitnessGoal      = string.IsNullOrWhiteSpace(request.FitnessGoal) ? "GENERAL_FITNESS" : request.FitnessGoal,
+            EmergencyContact = request.EmergencyContact?.Trim(),
+            MedicalNotes     = request.MedicalNotes?.Trim(),
+            UpdatedAt        = user.CreatedAt,
+        };
+
+        await userRepo.AddAsync(user, ct);
+        await userRepo.SaveChangesAsync(ct);
+
+        var created = await userRepo.GetByIdWithProfileAsync(user.Id, ct);
+
+        await auditLogRepo.LogAsync(createdBy, "CREATE_WALKIN_MEMBER", "User", user.Id.ToString(),
+            newValues: JsonSerializer.Serialize(new
+            {
+                user.Phone,
+                user.FullName,
+                MemberCode = user.MemberProfile.MemberCode,
+            }),
             ct: ct);
 
         return ServiceResult<UserResponse>.Success(UserMapper.ToResponse(created!));

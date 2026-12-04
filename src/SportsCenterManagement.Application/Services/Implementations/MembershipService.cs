@@ -323,6 +323,97 @@ public sealed class MembershipService(
     // (gói chỉ ACTIVE khi có payment PAID + hoá đơn, trong cùng 1 transaction).
 
     // -------------------------------------------------------------------------
+    // Subscriptions — freeze / unfreeze (Receptionist / Staff)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult<SubscriptionResponse>> FreezeSubscriptionAsync(
+        long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        if (sub is null)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+
+        if (sub.Status != SubscriptionStatus.Active)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionStatusConflict,
+                $"Chỉ có thể bảo lưu gói tập đang ACTIVE (trạng thái hiện tại: {sub.Status}).");
+
+        var today = VietnamClock.Today;
+        if (sub.EndDate < today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionExpired, "Gói tập đã quá ngày hết hạn, không thể bảo lưu.");
+
+        if (request.FrozenUntil.HasValue && request.FrozenUntil.Value <= today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.ValidationError, "Ngày kết thúc bảo lưu dự kiến phải sau ngày hôm nay.");
+
+        sub.Status       = SubscriptionStatus.Frozen;
+        sub.FrozenAt     = today;
+        sub.FrozenUntil  = request.FrozenUntil;
+        sub.FreezeReason = request.Reason?.Trim();
+        sub.UpdatedAt    = DateTimeOffset.UtcNow;
+
+        subRepo.Update(sub);
+        await subRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "FREEZE_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   subscriptionId.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                sub.Status,
+                FrozenAt    = sub.FrozenAt?.ToString("yyyy-MM-dd"),
+                FrozenUntil = sub.FrozenUntil?.ToString("yyyy-MM-dd"),
+                sub.FreezeReason,
+            }),
+            ct: ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    public async Task<ServiceResult<SubscriptionResponse>> UnfreezeSubscriptionAsync(
+        long subscriptionId, long actorId, CancellationToken ct = default)
+    {
+        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        if (sub is null)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+
+        if (sub.Status != SubscriptionStatus.Frozen)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionStatusConflict,
+                $"Gói tập hiện không ở trạng thái bảo lưu FROZEN (hiện tại: {sub.Status}).");
+
+        var today      = VietnamClock.Today;
+        var frozenFrom = sub.FrozenAt ?? today;
+        var frozenDays = Math.Max(0, today.DayNumber - frozenFrom.DayNumber);
+
+        var oldEndDate   = sub.EndDate;
+        sub.EndDate      = sub.EndDate.AddDays(frozenDays);
+        sub.Status       = SubscriptionStatus.Active;
+        sub.FrozenAt     = null;
+        sub.FrozenUntil  = null;
+        sub.FreezeReason = null;
+        sub.UpdatedAt    = DateTimeOffset.UtcNow;
+
+        subRepo.Update(sub);
+        await subRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "UNFREEZE_SUBSCRIPTION",
+            entityType: "Subscription",
+            entityId:   subscriptionId.ToString(),
+            oldValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.Frozen, EndDate = oldEndDate.ToString("yyyy-MM-dd") }),
+            newValues:  JsonSerializer.Serialize(new { sub.Status, EndDate = sub.EndDate.ToString("yyyy-MM-dd"), ExtendedDays = frozenDays }),
+            ct:         ct);
+
+        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
+    }
+
+    // -------------------------------------------------------------------------
     // Subscriptions — cancel
     // -------------------------------------------------------------------------
     public async Task<ServiceResult> CancelSubscriptionAsync(

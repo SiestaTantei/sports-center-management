@@ -1,6 +1,7 @@
 using SportsCenterManagement.API.Extensions;
 using SportsCenterManagement.API.Middlewares;
 using SportsCenterManagement.Infrastructure.Extensions;
+using SportsCenterManagement.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +28,8 @@ builder.Services.AddCors(options =>
 
 // ── Build ─────────────────────────────────────────────────────────────────────
 var app = builder.Build();
+
+await ReceptionistSchemaInitializer.EnsureSchemaAsync(app.Services);
 
 // Swagger luôn bật để chạy app là xem/test API được ngay
 app.UseSwagger();

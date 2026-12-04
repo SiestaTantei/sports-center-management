@@ -5,7 +5,9 @@ namespace SportsCenterManagement.Application.DTOs.Users.Queries;
 public sealed class UserFilterQuery
 {
     [MaxLength(100)]
-    public string? Keyword { get; init; }   // tìm theo tên / phone / email
+    public string? Keyword { get; init; }   // tìm theo tên / phone / email / memberCode
+
+    public short? RoleId { get; init; }
 
     [RegularExpression(@"^(CENTER_MANAGER|COACH|MEMBER|RECEPTIONIST)$")]
     public string? RoleCode { get; init; }

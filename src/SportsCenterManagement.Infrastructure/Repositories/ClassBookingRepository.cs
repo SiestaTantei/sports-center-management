@@ -39,6 +39,20 @@ public sealed class ClassBookingRepository(SportsCenterDbContext db)
             b.Session.EndTime   >  startUtc, ct);
     }
 
+    public async Task<IReadOnlyList<ClassBooking>> GetMemberBookingsForDateRangeAsync(
+        long memberId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
+        await Set
+            .Include(b => b.Session).ThenInclude(s => s.Class).ThenInclude(c => c.Sport)
+            .Include(b => b.Session).ThenInclude(s => s.Room)
+            .Include(b => b.Session).ThenInclude(s => s.Coach)
+            .Where(b =>
+                b.MemberId == memberId &&
+                b.Status != BookingStatus.Cancelled &&
+                b.Session.StartTime >= fromUtc &&
+                b.Session.StartTime < toUtc)
+            .OrderBy(b => b.Session.StartTime)
+            .ToListAsync(ct);
+
     public async Task<(IReadOnlyList<ClassBooking> Items, int TotalCount)> GetPagedAsync(
         long? memberId, long? sessionId, long? coachId, string? status,
         int page, int pageSize, CancellationToken ct = default)

@@ -23,22 +23,25 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- Xóa các view và bảng theo thứ tự phụ thuộc nếu chạy lại từ đầu
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+DROP TABLE IF EXISTS support_requests CASCADE;
+DROP TABLE IF EXISTS member_checkins CASCADE;
+DROP TABLE IF EXISTS notifications CASCADE;
+DROP TABLE IF EXISTS session_results CASCADE;
+DROP TABLE IF EXISTS workout_plans CASCADE;
+DROP TABLE IF EXISTS audit_logs CASCADE;
+DROP TABLE IF EXISTS invoices CASCADE;
+DROP TABLE IF EXISTS payments CASCADE;
+DROP TABLE IF EXISTS class_bookings CASCADE;
+DROP TABLE IF EXISTS class_sessions CASCADE;
+DROP TABLE IF EXISTS classes CASCADE;
+DROP TABLE IF EXISTS rooms CASCADE;
+DROP TABLE IF EXISTS sports CASCADE;
+DROP TABLE IF EXISTS subscriptions CASCADE;
+DROP TABLE IF EXISTS membership_plans CASCADE;
+DROP TABLE IF EXISTS coach_profiles CASCADE;
+DROP TABLE IF EXISTS member_profiles CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+DROP TABLE IF EXISTS roles CASCADE;
 
 -- ============================================================================
 -- FLOW 1: USER, RBAC & MEMBERSHIP MANAGEMENT
@@ -128,7 +131,10 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     end_date                DATE NOT NULL,
     remaining_classes       INT CHECK (remaining_classes IS NULL OR remaining_classes >= 0),
     status                  VARCHAR(20) NOT NULL DEFAULT 'PENDING_PAYMENT'
-                            CHECK (status IN ('PENDING_PAYMENT', 'ACTIVE', 'EXPIRED', 'CANCELLED')),
+                            CHECK (status IN ('PENDING_PAYMENT', 'ACTIVE', 'FROZEN', 'EXPIRED', 'CANCELLED')),
+    frozen_at               DATE,
+    frozen_until            DATE,
+    freeze_reason           VARCHAR(255),
     created_by              BIGINT REFERENCES users(id) ON DELETE SET NULL,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -290,6 +296,42 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 15. Điểm danh ra/vào trung tâm tại quầy Lễ tân (Member Check-in)
+CREATE TABLE member_checkins (
+    id                  BIGSERIAL PRIMARY KEY,
+    member_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    subscription_id     BIGINT REFERENCES subscriptions(id) ON DELETE SET NULL,
+    class_booking_id    BIGINT REFERENCES class_bookings(id) ON DELETE SET NULL,
+    checked_in_by       BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    checkin_status      VARCHAR(20) NOT NULL DEFAULT 'ALLOWED'
+                        CHECK (checkin_status IN ('ALLOWED', 'WARNING', 'DENIED')),
+    warning_message     VARCHAR(255),
+    checked_in_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    checked_out_at      TIMESTAMPTZ,
+    note                VARCHAR(255)
+);
+
+-- 16. Yêu cầu hỗ trợ từ thành viên tại quầy (Support Requests)
+CREATE TABLE support_requests (
+    id                  BIGSERIAL PRIMARY KEY,
+    ticket_code         VARCHAR(30) NOT NULL UNIQUE,
+    member_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_by          BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    assigned_to         BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    category            VARCHAR(30) NOT NULL DEFAULT 'OTHER'
+                        CHECK (category IN ('MEMBERSHIP', 'BOOKING', 'PAYMENT', 'FACILITY', 'COACH', 'OTHER')),
+    priority            VARCHAR(15) NOT NULL DEFAULT 'NORMAL'
+                        CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'URGENT')),
+    subject             VARCHAR(200) NOT NULL,
+    description         TEXT NOT NULL,
+    status              VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+                        CHECK (status IN ('PENDING', 'IN_PROGRESS', 'RESOLVED')),
+    resolution_note     TEXT,
+    resolved_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ============================================================================
 -- INDEXES TỐI ƯU TRA CỨU TẠI QUẦY, LỊCH HỌC & BÁO CÁO DOANH THU
 -- ============================================================================
@@ -317,6 +359,12 @@ CREATE INDEX IF NOT EXISTS idx_payments_member_created ON payments(member_id, cr
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+
+CREATE INDEX idx_member_profiles_code_lower ON member_profiles(LOWER(member_code));
+CREATE INDEX idx_member_checkins_checked_in_at ON member_checkins(checked_in_at DESC);
+CREATE INDEX idx_member_checkins_member_date ON member_checkins(member_id, checked_in_at DESC);
+CREATE INDEX idx_support_requests_status_priority ON support_requests(status, priority, created_at DESC);
+CREATE INDEX idx_support_requests_member ON support_requests(member_id, created_at DESC);
 
 -- ============================================================================
 -- REPORTING VIEWS (DÙNG NGAY CHO DASHBOARD CỦA CENTER MANAGER Ở FLOW 3)

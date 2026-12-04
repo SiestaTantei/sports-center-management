@@ -32,6 +32,10 @@ public static class ApplicationServiceExtensions
         services.AddScoped<ISessionResultService, SessionResultService>();
         services.AddScoped<INotificationService, NotificationService>();
 
+        // Receptionist Module — điểm danh & yêu cầu hỗ trợ
+        services.AddScoped<ICheckinService,        CheckinService>();
+        services.AddScoped<ISupportRequestService, SupportRequestService>();
+
         return services;
     }
 

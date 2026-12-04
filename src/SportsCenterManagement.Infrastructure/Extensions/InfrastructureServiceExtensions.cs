@@ -46,13 +46,14 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IInvoiceRepository,         InvoiceRepository>();
         services.AddScoped<IReportRepository,          ReportRepository>();
 
-        // Flow 2 — Booking & Attendance
-        services.AddScoped<IClassBookingRepository,    ClassBookingRepository>();
-
         // Coach features — kế hoạch tập luyện, kết quả buổi tập, thông báo
         services.AddScoped<IWorkoutPlanRepository,   WorkoutPlanRepository>();
         services.AddScoped<ISessionResultRepository, SessionResultRepository>();
         services.AddScoped<INotificationRepository,  NotificationRepository>();
+
+        // Receptionist Module — điểm danh & yêu cầu hỗ trợ
+        services.AddScoped<IMemberCheckinRepository,  MemberCheckinRepository>();
+        services.AddScoped<ISupportRequestRepository, SupportRequestRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────
         services.AddScoped<IJwtService,         JwtService>();

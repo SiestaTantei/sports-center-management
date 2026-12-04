@@ -91,7 +91,7 @@ export interface Plan {
   isActive: boolean;
 }
 
-export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'EXPIRED' | 'CANCELLED';
+export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
 
 export interface Subscription {
   subscriptionId: number;
@@ -103,6 +103,9 @@ export interface Subscription {
   endDate: string;
   remainingClasses?: number | null;
   status: SubscriptionStatus;
+  frozenAt?: string | null;
+  frozenUntil?: string | null;
+  freezeReason?: string | null;
 }
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
@@ -374,12 +377,14 @@ export interface Booking {
   bookingId: number;
   sessionId: number;
   className: string;
+  sportName?: string | null;
   sessionStartTime: string;
   sessionEndTime: string;
   sessionStatus: SessionStatus;
   roomName: string;
   coachName: string;
   memberId: number;
+  memberCode?: string | null;
   memberName: string;
   memberPhone: string;
   subscriptionId: number;
@@ -389,4 +394,82 @@ export interface Booking {
   cancelledAt?: string | null;
   cancelReason?: string | null;
   checkedInAt?: string | null;
+}
+
+// Alias giữ tương thích với UI Lễ tân (vốn dùng tên BookingItem).
+export type BookingItem = Booking;
+
+export type CheckinStatus = 'ALLOWED' | 'WARNING' | 'DENIED';
+
+export interface CheckinTodayBooking {
+  bookingId: number;
+  sessionId: number;
+  className: string;
+  roomName: string;
+  coachName: string;
+  startTime: string;
+  endTime: string;
+  status: BookingStatus;
+}
+
+export interface CheckinLookup {
+  member: UserResponse;
+  currentSubscription?: Subscription | null;
+  canCheckin: boolean;
+  evaluationStatus: CheckinStatus;
+  evaluationMessage: string;
+  todayBookings: CheckinTodayBooking[];
+}
+
+export interface CheckinRecord {
+  checkinId: number;
+  memberId: number;
+  memberCode: string;
+  memberName: string;
+  memberPhone: string;
+  subscriptionId?: number | null;
+  planName?: string | null;
+  subscriptionEndDate?: string | null;
+  remainingClasses?: number | null;
+  classBookingId?: number | null;
+  className?: string | null;
+  checkinStatus: CheckinStatus;
+  warningMessage?: string | null;
+  checkedInAt: string;
+  checkedOutAt?: string | null;
+  checkedInByName: string;
+  note?: string | null;
+}
+
+export interface TodayCheckinList {
+  date: string;
+  totalToday: number;
+  warningCount: number;
+  checkins: Paged<CheckinRecord>;
+}
+
+export type SupportStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
+export type SupportPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type SupportCategory = 'MEMBERSHIP' | 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'COACH' | 'OTHER';
+
+export interface SupportTicket {
+  id: number;
+  ticketCode: string;
+  memberId: number;
+  memberCode: string;
+  memberName: string;
+  memberPhone: string;
+  createdBy: number;
+  createdByName: string;
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  category: SupportCategory;
+  priority: SupportPriority;
+  subject: string;
+  description: string;
+  status: SupportStatus;
+  resolutionNote?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -116,6 +116,21 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/v1/users/walk-in  — đăng ký nhanh hội viên tại quầy (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("walk-in")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateWalkIn(
+        [FromBody] CreateWalkInMemberRequest request, CancellationToken ct)
+    {
+        var result = await userService.CreateWalkInMemberAsync(request, CurrentUserId, ct);
+        if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
+
+        return CreatedResult("GetUserById", new { id = result.Data!.UserId }, result.Data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // PUT /api/v1/users/{id}  — cập nhật (STAFF)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpPut("{id:long}")]
@@ -124,6 +139,19 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     public async Task<IActionResult> Update(long id, [FromBody] UpdateUserRequest request, CancellationToken ct)
     {
         var result = await userService.UpdateAsync(id, request, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PUT /api/v1/users/{id}/member-profile  — cập nhật hồ sơ hội viên hộ tại quầy (STAFF)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPut("{id:long}/member-profile")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateMemberProfileByStaff(
+        long id, [FromBody] UpdateMemberProfileRequest request, CancellationToken ct)
+    {
+        var result = await userService.UpdateMemberProfileAsync(id, request, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

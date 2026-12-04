@@ -11,6 +11,9 @@ import MemberNotifications from './pages/member/MemberNotifications';
 import InvoicePage from './pages/shared/InvoicePage';
 import ProfilePage from './pages/shared/ProfilePage';
 import CounterPage from './pages/desk/CounterPage';
+import CheckinPage from './pages/desk/CheckinPage';
+import MembersPage from './pages/desk/MembersPage';
+import SupportRequestsPage from './pages/desk/SupportRequestsPage';
 import PaymentsPage from './pages/shared/PaymentsPage';
 import SchedulePage from './pages/shared/SchedulePage';
 import Dashboard from './pages/admin/Dashboard';
@@ -50,8 +53,11 @@ export const router = createBrowserRouter([
     element: <RequireRole roles={[...ALL_STAFF]}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <CounterPage /> },
+      { path: 'checkin', element: <CheckinPage /> },
+      { path: 'members', element: <MembersPage /> },
       { path: 'payments', element: <PaymentsPage /> },
       { path: 'schedule', element: <SchedulePage /> },
+      { path: 'support', element: <SupportRequestsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],

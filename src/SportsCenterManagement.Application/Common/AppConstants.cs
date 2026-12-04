@@ -42,15 +42,24 @@ public static class ErrorCodes
     public const string SessionInvalidStatus = "SESSION_INVALID_STATUS";
 
     // Booking
-    public const string SessionNotFound    = "SESSION_NOT_FOUND";
-    public const string SessionFull        = "SESSION_FULL";
-    public const string SessionCancelled   = "SESSION_CANCELLED";
-    public const string AlreadyBooked      = "ALREADY_BOOKED";
-    public const string BookingNotFound    = "BOOKING_NOT_FOUND";
+    public const string SessionNotFound      = "SESSION_NOT_FOUND";
+    public const string SessionFull          = "SESSION_FULL";
+    public const string SessionCancelled     = "SESSION_CANCELLED";
+    public const string AlreadyBooked        = "ALREADY_BOOKED";
+    public const string BookingNotFound      = "BOOKING_NOT_FOUND";
+    public const string BookingTimeConflict  = "BOOKING_TIME_CONFLICT";
     public const string BookingInvalidStatus = "BOOKING_INVALID_STATUS";   // 400 — trạng thái booking không cho phép thao tác
     public const string SessionStarted       = "SESSION_STARTED";          // 400 — buổi học đã bắt đầu, không đặt/huỷ được nữa
     public const string AttendanceNotOpen    = "ATTENDANCE_NOT_OPEN";      // 400 — ngoài khung giờ điểm danh
     public const string MemberInvalid        = "MEMBER_INVALID";           // 400 — người được đặt hộ không phải hội viên ACTIVE
+
+    // Check-in & Support
+    public const string SubscriptionFrozen     = "SUBSCRIPTION_FROZEN";
+    public const string SubscriptionExpired    = "SUBSCRIPTION_EXPIRED";
+    public const string RemainingClassesZero   = "REMAINING_CLASSES_ZERO";
+    public const string DuplicateCheckin       = "DUPLICATE_CHECKIN_CONFLICT";
+    public const string CheckinNotFound        = "CHECKIN_NOT_FOUND";
+    public const string SupportRequestNotFound = "SUPPORT_REQUEST_NOT_FOUND";
 
     // Payment
     public const string PaymentNotFound    = "PAYMENT_NOT_FOUND";
@@ -80,6 +89,7 @@ public static class SubscriptionStatus
 {
     public const string PendingPayment = "PENDING_PAYMENT";
     public const string Active         = "ACTIVE";
+    public const string Frozen         = "FROZEN";
     public const string Expired        = "EXPIRED";
     public const string Cancelled      = "CANCELLED";
 }
@@ -135,4 +145,36 @@ public static class SessionStatus
     public const string Ongoing   = "ONGOING";
     public const string Completed = "COMPLETED";
     public const string Cancelled = "CANCELLED";
+}
+
+public static class CheckinStatus
+{
+    public const string Allowed = "ALLOWED";
+    public const string Warning = "WARNING";
+    public const string Denied  = "DENIED";
+}
+
+public static class SupportStatus
+{
+    public const string Pending    = "PENDING";
+    public const string InProgress = "IN_PROGRESS";
+    public const string Resolved   = "RESOLVED";
+}
+
+public static class SupportPriority
+{
+    public const string Low    = "LOW";
+    public const string Normal = "NORMAL";
+    public const string High   = "HIGH";
+    public const string Urgent = "URGENT";
+}
+
+public static class SupportCategory
+{
+    public const string Membership = "MEMBERSHIP";
+    public const string Booking    = "BOOKING";
+    public const string Payment    = "PAYMENT";
+    public const string Facility   = "FACILITY";
+    public const string Coach      = "COACH";
+    public const string Other      = "OTHER";
 }
