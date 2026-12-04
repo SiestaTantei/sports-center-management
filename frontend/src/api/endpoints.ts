@@ -1,11 +1,13 @@
 import { api } from './client';
 import type {
-  AuthResponse, Booking, BookingStatus, BulkNotificationRequest, Checkout, CheckinLookup, CheckinRecord,
-  ClassItem, ClassOccupancy, ClassSession, CoachClass, CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest,
-  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, Paged, Payment,
-  PaymentMethod, PaymentStatus, Plan, SessionResultResponse, SessionRoster, Sport, Subscription, SupportCategory,
-  SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateMemberProfileRequest, UpdateUserRequest,
-  UpdateWorkoutPlanRequest, UserResponse, WorkoutPlanResponse,
+  AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
+  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
+  CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
+  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, Paged,
+  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, Subscription,
+  SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
+  UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
+  WorkoutPlanResponse,
 } from './types';
 
 export const authApi = {
@@ -41,8 +43,6 @@ export const usersApi = {
     emergencyContact?: string;
     medicalNotes?: string;
   }) => api<UserResponse>('/users/walk-in', { method: 'POST', body }),
-  update: (userId: number, body: { fullName?: string; email?: string; gender?: string; dateOfBirth?: string }) =>
-    api<UserResponse>(`/users/${userId}`, { method: 'PUT', body }),
   updateMemberProfileById: (userId: number, body: {
     fitnessGoal?: string;
     experienceLevel?: string;
@@ -51,6 +51,16 @@ export const usersApi = {
     medicalNotes?: string;
     emergencyContact?: string;
   }) => api<UserResponse>(`/users/${userId}/member-profile`, { method: 'PUT', body }),
+
+  // ── Quản lý người dùng (STAFF; đổi trạng thái & hồ sơ HLV chỉ CENTER_MANAGER) ──
+  /** Danh sách — hồ sơ kèm theo đã ẩn ghi chú sức khoẻ & liên hệ khẩn cấp. */
+  list: (q: UserListQuery) => api<Paged<UserResponse>>('/users', { query: { page: 1, pageSize: 20, ...q } }),
+  create: (body: CreateUserRequest) => api<UserResponse>('/users', { method: 'POST', body }),
+  update: (id: number, body: UpdateUserRequest) => api<UserResponse>(`/users/${id}`, { method: 'PUT', body }),
+  setStatus: (id: number, status: UserStatus, reason?: string) =>
+    api<UserResponse>(`/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined } }),
+  updateCoachProfile: (id: number, body: UpdateCoachProfileRequest) =>
+    api<UserResponse>(`/users/${id}/coach-profile`, { method: 'PUT', body }),
 };
 
 export const notificationsApi = {
@@ -141,10 +151,17 @@ export const catalogApi = {
   sports: () => api<Sport[]>('/sports', { auth: false }),
   classes: (q: { keyword?: string; sportId?: number; status?: string; page?: number; pageSize?: number }) =>
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
-  sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; status?: string; pageSize?: number }) =>
+  sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions', { query: { page: 1, pageSize: 100, ...q } }),
   mySchedule: (q: { fromDate?: string; toDate?: string }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
+  rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
+  createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
+  updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
+  updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>
+    api<ClassSession>(`/class-sessions/${id}`, { method: 'PUT', body }),
+  /** Xếp lịch lặp lại theo tuần; dryRun = true để xem trước, không ghi DB. */
+  bulkSessions: (body: BulkSessionsRequest) => api<BulkSessionsResponse>('/class-sessions/bulk', { method: 'POST', body }),
   cancelSession: (id: number, reason: string) =>
     api<unknown>(`/class-sessions/${id}/cancel`, { method: 'POST', body: { reason } }),
 };

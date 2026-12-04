@@ -102,6 +102,17 @@ export const levelLabel: Record<string, string> = {
   BEGINNER: 'Cơ bản', INTERMEDIATE: 'Trung cấp', ADVANCED: 'Nâng cao', ALL: 'Mọi trình độ',
 };
 
+export const userStatus: Record<string, [string, Tone]> = {
+  ACTIVE: ['Hoạt động', 'success'],
+  INACTIVE: ['Vô hiệu hoá', 'neutral'],
+  LOCKED: ['Bị khoá', 'danger'],
+};
+export const genderLabel: Record<string, string> = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' };
+export const goalLabel: Record<string, string> = {
+  WEIGHT_LOSS: 'Giảm cân', MUSCLE_GAIN: 'Tăng cơ', ENDURANCE: 'Sức bền',
+  FLEXIBILITY: 'Dẻo dai', REHAB: 'Phục hồi', GENERAL_FITNESS: 'Thể lực chung',
+};
+
 export const parseBenefits = (json: string): string[] => {
   try { const v = JSON.parse(json); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
 };

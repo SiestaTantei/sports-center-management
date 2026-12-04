@@ -33,7 +33,7 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateMe([FromBody] UpdateUserRequest request, CancellationToken ct)
     {
-        var result = await userService.UpdateAsync(CurrentUserId, request, ct);
+        var result = await userService.UpdateAsync(CurrentUserId, request, ct: ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
@@ -102,14 +102,14 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // POST /api/v1/users  — tạo tài khoản mới (STAFF)
+    // POST /api/v1/users  — tạo tài khoản mới (STAFF; lễ tân chỉ tạo MEMBER)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpPost]
     [Authorize(Policy = "RequireStaff")]
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateUserRequest request, CancellationToken ct)
     {
-        var result = await userService.CreateAsync(request, CurrentUserId, ct);
+        var result = await userService.CreateAsync(request, CurrentUserId, CurrentRoleCode, ct);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
 
         return CreatedAtRoute("GetUserById", new { id = result.Data!.UserId }, result.Data);
@@ -131,14 +131,14 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // PUT /api/v1/users/{id}  — cập nhật (STAFF)
+    // PUT /api/v1/users/{id}  — cập nhật (STAFF; lễ tân chỉ sửa MEMBER)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpPut("{id:long}")]
     [Authorize(Policy = "RequireStaff")]
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(long id, [FromBody] UpdateUserRequest request, CancellationToken ct)
     {
-        var result = await userService.UpdateAsync(id, request, ct);
+        var result = await userService.UpdateAsync(id, request, CurrentRoleCode, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
@@ -165,5 +165,33 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     {
         var result = await userService.DeactivateAsync(id, CurrentUserId, ct);
         return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PATCH /api/v1/users/{id}/status  — kích hoạt lại / vô hiệu hoá / khoá (CENTER_MANAGER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPatch("{id:long}/status")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateUserStatusRequest request, CancellationToken ct)
+    {
+        var result = await userService.UpdateStatusAsync(id, request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PUT /api/v1/users/{id}/coach-profile  — cập nhật hồ sơ HLV (CENTER_MANAGER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPut("{id:long}/coach-profile")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateCoachProfile(
+        long id, [FromBody] UpdateCoachProfileRequest request, CancellationToken ct)
+    {
+        var result = await userService.UpdateCoachProfileAsync(id, request, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 }

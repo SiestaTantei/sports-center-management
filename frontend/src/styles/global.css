@@ -127,6 +127,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .input:focus, .select:focus { outline: 2px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
 .input-lg { height: 52px; font-size: 18px; font-weight: 700; }
+.input.textarea { height: auto; min-height: 92px; padding: 10px 14px; resize: vertical; line-height: 1.5; }
+.form-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.dl dt { color: var(--muted); }
+.dl dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .field-error { color: var(--danger); font-size: 13px; font-weight: 600; }
 
 /* Chọn 1 trong nhiều (gói, phương thức…) */

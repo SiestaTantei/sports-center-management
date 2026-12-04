@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Search, Users } from 'lucide-react';
+import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserCog, Users } from 'lucide-react';
 import { catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { ClassSession } from '../../api/types';
+import type { ClassItem, ClassSession } from '../../api/types';
 import { addDays, dmy, dow, hm, levelLabel, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 import { AttendanceRoster } from '../../components/AttendanceRoster';
+import { ClassFormDialog } from './classes/ClassFormDialog';
+import { ScheduleDialog } from './classes/ScheduleDialog';
+import { ChangeCoachDialog } from './classes/ChangeCoachDialog';
 
 export default function ClassesPage() {
   const [keyword, setKeyword] = useState('');
@@ -15,6 +18,10 @@ export default function ClassesPage() {
   const kw = useDebounced(keyword.trim(), 300);
   const [cancelling, setCancelling] = useState<ClassSession>();
   const [roster, setRoster] = useState<ClassSession>();
+  const [changingCoach, setChangingCoach] = useState<ClassSession>();
+  const [classForm, setClassForm] = useState<{ editing?: ClassItem }>();
+  const [schedule, setSchedule] = useState<{ classId?: number }>();
+  const [weekOffset, setWeekOffset] = useState(0);
 
   const sports = useQuery({ queryKey: ['sports'], queryFn: catalogApi.sports, staleTime: 10 * 60_000 });
   const classes = useQuery({
@@ -22,11 +29,13 @@ export default function ClassesPage() {
     queryFn: () => catalogApi.classes({ keyword: kw || undefined, sportId, status: status || undefined }),
     placeholderData: (p) => p,
   });
-  const weekStart = startOfWeek(new Date());
+  const weekStart = addDays(startOfWeek(new Date()), weekOffset * 7);
   const sessions = useQuery({
     queryKey: ['sessions', 'admin', toDateOnly(weekStart)],
     queryFn: () => catalogApi.sessions({ fromDate: weekStart.toISOString(), toDate: addDays(weekStart, 7).toISOString() }),
+    placeholderData: (p) => p,
   });
+  const weekLabel = weekOffset === 0 ? 'Tuần này' : weekOffset === 1 ? 'Tuần sau' : weekOffset === -1 ? 'Tuần trước' : `${dmy(weekStart).slice(0, 5)}`;
 
   return (
     <main className="page">
@@ -34,6 +43,14 @@ export default function ClassesPage() {
         <div>
           <h1 className="page-title">Lớp học &amp; lịch</h1>
           <p className="page-sub">{classes.data ? `${classes.data.pagination.totalCount} lớp` : '…'} · hệ thống tự chặn trùng phòng và trùng HLV khi xếp buổi.</p>
+        </div>
+        <div className="row" style={{ ['--gap' as string]: '8px' }}>
+          <button type="button" className="btn btn-outline" onClick={() => setSchedule({})}>
+            <CalendarPlus size={18} aria-hidden="true" /> Xếp lịch
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setClassForm({})}>
+            <Plus size={18} aria-hidden="true" /> Tạo lớp
+          </button>
         </div>
       </div>
 
@@ -58,22 +75,37 @@ export default function ClassesPage() {
       <section className="card card-tight" aria-label="Danh sách lớp">
         {classes.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
           : classes.isError ? <div style={{ padding: 14 }}><ErrorBox error={classes.error} onRetry={() => classes.refetch()} /></div>
-          : !classes.data?.items.length ? <Empty title="Không có lớp phù hợp" />
-          : (
+          : !classes.data?.items.length ? (
+            <Empty title="Không có lớp phù hợp">
+              {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setClassForm({})}><Plus size={14} aria-hidden="true" /> Tạo lớp đầu tiên</button>}
+            </Empty>
+          ) : (
             <div className="table-wrap">
-              <table className="table" style={{ minWidth: 880 }}>
-                <thead><tr><th>Lớp</th><th>Bộ môn</th><th>HLV mặc định</th><th>Phòng</th><th>Trình độ</th><th>Lịch</th><th className="num">Sĩ số</th><th>Trạng thái</th></tr></thead>
+              <table className="table" style={{ minWidth: 980 }}>
+                <thead><tr><th>Lớp</th><th>Bộ môn</th><th>HLV mặc định</th><th>Phòng</th><th>Trình độ</th><th>Lịch</th><th className="num">Sĩ số</th><th>Trạng thái</th><th /></tr></thead>
                 <tbody>
                   {classes.data.items.map((c) => (
                     <tr key={c.classId}>
                       <td><div className="strong">{c.name}</div><div className="small muted">{c.code} · {c.durationMinutes} phút</div></td>
                       <td>{c.sportName}</td>
-                      <td>{c.defaultCoachName ?? '—'}</td>
+                      <td>{c.defaultCoachName ?? (
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setClassForm({ editing: c })}>Phân công</button>
+                      )}</td>
                       <td>{c.defaultRoomName ?? '—'}</td>
                       <td><span className="badge badge-neutral">{levelLabel[c.level] ?? c.level}</span></td>
                       <td className="nowrap">{c.schedulePattern ?? '—'}</td>
                       <td className="num">{c.defaultCapacity}</td>
                       <td>{c.status === 'ACTIVE' ? <span className="badge badge-success">Đang mở</span> : <span className="badge badge-neutral">Tạm dừng</span>}</td>
+                      <td className="right nowrap">
+                        {c.status === 'ACTIVE' && (
+                          <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 6 }} onClick={() => setSchedule({ classId: c.classId })}>
+                            <CalendarPlus size={14} aria-hidden="true" /> Xếp lịch
+                          </button>
+                        )}
+                        <button type="button" className="icon-btn" aria-label={`Sửa lớp ${c.name}`} title="Sửa lớp" onClick={() => setClassForm({ editing: c })}>
+                          <Pencil size={16} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -84,22 +116,36 @@ export default function ClassesPage() {
 
       <section className="card card-tight" aria-labelledby="buoi">
         <div className="row-between" style={{ padding: '14px 14px 4px' }}>
-          <h2 id="buoi" className="card-title">Buổi học tuần này</h2>
-          <span className="small muted">{dmy(weekStart)} – {dmy(addDays(weekStart, 6))}</span>
+          <h2 id="buoi" className="card-title">Buổi học · {weekLabel}</h2>
+          <div className="row" style={{ ['--gap' as string]: '6px' }}>
+            <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekOffset((w) => w - 1)}><ChevronLeft size={18} /></button>
+            <span className="small muted nowrap">{dmy(weekStart)} – {dmy(addDays(weekStart, 6))}</span>
+            <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekOffset((w) => w + 1)}><ChevronRight size={18} /></button>
+            {weekOffset !== 0 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekOffset(0)}>Hôm nay</button>}
+          </div>
         </div>
         {sessions.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
           : sessions.isError ? <div style={{ padding: 14 }}><ErrorBox error={sessions.error} /></div>
-          : !sessions.data?.items.length ? <Empty title="Chưa có buổi học nào tuần này" />
-          : (
+          : !sessions.data?.items.length ? (
+            <Empty title="Chưa có buổi học nào trong tuần">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setSchedule({})}><CalendarPlus size={14} aria-hidden="true" /> Xếp lịch</button>
+            </Empty>
+          ) : (
             <div className="table-wrap">
-              <table className="table" style={{ minWidth: 860 }}>
+              <table className="table" style={{ minWidth: 900 }}>
                 <thead><tr><th>Thời gian</th><th>Lớp</th><th>HLV</th><th>Phòng</th><th className="num">Đã đặt</th><th>Trạng thái</th><th>Ghi chú</th><th /></tr></thead>
                 <tbody>
                   {[...sessions.data.items].sort((a, b) => a.startTime.localeCompare(b.startTime)).map((s) => (
                     <tr key={s.sessionId}>
                       <td className="strong nowrap">{dow(s.startTime)} {dmy(s.startTime).slice(0, 5)} · {hm(s.startTime)}</td>
                       <td>{s.className}</td>
-                      <td>{s.coachName}</td>
+                      <td>
+                        {s.status === 'SCHEDULED' ? (
+                          <button type="button" className="btn btn-sm btn-ghost" title="Đổi huấn luyện viên" onClick={() => setChangingCoach(s)}>
+                            {s.coachName} <UserCog size={14} aria-hidden="true" />
+                          </button>
+                        ) : s.coachName}
+                      </td>
                       <td>{s.roomName}</td>
                       <td className="num">{s.enrolledCount}/{s.maxCapacity}</td>
                       <td><StatusBadge map={sessionStatus} value={s.status} /></td>
@@ -120,6 +166,10 @@ export default function ClassesPage() {
           )}
       </section>
 
+      <ClassFormDialog open={!!classForm} editing={classForm?.editing} onClose={() => setClassForm(undefined)}
+        onSaved={(cls, scheduleNow) => { setClassForm(undefined); if (scheduleNow) setSchedule({ classId: cls.classId }); }} />
+      <ScheduleDialog open={!!schedule} initialClassId={schedule?.classId} onClose={() => setSchedule(undefined)} />
+      <ChangeCoachDialog session={changingCoach} onClose={() => setChangingCoach(undefined)} />
       <CancelSessionDialog session={cancelling} onClose={() => setCancelling(undefined)} />
       <AttendanceRoster session={roster} canCancel onClose={() => setRoster(undefined)} />
     </main>

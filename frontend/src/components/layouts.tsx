@@ -2,8 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, CalendarCheck2, CalendarDays, ClipboardList, CreditCard, Dumbbell, Home, LayoutGrid, LifeBuoy, LogOut,
-  Menu, QrCode, Receipt, UserRound, Users, Wallet, X, type LucideIcon,
+  BarChart3, Bell, CalendarCheck2, CalendarDays, ClipboardList, CreditCard, Dumbbell, Home, LayoutGrid, LifeBuoy,
+  LogOut, Menu, QrCode, Receipt, UserRound, Users, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi, notificationsApi } from '../api/endpoints';
@@ -43,6 +43,8 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true },
       { to: '/admin/payments', label: 'Giao dịch & hoàn tiền', icon: Receipt },
       { to: '/admin/classes', label: 'Lớp học & lịch', icon: CalendarDays },
+      { to: '/admin/members', label: 'Hội viên', icon: Users },
+      { to: '/admin/coaches', label: 'Huấn luyện viên', icon: Dumbbell },
       { to: '/desk/checkin', label: 'Điểm danh quầy', icon: QrCode },
       { to: '/desk/members', label: 'Hội viên & gói tập', icon: Users },
       { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },

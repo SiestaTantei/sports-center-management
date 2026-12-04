@@ -629,6 +629,156 @@ public sealed class ClassService(
     }
 
     // =========================================================================
+    // BULK / RECURRING SESSIONS — xếp lịch lặp lại theo tuần
+    // =========================================================================
+
+    private const int MaxBulkOccurrences = 100;
+    private const int MaxBulkRangeDays   = 184;   // ~6 tháng
+
+    public async Task<ServiceResult<BulkCreateSessionsResponse>> BulkCreateSessionsAsync(
+        BulkCreateSessionsRequest request, long actorId, CancellationToken ct = default)
+    {
+        static ServiceResult<BulkCreateSessionsResponse> Fail(string code, string msg) =>
+            ServiceResult<BulkCreateSessionsResponse>.Failure(code, msg);
+
+        // 0. Khoảng ngày & thứ trong tuần
+        if (request.ToDate < request.FromDate)
+            return Fail(ErrorCodes.ValidationError, "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
+        if (request.ToDate.DayNumber - request.FromDate.DayNumber > MaxBulkRangeDays)
+            return Fail(ErrorCodes.ValidationError, "Chỉ xếp lịch tối đa khoảng 6 tháng mỗi lần.");
+        if (request.DaysOfWeek.Any(d => d is < 0 or > 6))
+            return Fail(ErrorCodes.ValidationError, "Thứ trong tuần không hợp lệ (0 = Chủ nhật … 6 = Thứ 7).");
+
+        // 1. Lớp học
+        var cls = await classRepo.GetByIdWithDetailsAsync(request.ClassId, ct);
+        if (cls is null)
+            return Fail(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+        if (cls.Status != ClassStatus.Active)
+            return Fail(ErrorCodes.ClassInactive, "Lớp học mẫu đang ở trạng thái INACTIVE.");
+        if (cls.Sport is not null && !cls.Sport.IsActive)
+            return Fail(ErrorCodes.SportInactive, "Bộ môn của lớp học đang ngừng hoạt động.");
+
+        // 2. Phòng (mặc định của lớp nếu không chọn)
+        var roomId = request.RoomId ?? cls.DefaultRoomId;
+        if (roomId is null)
+            return Fail(ErrorCodes.ValidationError, "Lớp chưa có phòng mặc định — vui lòng chọn phòng.");
+        var room = await roomRepo.GetByIdAsync(roomId.Value, ct);
+        if (room is null)
+            return Fail(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập.");
+        if (room.Status != RoomStatus.Active)
+            return Fail(ErrorCodes.RoomInactive, $"Phòng tập '{room.Name}' hiện không ở trạng thái ACTIVE.");
+
+        var capacity = request.MaxCapacity ?? Math.Min(cls.DefaultCapacity, room.Capacity);
+        if (capacity > room.Capacity)
+            return Fail(ErrorCodes.CapacityExceeded,
+                $"Sức chứa ({capacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
+
+        // 3. HLV (mặc định của lớp nếu không chọn)
+        var coachId = request.CoachId ?? cls.DefaultCoachId;
+        if (coachId is null)
+            return Fail(ErrorCodes.ValidationError, "Lớp chưa có HLV mặc định — vui lòng chọn huấn luyện viên.");
+        var coach = await userRepo.GetByIdWithProfileAsync(coachId.Value, ct);
+        if (!IsValidActiveCoach(coach))
+            return Fail(ErrorCodes.CoachInvalid, "Huấn luyện viên không tồn tại, không hoạt động hoặc không có vai trò COACH.");
+
+        // 4. Sinh các buổi theo giờ VN
+        var duration = request.DurationMinutes ?? cls.DurationMinutes;
+        var days     = request.DaysOfWeek.ToHashSet();
+        var slots    = new List<(DateTimeOffset Start, DateTimeOffset End)>();
+        for (var d = request.FromDate; d <= request.ToDate; d = d.AddDays(1))
+        {
+            if (!days.Contains((int)d.DayOfWeek)) continue;
+            var start = NormalizeToUtc(new DateTimeOffset(d.ToDateTime(request.StartTime), VietnamClock.Offset));
+            slots.Add((start, start.AddMinutes(duration)));
+        }
+
+        if (slots.Count == 0)
+            return Fail(ErrorCodes.ValidationError, "Không có ngày nào khớp với các thứ đã chọn trong khoảng này.");
+        if (slots.Count > MaxBulkOccurrences)
+            return Fail(ErrorCodes.ValidationError,
+                $"Tối đa {MaxBulkOccurrences} buổi mỗi lần (đang là {slots.Count}). Hãy thu hẹp khoảng ngày.");
+
+        // 5. Kiểm tra từng buổi — buổi lỗi bị bỏ qua, không chặn cả đợt
+        var now   = DateTimeOffset.UtcNow;
+        var items = new List<BulkSessionItem>(slots.Count);
+        var toCreate = new List<ClassSession>();
+        foreach (var (start, end) in slots)
+        {
+            string result; string? message = null;
+            if (start <= now)
+                (result, message) = ("PAST", "Đã qua thời điểm này.");
+            else if (await sessionRepo.HasRoomConflictAsync(room.Id, start, end, null, ct))
+                (result, message) = ("ROOM_CONFLICT", $"Phòng '{room.Name}' đã có buổi khác.");
+            else if (await sessionRepo.HasCoachConflictAsync(coach!.Id, start, end, null, ct))
+                (result, message) = ("COACH_CONFLICT", $"HLV '{coach.FullName}' đã có lịch dạy khác.");
+            else
+            {
+                result = request.DryRun ? "OK" : "CREATED";
+                if (!request.DryRun)
+                    toCreate.Add(new ClassSession
+                    {
+                        ClassId = cls.Id, CoachId = coach!.Id, RoomId = room.Id,
+                        StartTime = start, EndTime = end, MaxCapacity = capacity, EnrolledCount = 0,
+                        Status = SessionStatus.Scheduled, Notes = request.Notes?.Trim(),
+                        CreatedAt = now, UpdatedAt = now,
+                    });
+            }
+            items.Add(new BulkSessionItem { StartTime = start, EndTime = end, Result = result, Message = message });
+        }
+
+        // 6. Ghi DB một lần (nguyên tử): nếu ràng buộc CSDL bắt được trùng lịch do race ⇒ không tạo buổi nào
+        if (!request.DryRun && toCreate.Count > 0)
+        {
+            try
+            {
+                foreach (var s in toCreate) await sessionRepo.AddAsync(s, ct);
+                await sessionRepo.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (ex is ScheduleConflictException || TryExtractExclusionConflict(ex, out _))
+            {
+                return Fail(ErrorCodes.ScheduleConflict,
+                    "Lịch vừa thay đổi trong lúc xếp — vui lòng xem trước lại rồi thử lần nữa.");
+            }
+
+            // Gắn SessionId cho các buổi vừa tạo (cùng thứ tự)
+            var byStart = toCreate.ToDictionary(s => s.StartTime, s => s.Id);
+            items = items.Select(i => i.Result == "CREATED"
+                ? new BulkSessionItem { StartTime = i.StartTime, EndTime = i.EndTime, Result = i.Result, SessionId = byStart[i.StartTime] }
+                : i).ToList();
+
+            await auditLogRepo.LogAsync(
+                actorId:    actorId,
+                action:     "BULK_CREATE_CLASS_SESSIONS",
+                entityType: "Class",
+                entityId:   cls.Id.ToString(),
+                newValues:  JsonSerializer.Serialize(new
+                {
+                    CoachId = coach!.Id, RoomId = room.Id, MaxCapacity = capacity, DurationMinutes = duration,
+                    FromDate = request.FromDate.ToString("O"), ToDate = request.ToDate.ToString("O"),
+                    request.DaysOfWeek, StartTime = request.StartTime.ToString("HH:mm"),
+                    Created = toCreate.Count, SessionIds = toCreate.Select(s => s.Id),
+                }),
+                ct: ct);
+        }
+
+        var okCount = items.Count(i => i.Result is "OK" or "CREATED");
+        return ServiceResult<BulkCreateSessionsResponse>.Success(new BulkCreateSessionsResponse
+        {
+            DryRun          = request.DryRun,
+            Total           = items.Count,
+            Ok              = okCount,
+            Skipped         = items.Count - okCount,
+            CoachId         = coach!.Id,
+            CoachName       = coach.FullName,
+            RoomId          = room.Id,
+            RoomName        = room.Name,
+            MaxCapacity     = capacity,
+            DurationMinutes = duration,
+            Items           = items,
+        });
+    }
+
+    // =========================================================================
     // HELPERS
     // =========================================================================
 

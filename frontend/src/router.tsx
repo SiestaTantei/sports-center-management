@@ -18,6 +18,7 @@ import PaymentsPage from './pages/shared/PaymentsPage';
 import SchedulePage from './pages/shared/SchedulePage';
 import Dashboard from './pages/admin/Dashboard';
 import ClassesPage from './pages/admin/ClassesPage';
+import UsersPage from './pages/admin/UsersPage';
 import CoachSchedule from './pages/coach/CoachSchedule';
 import CoachTeaching from './pages/coach/CoachTeaching';
 import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
@@ -69,6 +70,8 @@ export const router = createBrowserRouter([
       { index: true, element: <Dashboard /> },
       { path: 'payments', element: <PaymentsPage /> },
       { path: 'classes', element: <ClassesPage /> },
+      { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
+      { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],
