@@ -370,8 +370,6 @@ export interface ClassOccupancy {
 }
 export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
 
-export type BookingStatus = 'BOOKED' | 'CANCELLED' | 'ATTENDED' | 'NO_SHOW';
-
 export interface Booking {
   bookingId: number;
   sessionId: number;

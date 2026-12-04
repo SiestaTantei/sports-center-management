@@ -11,6 +11,10 @@ namespace SportsCenterManagement.Infrastructure.Repositories;
 public sealed class ClassSessionRepository(SportsCenterDbContext db)
     : BaseRepository<ClassSession>(db), IClassSessionRepository
 {
+    public Task<ClassSession?> LockByIdAsync(long sessionId, CancellationToken ct = default) =>
+        Db.ClassSessions.FromSqlInterpolated($"SELECT * FROM class_sessions WHERE id = {sessionId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+
     public async Task<ClassSession?> GetByIdWithDetailsAsync(long sessionId, CancellationToken ct = default) =>
         await Set
             .Include(s => s.Class)

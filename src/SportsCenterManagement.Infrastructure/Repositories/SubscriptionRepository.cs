@@ -9,6 +9,20 @@ namespace SportsCenterManagement.Infrastructure.Repositories;
 public sealed class SubscriptionRepository(SportsCenterDbContext db)
     : BaseRepository<Subscription>(db), ISubscriptionRepository
 {
+    public Task<Subscription?> LockByIdAsync(long subscriptionId, CancellationToken ct = default) =>
+        Db.Subscriptions.FromSqlInterpolated($"SELECT * FROM subscriptions WHERE id = {subscriptionId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+
+    public Task<Subscription?> LockEligibleForBookingAsync(long memberId, DateOnly classDate, CancellationToken ct = default) =>
+        Db.Subscriptions.FromSqlInterpolated($"""
+            SELECT * FROM subscriptions
+            WHERE member_id = {memberId} AND status = 'ACTIVE'
+              AND start_date <= {classDate} AND end_date >= {classDate}
+              AND (remaining_classes IS NULL OR remaining_classes > 0)
+            ORDER BY end_date DESC, id DESC
+            LIMIT 1 FOR UPDATE
+            """).SingleOrDefaultAsync(ct);
+
     public async Task<Subscription?> GetActiveByMemberIdAsync(long memberId, CancellationToken ct = default) =>
         await Set
             .Include(s => s.Plan)

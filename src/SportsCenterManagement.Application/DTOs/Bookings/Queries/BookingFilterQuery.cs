@@ -9,6 +9,7 @@ public sealed class BookingFilterQuery
 
     /// <summary>Lọc theo buổi học — dùng cho danh sách điểm danh.</summary>
     public long? SessionId { get; init; }
+    public long? CoachId { get; init; }
 
     /// <summary>Lọc theo HLV đứng lớp. COACH gọi API thì luôn bị ép về chính mình.</summary>
     public long? CoachId { get; init; }
