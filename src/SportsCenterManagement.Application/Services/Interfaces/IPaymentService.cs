@@ -60,4 +60,5 @@ public interface IPaymentService
 
     /// <summary>Gói ACTIVE đã qua end_date ⇒ EXPIRED.</summary>
     Task<int> ExpireEndedSubscriptionsAsync(CancellationToken ct = default);
+    Task<int> SendMembershipExpiryRemindersAsync(CancellationToken ct = default);
 }

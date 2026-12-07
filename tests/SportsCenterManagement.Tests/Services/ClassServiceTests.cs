@@ -4,6 +4,7 @@ using NSubstitute.ExceptionExtensions;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Classes.Requests;
 using SportsCenterManagement.Application.Services.Implementations;
+using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Domain.Entities;
 using SportsCenterManagement.Domain.Exceptions;
 using SportsCenterManagement.Domain.Repositories;
@@ -18,6 +19,7 @@ public sealed class ClassServiceTests
     private readonly IRoomRepository         _roomRepo     = Substitute.For<IRoomRepository>();
     private readonly IUserRepository         _userRepo     = Substitute.For<IUserRepository>();
     private readonly IAuditLogRepository     _auditLogRepo = Substitute.For<IAuditLogRepository>();
+    private readonly INotificationService   _notificationService = Substitute.For<INotificationService>();
     private readonly ClassService            _sut;
 
     public ClassServiceTests()
@@ -28,7 +30,8 @@ public sealed class ClassServiceTests
             _sportRepo,
             _roomRepo,
             _userRepo,
-            _auditLogRepo);
+            _auditLogRepo,
+            _notificationService);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -145,6 +148,7 @@ public sealed class ClassServiceTests
         };
 
         _sessionRepo.GetByIdWithDetailsAsync(99, Arg.Any<CancellationToken>()).Returns(existingSession);
+        _sessionRepo.GetByIdWithBookingsAsync(99, Arg.Any<CancellationToken>()).Returns(existingSession);
         _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom(10, 25));
         _userRepo.GetByIdWithProfileAsync(4, Arg.Any<CancellationToken>()).Returns(CreateCoach(4));
         _sessionRepo.HasRoomConflictAsync(10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), 99, Arg.Any<CancellationToken>())

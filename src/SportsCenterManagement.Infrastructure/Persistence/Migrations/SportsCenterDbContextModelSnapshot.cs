@@ -435,6 +435,76 @@ namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("invoices", (string)null);
                 });
 
+            modelBuilder.Entity("SportsCenterManagement.Domain.Entities.MemberCheckin", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CheckedInAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_in_at")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<long>("CheckedInBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("checked_in_by");
+
+                    b.Property<DateTimeOffset?>("CheckedOutAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_out_at");
+
+                    b.Property<string>("CheckinStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("ALLOWED")
+                        .HasColumnName("checkin_status");
+
+                    b.Property<long?>("ClassBookingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("class_booking_id");
+
+                    b.Property<long>("MemberId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("SubscriptionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<string>("WarningMessage")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("warning_message");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckedInAt")
+                        .HasDatabaseName("idx_member_checkins_checked_in_at");
+
+                    b.HasIndex("CheckedInBy");
+
+                    b.HasIndex("ClassBookingId");
+
+                    b.HasIndex("SubscriptionId");
+
+                    b.HasIndex("MemberId", "CheckedInAt")
+                        .HasDatabaseName("idx_member_checkins_member_date");
+
+                    b.ToTable("member_checkins", (string)null);
+                });
+
             modelBuilder.Entity("SportsCenterManagement.Domain.Entities.MemberProfile", b =>
                 {
                     b.Property<long>("UserId")
@@ -971,6 +1041,19 @@ namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("end_date");
 
+                    b.Property<string>("FreezeReason")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("freeze_reason");
+
+                    b.Property<DateOnly?>("FrozenAt")
+                        .HasColumnType("date")
+                        .HasColumnName("frozen_at");
+
+                    b.Property<DateOnly?>("FrozenUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("frozen_until");
+
                     b.Property<long>("MemberId")
                         .HasColumnType("bigint")
                         .HasColumnName("member_id");
@@ -1013,6 +1096,106 @@ namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("idx_subscriptions_member_status");
 
                     b.ToTable("subscriptions", (string)null);
+                });
+
+            modelBuilder.Entity("SportsCenterManagement.Domain.Entities.SupportRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AssignedTo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("assigned_to");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("OTHER")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<long>("MemberId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasDefaultValue("NORMAL")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("PENDING")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("TicketCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("ticket_code");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedTo");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("TicketCode")
+                        .IsUnique();
+
+                    b.HasIndex("MemberId", "CreatedAt")
+                        .HasDatabaseName("idx_support_requests_member");
+
+                    b.HasIndex("Status", "Priority", "CreatedAt")
+                        .HasDatabaseName("idx_support_requests_status_priority");
+
+                    b.ToTable("support_requests", (string)null);
                 });
 
             modelBuilder.Entity("SportsCenterManagement.Domain.Entities.User", b =>
@@ -1312,6 +1495,39 @@ namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
                     b.Navigation("Payment");
                 });
 
+            modelBuilder.Entity("SportsCenterManagement.Domain.Entities.MemberCheckin", b =>
+                {
+                    b.HasOne("SportsCenterManagement.Domain.Entities.User", "CheckedInByStaff")
+                        .WithMany()
+                        .HasForeignKey("CheckedInBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportsCenterManagement.Domain.Entities.ClassBooking", "ClassBooking")
+                        .WithMany()
+                        .HasForeignKey("ClassBookingId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SportsCenterManagement.Domain.Entities.User", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportsCenterManagement.Domain.Entities.Subscription", "Subscription")
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CheckedInByStaff");
+
+                    b.Navigation("ClassBooking");
+
+                    b.Navigation("Member");
+
+                    b.Navigation("Subscription");
+                });
+
             modelBuilder.Entity("SportsCenterManagement.Domain.Entities.MemberProfile", b =>
                 {
                     b.HasOne("SportsCenterManagement.Domain.Entities.User", "User")
@@ -1394,6 +1610,32 @@ namespace SportsCenterManagement.Infrastructure.Persistence.Migrations
                     b.Navigation("Member");
 
                     b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("SportsCenterManagement.Domain.Entities.SupportRequest", b =>
+                {
+                    b.HasOne("SportsCenterManagement.Domain.Entities.User", "AssignedStaff")
+                        .WithMany()
+                        .HasForeignKey("AssignedTo")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SportsCenterManagement.Domain.Entities.User", "CreatedByStaff")
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportsCenterManagement.Domain.Entities.User", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssignedStaff");
+
+                    b.Navigation("CreatedByStaff");
+
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("SportsCenterManagement.Domain.Entities.User", b =>

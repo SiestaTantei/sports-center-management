@@ -17,6 +17,16 @@ public sealed class CoachController(
     ISessionResultService sessionResultService,
     INotificationService notificationService) : BaseApiController
 {
+    /// <summary>Danh bạ HLV đang hoạt động để hội viên xem hồ sơ chuyên môn.</summary>
+    [HttpGet("directory")]
+    [Authorize]
+    [ProducesResponseType(typeof(IReadOnlyList<UserResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetDirectory(CancellationToken ct)
+    {
+        var result = await coachService.GetDirectoryAsync(ct);
+        return OkResult(result.Data!);
+    }
+
     // =========================================================================
     // ROSTER & HỒ SỐ HỌC VIÊN (đã có từ trước)
     // =========================================================================

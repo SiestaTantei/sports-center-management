@@ -96,6 +96,9 @@ export const paymentsApi = {
 
 /* ── Coach abilities ────────────────────────────────────────────────────── */
 export const coachApi = {
+  directory: () => api<UserResponse[]>('/coach/directory'),
+  myWorkoutPlans: () => api<WorkoutPlanResponse[]>('/coach/me/workout-plans'),
+  myResults: () => api<SessionResultResponse[]>('/coach/me/results'),
   roster: (sessionId: number) => api<SessionRoster>(`/coach/sessions/${sessionId}/roster`),
   memberProfile: (memberId: number) => api<UserResponse>(`/coach/members/${memberId}/profile`),
   myMembers: (keyword?: string) =>

@@ -28,9 +28,39 @@ public sealed class PaymentService(
     IUserRepository           userRepo,
     IAuditLogRepository       auditLogRepo,
     IPaymentGateway           gateway,
+    INotificationRepository   notificationRepo,
     PaymentOptions            options) : IPaymentService
 {
     private TimeSpan PendingTimeout => TimeSpan.FromMinutes(options.EffectivePendingTimeoutMinutes);
+
+    public async Task<int> SendMembershipExpiryRemindersAsync(CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(VietnamClock.Offset).DateTime);
+        var reminders = 0;
+        foreach (var daysLeft in new[] { 7, 1 })
+        {
+            var endDate = today.AddDays(daysLeft);
+            var relatedUrl = $"/app/plans?expiry-reminder={endDate:yyyyMMdd}";
+            var ending = await subRepo.GetActiveEndingOnAsync(endDate, ct);
+            foreach (var subscription in ending)
+            {
+                if (await notificationRepo.ExistsByUserAndRelatedUrlAsync(subscription.MemberId, relatedUrl, ct)) continue;
+                await notificationRepo.AddAsync(new Notification
+                {
+                    UserId = subscription.MemberId,
+                    Title = daysLeft == 1 ? "Gói tập sắp hết hạn ngày mai" : "Gói tập sắp hết hạn trong 7 ngày",
+                    Message = $"Gói {subscription.Plan.Name} của bạn hết hạn ngày {endDate:dd/MM/yyyy}. Hãy gia hạn để tiếp tục đặt lớp.",
+                    Type = NotificationType.Reminder,
+                    RelatedUrl = relatedUrl,
+                    IsRead = false,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                }, ct);
+                reminders++;
+            }
+        }
+        if (reminders > 0) await notificationRepo.SaveChangesAsync(ct);
+        return reminders;
+    }
 
     // =========================================================================
     // MEMBER — CHECKOUT ONLINE (QR)

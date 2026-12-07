@@ -30,4 +30,7 @@ public sealed class NotificationRepository(SportsCenterDbContext db)
 
     public Task<int> GetUnreadCountAsync(long userId, CancellationToken ct = default) =>
         Set.AsNoTracking().CountAsync(x => x.UserId == userId && !x.IsRead, ct);
+
+    public Task<bool> ExistsByUserAndRelatedUrlAsync(long userId, string relatedUrl, CancellationToken ct = default) =>
+        Set.AsNoTracking().AnyAsync(x => x.UserId == userId && x.RelatedUrl == relatedUrl, ct);
 }

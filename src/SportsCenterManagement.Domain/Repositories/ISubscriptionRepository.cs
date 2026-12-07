@@ -31,4 +31,5 @@ public interface ISubscriptionRepository : IBaseRepository<Subscription>
 
     /// <summary>Chuyển mọi gói ACTIVE có end_date &lt; <paramref name="today"/> sang EXPIRED. Trả về số dòng.</summary>
     Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default);
+    Task<IReadOnlyList<Subscription>> GetActiveEndingOnAsync(DateOnly endDate, CancellationToken ct = default);
 }

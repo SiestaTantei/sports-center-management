@@ -8,6 +8,8 @@ import MemberSchedule from './pages/member/MemberSchedule';
 import MemberPlans from './pages/member/MemberPlans';
 import MemberPayments from './pages/member/MemberPayments';
 import MemberNotifications from './pages/member/MemberNotifications';
+import MemberProgress from './pages/member/MemberProgress';
+import MemberCoaches from './pages/member/MemberCoaches';
 import InvoicePage from './pages/shared/InvoicePage';
 import ProfilePage from './pages/shared/ProfilePage';
 import CounterPage from './pages/desk/CounterPage';
@@ -44,6 +46,8 @@ export const router = createBrowserRouter([
       { path: 'plans', element: <MemberPlans /> },
       { path: 'payments', element: <MemberPayments /> },
       { path: 'notifications', element: <MemberNotifications /> },
+      { path: 'progress', element: <MemberProgress /> },
+      { path: 'coaches', element: <MemberCoaches /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],

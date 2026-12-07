@@ -34,3 +34,4 @@ Thumbs.db
 
 src/SportsCenterManagement.API/appsettings.Development.example.json
 src/SportsCenterManagement.API/appsettings.Development.json
+!src/SportsCenterManagement.Infrastructure/Persistence/Migrations/**/*.Designer.cs

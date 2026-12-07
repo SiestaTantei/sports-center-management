@@ -3,6 +3,7 @@ using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Classes.Queries;
 using SportsCenterManagement.Application.DTOs.Classes.Requests;
 using SportsCenterManagement.Application.DTOs.Classes.Responses;
+using SportsCenterManagement.Application.DTOs.Coach;
 using SportsCenterManagement.Application.Mappers;
 using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Domain.Entities;
@@ -17,7 +18,8 @@ public sealed class ClassService(
     ISportRepository        sportRepo,
     IRoomRepository         roomRepo,
     IUserRepository         userRepo,
-    IAuditLogRepository     auditLogRepo) : IClassService
+    IAuditLogRepository     auditLogRepo,
+    INotificationService   notificationService) : IClassService
 {
     // =========================================================================
     // CLASS TEMPLATES (LỚP HỌC MẪU)
@@ -440,7 +442,7 @@ public sealed class ClassService(
     public async Task<ServiceResult<ClassSessionResponse>> UpdateSessionAsync(
         long sessionId, UpdateSessionRequest request, long actorId, CancellationToken ct = default)
     {
-        var session = await sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
+        var session = await sessionRepo.GetByIdWithBookingsAsync(sessionId, ct);
         if (session is null)
             return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
 
@@ -449,6 +451,10 @@ public sealed class ClassService(
                 ErrorCodes.SessionInvalidStatus,
                 $"Không thể chỉnh sửa buổi học đã ở trạng thái '{session.Status}'.");
 
+        var oldStart = session.StartTime;
+        var oldEnd = session.EndTime;
+        var oldCoachId = session.CoachId;
+        var oldRoomId = session.RoomId;
         var targetClassId   = request.ClassId ?? session.ClassId;
         var targetRoomId    = request.RoomId ?? session.RoomId;
         var targetCoachId   = request.CoachId ?? session.CoachId;
@@ -554,6 +560,20 @@ public sealed class ClassService(
             }),
             ct: ct);
 
+        if (oldStart != session.StartTime || oldEnd != session.EndTime || oldCoachId != session.CoachId || oldRoomId != session.RoomId)
+        {
+            var recipients = session.Bookings.Where(b => b.Status == BookingStatus.Booked).Select(b => b.MemberId).Distinct();
+            foreach (var memberId in recipients)
+                await notificationService.SendAsync(new CreateNotificationRequest
+                {
+                    RecipientUserId = memberId,
+                    Title = "Lịch lớp đã thay đổi",
+                    Message = $"Lịch lớp {cls.Name} đã được cập nhật. Giờ mới: {session.StartTime:dd/MM/yyyy HH:mm}, phòng: {room.Name}.",
+                    Type = NotificationType.ScheduleChange,
+                    RelatedUrl = "/app/schedule",
+                }, actorId, ct);
+        }
+
         var loaded = await sessionRepo.GetByIdWithDetailsAsync(session.Id, ct) ?? session;
         return ServiceResult<ClassSessionResponse>.Success(ClassMapper.ToSessionResponse(loaded));
     }
@@ -624,6 +644,16 @@ public sealed class ClassService(
                 RefundedBookings  = refundedCount,
             }),
             ct: ct);
+
+        foreach (var booking in activeBookings)
+            await notificationService.SendAsync(new CreateNotificationRequest
+            {
+                RecipientUserId = booking.MemberId,
+                Title = "Buổi học đã bị huỷ",
+                Message = $"Buổi {session.Class?.Name} vào {session.StartTime:dd/MM/yyyy HH:mm} đã bị huỷ. Lượt tập đã được hoàn lại nếu gói có giới hạn.",
+                Type = NotificationType.ScheduleChange,
+                RelatedUrl = "/app/schedule",
+            }, actorId, ct);
 
         return ServiceResult.Success();
     }
