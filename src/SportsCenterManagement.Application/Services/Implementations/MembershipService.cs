@@ -155,7 +155,8 @@ public sealed class MembershipService(
         if (activeSub is not null && startDate <= activeSub.EndDate)
             startDate = activeSub.EndDate.AddDays(1);
 
-        var endDate = startDate.AddDays(plan.DurationDays);
+        // EndDate là ngày cuối còn dùng được (tính cả ngày đó) → gói N ngày kết thúc ở start + N - 1.
+        var endDate = startDate.AddDays(plan.DurationDays - 1);
         var now     = DateTimeOffset.UtcNow;
 
         var sub = new Subscription
@@ -224,7 +225,8 @@ public sealed class MembershipService(
         var startDate = existing is not null && existing.EndDate >= today
             ? existing.EndDate.AddDays(1)
             : today;
-        var endDate = startDate.AddDays(plan.DurationDays);
+        // EndDate là ngày cuối còn dùng được (tính cả ngày đó) → gói N ngày kết thúc ở start + N - 1.
+        var endDate = startDate.AddDays(plan.DurationDays - 1);
         var now     = DateTimeOffset.UtcNow;
 
         var sub = new Subscription
