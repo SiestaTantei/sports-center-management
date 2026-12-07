@@ -31,6 +31,8 @@ public sealed class PaymentService(
     INotificationRepository   notificationRepo,
     PaymentOptions            options) : IPaymentService
 {
+    private static readonly System.Globalization.CultureInfo ViCulture = new("vi-VN");
+
     private TimeSpan PendingTimeout => TimeSpan.FromMinutes(options.EffectivePendingTimeoutMinutes);
 
     public async Task<int> SendMembershipExpiryRemindersAsync(CancellationToken ct = default)
@@ -531,6 +533,21 @@ public sealed class PaymentService(
             IssuedAt       = now,
         };
         await invoiceRepo.AddAsync(invoice, ct);
+
+        // Báo hội viên gói đã kích hoạt — lưu cùng SaveChanges/transaction với thanh toán,
+        // rollback thì thông báo cũng không được tạo. (Dùng GENERAL: CHECK constraint của bảng chỉ có 3 loại.)
+        await notificationRepo.AddAsync(new Notification
+        {
+            UserId     = payment.MemberId,
+            Title      = "Thanh toán thành công",
+            Message    = $"Gói {plan.Name} đã được kích hoạt, hiệu lực từ {start:dd/MM/yyyy} đến {end:dd/MM/yyyy}. "
+                       + $"Số tiền: {payment.Amount.ToString("N0", ViCulture)}đ.",
+            Type       = NotificationType.General,
+            RelatedUrl = $"/app/invoices/{payment.Id}",
+            IsRead     = false,
+            CreatedAt  = now,
+        }, ct);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(recordedBy, auditAction, nameof(Payment), payment.Id.ToString(),

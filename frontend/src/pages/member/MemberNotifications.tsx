@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
 import { notificationsApi } from '../../api/endpoints';
@@ -69,6 +70,8 @@ export default function MemberNotifications() {
 }
 
 function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number) => void }) {
+  // Chỉ mở link nội bộ khu hội viên (HLV có thể gửi link tuỳ ý, không phải trang nào cũng tồn tại).
+  const link = n.relatedUrl?.startsWith('/app/') ? n.relatedUrl : null;
   return (
     <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${n.isRead ? 'var(--line-soft)' : '#e41e3f'}`, background: n.isRead ? '#fff' : '#fff0f3', ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -80,13 +83,24 @@ function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number
         <div className="small muted" style={{ marginTop: 4, whiteSpace: 'pre-line' }}>{n.message}</div>
         <div className="small muted" style={{ marginTop: 4 }}>{dmy(n.createdAt)} · {hm(n.createdAt)}</div>
       </div>
-      {!n.isRead ? (
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => onRead(n.notificationId)}>
-          Đã đọc
-        </button>
-      ) : (
-        <span className="badge badge-neutral">Đã đọc</span>
-      )}
+      <div className="row" style={{ ['--gap' as string]: '8px' }}>
+        {link && (
+          <Link
+            to={link}
+            className="btn btn-sm btn-outline"
+            onClick={() => { if (!n.isRead) onRead(n.notificationId); }}
+          >
+            Xem
+          </Link>
+        )}
+        {!n.isRead ? (
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => onRead(n.notificationId)}>
+            Đã đọc
+          </button>
+        ) : (
+          <span className="badge badge-neutral">Đã đọc</span>
+        )}
+      </div>
     </div>
   );
 }
