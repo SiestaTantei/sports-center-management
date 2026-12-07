@@ -152,6 +152,7 @@ const MEMBER_NAV: NavItem[] = [
   { to: '/app/schedule', label: 'Lịch lớp', icon: CalendarDays },
   { to: '/app/plans', label: 'Gói tập', icon: LayoutGrid },
   { to: '/app/notifications', label: 'Thông báo', icon: Bell },
+  { to: '/app/progress', label: 'Tiến độ tập', icon: Dumbbell },
   { to: '/app/payments', label: 'Thanh toán', icon: CreditCard },
   { to: '/app/profile', label: 'Tài khoản', icon: UserRound },
 ];

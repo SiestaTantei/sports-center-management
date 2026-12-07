@@ -4,6 +4,7 @@ using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Bookings.Queries;
 using SportsCenterManagement.Application.DTOs.Bookings.Requests;
 using SportsCenterManagement.Application.DTOs.Bookings.Responses;
+using SportsCenterManagement.Application.DTOs.Coach;
 using SportsCenterManagement.Application.Services.Interfaces;
 
 namespace SportsCenterManagement.API.Controllers;
@@ -17,7 +18,7 @@ namespace SportsCenterManagement.API.Controllers;
 /// </list>
 /// </summary>
 [Authorize]
-public sealed class BookingsController(IBookingService bookingService) : BaseApiController
+public sealed class BookingsController(IBookingService bookingService, INotificationService notificationService) : BaseApiController
 {
     private const string BookerRoles = $"{RoleCodes.Member},{RoleCodes.Receptionist},{RoleCodes.CenterManager}";
 
@@ -30,9 +31,17 @@ public sealed class BookingsController(IBookingService bookingService) : BaseApi
     public async Task<IActionResult> Create([FromBody] CreateBookingRequest request, CancellationToken ct)
     {
         var result = await bookingService.CreateBookingAsync(request, CurrentUserId, CurrentRoleCode, ct);
-        return result.IsSuccess
-            ? CreatedResult("GetBookingById", new { id = result.Data!.BookingId }, result.Data!)
-            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+        if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
+        var booking = result.Data!;
+        await notificationService.SendAsync(new CreateNotificationRequest
+        {
+            RecipientUserId = booking.MemberId,
+            Title = "Đặt lớp thành công",
+            Message = $"Bạn đã đặt lớp {booking.ClassName} vào {booking.SessionStartTime:dd/MM/yyyy HH:mm}.",
+            Type = NotificationType.Reminder,
+            RelatedUrl = "/app/progress",
+        }, CurrentUserId, ct);
+        return CreatedResult("GetBookingById", new { id = booking.BookingId }, booking);
     }
 
     /// <summary>
@@ -125,8 +134,16 @@ public sealed class BookingsController(IBookingService bookingService) : BaseApi
     private async Task<IActionResult> CancelCore(long id, CancelBookingRequest request, CancellationToken ct)
     {
         var result = await bookingService.CancelBookingAsync(id, request, CurrentUserId, CurrentRoleCode, ct);
-        return result.IsSuccess
-            ? OkResult(result.Data!, "Đã huỷ đặt chỗ.")
-            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+        if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
+        var booking = result.Data!;
+        await notificationService.SendAsync(new CreateNotificationRequest
+        {
+            RecipientUserId = booking.MemberId,
+            Title = "Đã huỷ đặt lớp",
+            Message = $"Lượt đặt lớp {booking.ClassName} vào {booking.SessionStartTime:dd/MM/yyyy HH:mm} đã được huỷ.",
+            Type = NotificationType.Reminder,
+            RelatedUrl = "/app/progress",
+        }, CurrentUserId, ct);
+        return OkResult(booking, "Đã huỷ đặt chỗ.");
     }
 }

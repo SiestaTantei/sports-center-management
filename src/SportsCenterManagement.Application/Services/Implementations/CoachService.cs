@@ -14,6 +14,12 @@ public sealed class CoachService(
     IClassSessionRepository sessionRepo,
     IUserRepository userRepo) : ICoachService
 {
+    public async Task<ServiceResult<IReadOnlyList<UserResponse>>> GetDirectoryAsync(CancellationToken ct = default)
+    {
+        var coaches = await userRepo.GetActiveCoachesAsync(ct);
+        return ServiceResult<IReadOnlyList<UserResponse>>.Success(coaches.Select(UserMapper.ToResponse).ToList());
+    }
+
     public async Task<ServiceResult<SessionRosterResponse>> GetSessionRosterAsync(
         long sessionId, long coachId, string actorRole, CancellationToken ct = default)
     {

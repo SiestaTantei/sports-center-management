@@ -91,6 +91,11 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db)
                 .SetProperty(s => s.Status, SubscriptionStatus.Expired)
                 .SetProperty(s => s.UpdatedAt, DateTimeOffset.UtcNow), ct);
 
+    public async Task<IReadOnlyList<Subscription>> GetActiveEndingOnAsync(DateOnly endDate, CancellationToken ct = default) =>
+        await Set.Include(s => s.Member).Include(s => s.Plan)
+            .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate == endDate)
+            .ToListAsync(ct);
+
     public override async Task<Subscription?> GetByIdAsync(object id, CancellationToken ct = default) =>
         await Set
             .Include(s => s.Plan)

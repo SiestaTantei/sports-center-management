@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Domain.Entities;
 using SportsCenterManagement.Domain.Repositories;
 using SportsCenterManagement.Infrastructure.Persistence;
@@ -61,6 +62,14 @@ public sealed class UserRepository(SportsCenterDbContext db)
             .Where(u => ids.Contains(u.Id))
             .ToListAsync(ct);
     }
+
+    public async Task<IReadOnlyList<User>> GetActiveCoachesAsync(CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.CoachProfile)
+            .Where(u => u.Status == UserStatus.Active && u.Role.Code == RoleCodes.Coach)
+            .OrderBy(u => u.FullName)
+            .ToListAsync(ct);
 
     public async Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default) =>
         await Set.AnyAsync(u => u.Phone == phone, ct);

@@ -8,6 +8,7 @@ namespace SportsCenterManagement.Application.Services.Interfaces;
 /// <summary>Năng lực của Huấn luyện viên: xem danh sách học viên buổi học & hồ sơ mục tiêu tập luyện.</summary>
 public interface ICoachService
 {
+    Task<ServiceResult<IReadOnlyList<UserResponse>>> GetDirectoryAsync(CancellationToken ct = default);
     /// <summary>Danh sách học viên của một buổi học. HLV chỉ xem buổi mình phụ trách; nhân viên xem mọi buổi.</summary>
     Task<ServiceResult<SessionRosterResponse>> GetSessionRosterAsync(
         long sessionId, long coachId, string actorRole, CancellationToken ct = default);

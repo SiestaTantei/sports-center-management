@@ -14,6 +14,8 @@ public sealed class PaymentMaintenanceJob(
     PaymentOptions options,
     ILogger<PaymentMaintenanceJob> logger) : BackgroundService
 {
+    private DateOnly? lastReminderDate;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromSeconds(Math.Max(10, options.MaintenanceIntervalSeconds));
@@ -28,6 +30,13 @@ public sealed class PaymentMaintenanceJob(
 
                 var expiredPayments = await paymentService.ExpireStalePendingPaymentsAsync(stoppingToken);
                 var expiredSubs     = await paymentService.ExpireEndedSubscriptionsAsync(stoppingToken);
+                var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(VietnamClock.Offset).DateTime);
+                if (lastReminderDate != today)
+                {
+                    var reminders = await paymentService.SendMembershipExpiryRemindersAsync(stoppingToken);
+                    lastReminderDate = today;
+                    if (reminders > 0) logger.LogInformation("Đã tạo {Count} thông báo sắp hết hạn gói.", reminders);
+                }
 
                 if (expiredPayments > 0 || expiredSubs > 0)
                     logger.LogInformation(
