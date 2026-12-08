@@ -78,7 +78,7 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db)
         long memberId, DateOnly onOrAfter, long? excludeId = null, CancellationToken ct = default) =>
         await Set
             .Where(s => s.MemberId == memberId
-                     && s.Status == SubscriptionStatus.Active
+                     && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Frozen)
                      && s.EndDate >= onOrAfter
                      && (excludeId == null || s.Id != excludeId))
             .OrderByDescending(s => s.EndDate)

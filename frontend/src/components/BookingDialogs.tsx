@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck2, Clock, MapPin, User, X } from 'lucide-react';
 import { bookingsApi } from '../api/endpoints';
@@ -13,7 +13,7 @@ export const isBookable = (s: ClassSession, now = Date.now()) =>
 
 /** Mọi thứ phụ thuộc vào sĩ số / lượt tập cần tải lại sau khi đặt hoặc huỷ. */
 function invalidateBookingData(qc: ReturnType<typeof useQueryClient>) {
-  ['sessions', 'upcoming-sessions', 'my-schedule', 'my-bookings', 'my-subscription', 'session-roster', 'member-subs']
+  ['sessions', 'upcoming-sessions', 'my-schedule', 'my-bookings', 'my-subscription', 'session-roster', 'member-subs', 'member-bookings']
     .forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 }
 
@@ -105,10 +105,13 @@ export function CancelBookingDialog({ booking, onClose }: { booking?: Booking; o
 }
 
 /* ── Lễ tân / quản lý đặt hộ ───────────────────────────────────────────── */
-export function DeskBookDialog({ session, onClose }: { session?: ClassSession; onClose: () => void }) {
+export function DeskBookDialog({ session, initialMember, onClose }: { session?: ClassSession; initialMember?: UserResponse; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [member, setMember] = useState<UserResponse>();
+  const [member, setMember] = useState<UserResponse | undefined>(initialMember);
+  useEffect(() => {
+    if (session) setMember(initialMember);
+  }, [session, initialMember]);
   const book = useMutation({
     mutationFn: () => bookingsApi.create(session!.sessionId, member!.userId),
     onSuccess: (b) => {

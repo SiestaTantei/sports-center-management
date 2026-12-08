@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PauseCircle, PlayCircle, Search, UserPlus } from 'lucide-react';
-import { membershipApi, usersApi } from '../../api/endpoints';
+import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'lucide-react';
+import { bookingsApi, membershipApi, usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { Subscription, UserResponse } from '../../api/types';
-import { dmy, initials, subscriptionStatus } from '../../lib/format';
+import { bookingStatus, dmy, hm, initials, subscriptionStatus } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 
@@ -262,6 +262,13 @@ function MemberDetailDialog({
   const qc = useQueryClient();
   const toast = useToast();
 
+  // Tải hồ sơ đầy đủ từ GET /users/{id} vì API danh sách đã ẩn medicalNotes & emergencyContact để bảo vệ PII.
+  const detail = useQuery({
+    queryKey: ['user-detail', member.userId],
+    queryFn: () => usersApi.get(member.userId),
+  });
+  const fullMember = detail.data ?? member;
+
   const [fullName, setFullName] = useState(member.fullName);
   const [email, setEmail] = useState(member.email ?? '');
   const [gender, setGender] = useState(member.gender ?? 'MALE');
@@ -271,10 +278,28 @@ function MemberDetailDialog({
   const [medical, setMedical] = useState(member.memberProfile?.medicalNotes ?? '');
   const [freezeTarget, setFreezeTarget] = useState<Subscription>();
   const [freezeReason, setFreezeReason] = useState('');
+  const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<number>();
+
+  useEffect(() => {
+    if (!detail.data) return;
+    const u = detail.data;
+    setFullName(u.fullName);
+    setEmail(u.email ?? '');
+    setGender(u.gender ?? 'MALE');
+    setDob(u.dateOfBirth ?? '');
+    setGoal(u.memberProfile?.fitnessGoal ?? 'GENERAL_FITNESS');
+    setEmergency(u.memberProfile?.emergencyContact ?? '');
+    setMedical(u.memberProfile?.medicalNotes ?? '');
+  }, [detail.data]);
 
   const subs = useQuery({
     queryKey: ['member-subs', member.userId],
     queryFn: () => membershipApi.subscriptions({ memberId: member.userId, pageSize: 10 }),
+  });
+
+  const bookings = useQuery({
+    queryKey: ['member-bookings', member.userId],
+    queryFn: () => bookingsApi.list({ memberId: member.userId, pageSize: 8 }),
   });
 
   const saveInfo = useMutation({
@@ -293,6 +318,7 @@ function MemberDetailDialog({
     },
     onSuccess: (updated) => {
       toast('Đã cập nhật thông tin hội viên.');
+      qc.setQueryData(['user-detail', member.userId], updated);
       onSaved(updated);
     },
     onError: (e) => toast(errorMessage(e), 'error'),
@@ -305,6 +331,7 @@ function MemberDetailDialog({
       setFreezeTarget(undefined);
       setFreezeReason('');
       qc.invalidateQueries({ queryKey: ['member-subs', member.userId] });
+      qc.invalidateQueries({ queryKey: ['checkin-lookup'] });
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
@@ -314,19 +341,58 @@ function MemberDetailDialog({
     onSuccess: () => {
       toast('Đã kích hoạt lại gói tập và cộng bù số ngày bảo lưu.');
       qc.invalidateQueries({ queryKey: ['member-subs', member.userId] });
+      qc.invalidateQueries({ queryKey: ['checkin-lookup'] });
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
 
+  const doCancelSub = useMutation({
+    mutationFn: (subId: number) => membershipApi.cancelSubscription(subId),
+    onSuccess: () => {
+      toast('Đã huỷ đơn đăng ký gói chờ thanh toán.');
+      qc.invalidateQueries({ queryKey: ['member-subs', member.userId] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  const doCancelBooking = useMutation({
+    mutationFn: (bookingId: number) => bookingsApi.cancel(bookingId, 'Lễ tân hỗ trợ huỷ lớp theo yêu cầu hội viên.'),
+    onSuccess: (b) => {
+      setConfirmCancelBookingId(undefined);
+      toast(`Đã huỷ lớp ${b.className} và hoàn lại lượt tập.`);
+      qc.invalidateQueries({ queryKey: ['member-bookings', member.userId] });
+      qc.invalidateQueries({ queryKey: ['member-subs', member.userId] });
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['session-roster'] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  const daysRemainingLabel = (endDateStr: string) => {
+    const end = new Date(`${endDateStr}T23:59:59`);
+    const diffDays = Math.ceil((end.getTime() - Date.now()) / 86_400_000);
+    if (diffDays < 0) return 'Đã quá hạn';
+    if (diffDays === 0) return 'Hết hạn hôm nay';
+    return `Còn ${diffDays} ngày`;
+  };
+
   return (
     <Dialog
       open
+      wide
       onClose={onClose}
-      title={`${member.fullName} · ${member.memberProfile?.memberCode ?? `#${member.userId}`}`}
+      title={`${fullMember.fullName} · ${fullMember.memberProfile?.memberCode ?? `#${fullMember.userId}`}`}
       actions={
         <>
-          <Link to="/desk" className="btn btn-outline">Mua / Gia hạn gói</Link>
-          <button type="button" className="btn btn-primary" disabled={saveInfo.isPending} onClick={() => saveInfo.mutate()}>
+          <Link to="/desk" state={{ member: fullMember }} className="btn btn-outline">
+            Mua / Gia hạn gói
+          </Link>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saveInfo.isPending || detail.isLoading}
+            onClick={() => saveInfo.mutate()}
+          >
             {saveInfo.isPending && <Spinner />} Lưu cập nhật hồ sơ
           </button>
         </>
@@ -335,12 +401,14 @@ function MemberDetailDialog({
       <div className="stack" style={{ ['--gap' as string]: '16px' }}>
         {/* 1. DANH SÁCH GÓI TẬP & TRẠNG THÁI */}
         <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-          <span className="label">Gói tập của hội viên (Active / Frozen / Expired)</span>
+          <span className="label">1. Gói tập &amp; Thời hạn sử dụng</span>
           {subs.isLoading ? <SkeletonRows rows={2} />
             : !subs.data?.items.length ? (
               <div className="alert alert-warn">
                 <span>Hội viên chưa có gói tập nào.</span>
-                <Link to="/desk" className="btn btn-sm btn-primary">Đăng ký gói ngay</Link>
+                <Link to="/desk" state={{ member: fullMember }} className="btn btn-sm btn-primary">
+                  Đăng ký gói ngay
+                </Link>
               </div>
             ) : subs.data.items.map((s) => (
               <div key={s.subscriptionId} className="row-between" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
@@ -348,16 +416,21 @@ function MemberDetailDialog({
                   <div className="row" style={{ ['--gap' as string]: '8px' }}>
                     <span className="strong">{s.planName}</span>
                     <StatusBadge map={subscriptionStatus} value={s.status} />
+                    {s.status === 'ACTIVE' && (
+                      <span className="small muted">({daysRemainingLabel(s.endDate)})</span>
+                    )}
                   </div>
                   <div className="small muted">
                     Hạn: {dmy(s.startDate)} – {dmy(s.endDate)} · Buổi còn lại:{' '}
                     <strong>{s.remainingClasses == null ? 'Không giới hạn' : s.remainingClasses}</strong>
                   </div>
-                  {s.status === 'FROZEN' && s.freezeReason && (
-                    <div className="small muted">Lý do bảo lưu: {s.freezeReason} (từ {dmy(s.frozenAt)})</div>
+                  {s.status === 'FROZEN' && (
+                    <div className="small muted">
+                      Bảo lưu từ {dmy(s.frozenAt)}{s.freezeReason ? ` · Lý do: ${s.freezeReason}` : ''}
+                    </div>
                   )}
                 </div>
-                <div>
+                <div className="row" style={{ ['--gap' as string]: '6px' }}>
                   {s.status === 'ACTIVE' && (
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFreezeTarget(s)}>
                       <PauseCircle size={15} /> Bảo lưu
@@ -372,6 +445,21 @@ function MemberDetailDialog({
                     >
                       <PlayCircle size={15} /> Mở lại
                     </button>
+                  )}
+                  {s.status === 'PENDING_PAYMENT' && (
+                    <>
+                      <Link to="/desk" state={{ member: fullMember }} className="btn btn-sm btn-primary">
+                        Thu tiền
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={doCancelSub.isPending}
+                        onClick={() => doCancelSub.mutate(s.subscriptionId)}
+                      >
+                        Huỷ đơn
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -394,49 +482,107 @@ function MemberDetailDialog({
           )}
         </div>
 
-        {/* 2. CHỈNH SỬA THÔNG TIN HỘI VIÊN */}
+        {/* 2. LỊCH LỚP ĐÃ ĐẶT & HỖ TRỢ HUỶ LỚP NHANH */}
+        <div className="stack" style={{ ['--gap' as string]: '8px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+          <div className="row-between">
+            <span className="label">2. Lịch lớp học của hội viên</span>
+            <Link to="/desk/schedule" state={{ member: fullMember }} className="btn btn-sm btn-outline">
+              <CalendarPlus size={15} /> Đặt lớp hộ
+            </Link>
+          </div>
+          {bookings.isLoading ? <SkeletonRows rows={2} />
+            : !bookings.data?.items.length ? (
+              <div className="small muted">Hội viên chưa đặt lớp học nào.</div>
+            ) : (
+              <div className="stack" style={{ ['--gap' as string]: '6px', maxHeight: 200, overflowY: 'auto' }}>
+                {bookings.data.items.map((b) => {
+                  const canCancel = b.status === 'BOOKED' && new Date(b.sessionStartTime).getTime() > Date.now();
+                  return (
+                    <div key={b.bookingId} className="row-between" style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--line-soft)' }}>
+                      <div>
+                        <div className="row" style={{ ['--gap' as string]: '8px' }}>
+                          <span className="strong">{b.className}</span>
+                          <StatusBadge map={bookingStatus} value={b.status} />
+                        </div>
+                        <div className="small muted">
+                          {dmy(b.sessionStartTime)} · {hm(b.sessionStartTime)} – {hm(b.sessionEndTime)} · {b.roomName} · HLV {b.coachName}
+                        </div>
+                      </div>
+                      {canCancel && (
+                        confirmCancelBookingId === b.bookingId ? (
+                          <span className="row" style={{ ['--gap' as string]: '6px' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              disabled={doCancelBooking.isPending}
+                              onClick={() => doCancelBooking.mutate(b.bookingId)}
+                            >
+                              {doCancelBooking.isPending && <Spinner />} Xác nhận huỷ
+                            </button>
+                            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmCancelBookingId(undefined)}>
+                              Không
+                            </button>
+                          </span>
+                        ) : (
+                          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmCancelBookingId(b.bookingId)}>
+                            <X size={14} /> Huỷ lớp
+                          </button>
+                        )
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+        </div>
+
+        {/* 3. CHỈNH SỬA THÔNG TIN HỘI VIÊN */}
         <div className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-          <span className="label">Thông tin cá nhân &amp; Sức khoẻ (SĐT: {member.phone})</span>
-          <div className="row" style={{ ['--gap' as string]: '10px' }}>
-            <div className="field" style={{ flex: '1 1 180px' }}>
-              <label className="label" htmlFor="ed-name">Họ tên</label>
-              <input id="ed-name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: '1 1 180px' }}>
-              <label className="label" htmlFor="ed-email">Email</label>
-              <input id="ed-email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-          </div>
-          <div className="row" style={{ ['--gap' as string]: '10px' }}>
-            <div className="field" style={{ flex: '1 1 120px' }}>
-              <label className="label" htmlFor="ed-gender">Giới tính</label>
-              <select id="ed-gender" className="select" value={gender} onChange={(e) => setGender(e.target.value)}>
-                <option value="MALE">Nam</option>
-                <option value="FEMALE">Nữ</option>
-                <option value="OTHER">Khác</option>
-              </select>
-            </div>
-            <div className="field" style={{ flex: '1 1 140px' }}>
-              <label className="label" htmlFor="ed-dob">Ngày sinh</label>
-              <input id="ed-dob" className="input" type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: '1 1 160px' }}>
-              <label className="label" htmlFor="ed-goal">Mục tiêu</label>
-              <select id="ed-goal" className="select" value={goal} onChange={(e) => setGoal(e.target.value)}>
-                {GOALS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="row" style={{ ['--gap' as string]: '10px' }}>
-            <div className="field" style={{ flex: '1 1 180px' }}>
-              <label className="label" htmlFor="ed-emg">Liên hệ khẩn cấp</label>
-              <input id="ed-emg" className="input" value={emergency} onChange={(e) => setEmergency(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: '1 1 200px' }}>
-              <label className="label" htmlFor="ed-med">Ghi chú y tế</label>
-              <input id="ed-med" className="input" value={medical} onChange={(e) => setMedical(e.target.value)} />
-            </div>
-          </div>
+          <span className="label">3. Thông tin cá nhân &amp; Sức khoẻ (SĐT: {fullMember.phone})</span>
+          {detail.isLoading ? <SkeletonRows rows={2} /> : (
+            <>
+              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+                <div className="field" style={{ flex: '1 1 180px' }}>
+                  <label className="label" htmlFor="ed-name">Họ tên</label>
+                  <input id="ed-name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                </div>
+                <div className="field" style={{ flex: '1 1 180px' }}>
+                  <label className="label" htmlFor="ed-email">Email</label>
+                  <input id="ed-email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+              </div>
+              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+                <div className="field" style={{ flex: '1 1 120px' }}>
+                  <label className="label" htmlFor="ed-gender">Giới tính</label>
+                  <select id="ed-gender" className="select" value={gender} onChange={(e) => setGender(e.target.value)}>
+                    <option value="MALE">Nam</option>
+                    <option value="FEMALE">Nữ</option>
+                    <option value="OTHER">Khác</option>
+                  </select>
+                </div>
+                <div className="field" style={{ flex: '1 1 140px' }}>
+                  <label className="label" htmlFor="ed-dob">Ngày sinh</label>
+                  <input id="ed-dob" className="input" type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
+                </div>
+                <div className="field" style={{ flex: '1 1 160px' }}>
+                  <label className="label" htmlFor="ed-goal">Mục tiêu</label>
+                  <select id="ed-goal" className="select" value={goal} onChange={(e) => setGoal(e.target.value)}>
+                    {GOALS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+                <div className="field" style={{ flex: '1 1 180px' }}>
+                  <label className="label" htmlFor="ed-emg">Liên hệ khẩn cấp</label>
+                  <input id="ed-emg" className="input" value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Tên & SĐT người thân" />
+                </div>
+                <div className="field" style={{ flex: '1 1 200px' }}>
+                  <label className="label" htmlFor="ed-med">Ghi chú y tế</label>
+                  <input id="ed-med" className="input" value={medical} onChange={(e) => setMedical(e.target.value)} placeholder="Bệnh lý, lưu ý chấn thương…" />
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </Dialog>

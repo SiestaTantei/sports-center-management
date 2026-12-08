@@ -26,7 +26,7 @@ public sealed class CheckinService(
                 ErrorCodes.ValidationError, "Vui lòng nhập mã hội viên, số điện thoại hoặc email.");
 
         var trimmed = identifier.Trim();
-        User? member = long.TryParse(trimmed, out var numericId) && trimmed.Length <= 8
+        User? member = !trimmed.StartsWith('0') && long.TryParse(trimmed, out var numericId) && trimmed.Length <= 8
             ? await userRepo.GetByIdWithProfileAsync(numericId, ct)
             : null;
 

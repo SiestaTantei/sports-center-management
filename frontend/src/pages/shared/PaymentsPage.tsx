@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RotateCcw, Search } from 'lucide-react';
+import { RotateCcw, Search, Printer, X } from 'lucide-react';
 import { paymentsApi, type PaymentQuery } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Payment } from '../../api/types';
+import type { Payment, UserResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
-import { dmyhm, methodLabel, paymentStatus, vnd } from '../../lib/format';
+import { dmyhm, initials, methodLabel, paymentStatus, vnd } from '../../lib/format';
 import { invoicePath } from '../../lib/paths';
+import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { Pager } from '../../components/Pager';
 
@@ -15,17 +16,30 @@ const STATUS_TABS: [PaymentQuery['status'], string][] = [['', 'Tất cả'], ['P
 
 export default function PaymentsPage() {
   const auth = useAuth()!;
-  const isManager = auth.user.roleCode === 'CENTER_MANAGER';
+  const qc = useQueryClient();
+  const toast = useToast();
+  const isManager = auth.user.roleCode === 'CENTER_MANAGER' || auth.user.roleCode === 'ADMIN';
   const [filter, setFilter] = useState<PaymentQuery>({ status: '', paymentMethod: '', from: '', to: '' });
+  const [memberFilter, setMemberFilter] = useState<UserResponse>();
   const [page, setPage] = useState(1);
   const [refunding, setRefunding] = useState<Payment>();
 
   const q = useQuery({
-    queryKey: ['payments', filter, page],
-    queryFn: () => paymentsApi.list({ ...filter, page, pageSize: 15 }),
+    queryKey: ['payments', filter, memberFilter?.userId, page],
+    queryFn: () => paymentsApi.list({ ...filter, memberId: memberFilter?.userId, page, pageSize: 15 }),
     placeholderData: (p) => p,
   });
   const update = (patch: Partial<PaymentQuery>) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
+
+  const cancelPending = useMutation({
+    mutationFn: (paymentId: number) => paymentsApi.cancel(paymentId),
+    onSuccess: (p) => {
+      toast(`Đã huỷ giao dịch chờ ${p.paymentCode}.`);
+      qc.invalidateQueries({ queryKey: ['payments'] });
+      qc.invalidateQueries({ queryKey: ['member-subs'] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
 
   return (
     <main className="page">
@@ -36,26 +50,49 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      <div className="row">
-        <div className="segmented" role="group" aria-label="Trạng thái">
-          {STATUS_TABS.map(([v, l]) => (
-            <button key={l} type="button" aria-pressed={filter.status === v} onClick={() => update({ status: v })}>{l}</button>
-          ))}
+      <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+        <div className="row">
+          <div style={{ flex: '1 1 280px', maxWidth: 420 }}>
+            {!memberFilter ? (
+              <MemberAutocomplete
+                placeholder="Lọc giao dịch & hoá đơn theo hội viên (tên, SĐT, mã MEM…)"
+                onPick={(u) => { setMemberFilter(u); setPage(1); }}
+              />
+            ) : (
+              <div className="row" style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', ['--gap' as string]: '10px', flexWrap: 'nowrap' }}>
+                <span className="avatar avatar-soft" style={{ width: 28, height: 28, fontSize: 11 }}>{initials(memberFilter.fullName)}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span className="strong">{memberFilter.fullName}</span>
+                  <span className="small muted"> · {memberFilter.phone}</span>
+                </div>
+                <button type="button" className="icon-btn" aria-label="Bỏ lọc hội viên" onClick={() => { setMemberFilter(undefined); setPage(1); }}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="segmented" role="group" aria-label="Trạng thái">
+            {STATUS_TABS.map(([v, l]) => (
+              <button key={l} type="button" aria-pressed={filter.status === v} onClick={() => update({ status: v })}>{l}</button>
+            ))}
+          </div>
         </div>
-        <label className="sr-only" htmlFor="pm">Phương thức</label>
-        <select id="pm" className="select" style={{ width: 'auto' }} value={filter.paymentMethod} onChange={(e) => update({ paymentMethod: e.target.value as PaymentQuery['paymentMethod'] })}>
-          <option value="">Mọi phương thức</option>
-          {Object.entries(methodLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Từ
-          <input type="date" className="input" style={{ width: 'auto' }} value={filter.from} onChange={(e) => update({ from: e.target.value })} />
-        </label>
-        <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Đến
-          <input type="date" className="input" style={{ width: 'auto' }} value={filter.to} onChange={(e) => update({ to: e.target.value })} />
-        </label>
-        {(filter.status || filter.paymentMethod || filter.from || filter.to) && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => update({ status: '', paymentMethod: '', from: '', to: '' })}>Xoá lọc</button>
-        )}
+        <div className="row">
+          <label className="sr-only" htmlFor="pm">Phương thức</label>
+          <select id="pm" className="select" style={{ width: 'auto' }} value={filter.paymentMethod} onChange={(e) => update({ paymentMethod: e.target.value as PaymentQuery['paymentMethod'] })}>
+            <option value="">Mọi phương thức</option>
+            {Object.entries(methodLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Từ
+            <input type="date" className="input" style={{ width: 'auto' }} value={filter.from} onChange={(e) => update({ from: e.target.value })} />
+          </label>
+          <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Đến
+            <input type="date" className="input" style={{ width: 'auto' }} value={filter.to} onChange={(e) => update({ to: e.target.value })} />
+          </label>
+          {(filter.status || filter.paymentMethod || filter.from || filter.to || memberFilter) && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setMemberFilter(undefined); update({ status: '', paymentMethod: '', from: '', to: '' }); }}>Xoá lọc</button>
+          )}
+        </div>
       </div>
 
       <section className="card card-tight" aria-busy={q.isFetching}>
@@ -79,7 +116,21 @@ export default function PaymentsPage() {
                         <td><StatusBadge map={paymentStatus} value={p.status} /></td>
                         <td className="right nowrap">
                           <div className="row" style={{ justifyContent: 'flex-end', ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
-                            {p.invoiceId && <Link className="btn btn-sm btn-ghost" to={invoicePath(auth.user.roleCode, p.paymentId)}>Hoá đơn</Link>}
+                            {p.invoiceId && (
+                              <Link className="btn btn-sm btn-outline" to={invoicePath(auth.user.roleCode, p.paymentId)}>
+                                <Printer size={14} aria-hidden="true" /> Hoá đơn
+                              </Link>
+                            )}
+                            {p.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost"
+                                disabled={cancelPending.isPending}
+                                onClick={() => cancelPending.mutate(p.paymentId)}
+                              >
+                                Huỷ đơn
+                              </button>
+                            )}
                             {isManager && p.status === 'PAID' && (
                               <button type="button" className="btn btn-sm btn-danger" onClick={() => setRefunding(p)}><RotateCcw size={14} aria-hidden="true" /> Hoàn tiền</button>
                             )}

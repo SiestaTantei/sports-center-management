@@ -8,11 +8,13 @@ import { Empty, ErrorBox, SkeletonRows, useDebounced } from './ui';
 
 export function MemberAutocomplete({
   onPick,
+  onSubmitRaw,
   inputRef,
   placeholder = 'Gõ tên, SĐT, email hoặc mã hội viên (VD: MEM…)',
   autoFocus = false,
 }: {
   onPick: (u: UserResponse) => void;
+  onSubmitRaw?: (raw: string) => void;
   inputRef?: RefObject<HTMLInputElement>;
   placeholder?: string;
   autoFocus?: boolean;
@@ -29,10 +31,20 @@ export function MemberAutocomplete({
   useEffect(() => setIdx(0), [kw]);
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!items.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(items.length - 1, i + 1)); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(0, i - 1)); }
-    if (e.key === 'Enter') { e.preventDefault(); onPick(items[idx]); setText(''); }
+    if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); setIdx((i) => Math.min(items.length - 1, i + 1)); }
+    if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); setIdx((i) => Math.max(0, i - 1)); }
+    if (e.key === 'Enter') {
+      const trimmed = text.trim();
+      if (items.length && kw === trimmed) {
+        e.preventDefault();
+        onPick(items[idx]);
+        setText('');
+      } else if (onSubmitRaw && trimmed.length >= 2) {
+        e.preventDefault();
+        onSubmitRaw(trimmed);
+        setText('');
+      }
+    }
   };
 
   return (

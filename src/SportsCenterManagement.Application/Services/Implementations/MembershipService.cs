@@ -149,8 +149,9 @@ public sealed class MembershipService(
         if (!plan.IsActive)
             return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanInactive, "Gói thành viên không còn hoạt động.");
 
-        // Gia hạn sớm: nếu hội viên đang có gói ACTIVE, gói mới nối tiếp sau ngày kết thúc gói cũ (+1 ngày).
-        var activeSub = await subRepo.GetActiveByMemberIdAsync(request.MemberId, ct);
+        // Gia hạn sớm: nếu hội viên đang có gói ACTIVE (hoặc FROZEN còn hạn), gói mới nối tiếp sau ngày kết thúc gói cũ (+1 ngày).
+        var activeSub = await subRepo.GetActiveByMemberIdAsync(request.MemberId, ct)
+                        ?? await subRepo.GetLatestActiveAsync(request.MemberId, request.StartDate, null, ct);
         var startDate = request.StartDate;
         if (activeSub is not null && startDate <= activeSub.EndDate)
             startDate = activeSub.EndDate.AddDays(1);

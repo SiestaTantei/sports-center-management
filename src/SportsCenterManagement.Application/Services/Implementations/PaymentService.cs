@@ -705,7 +705,7 @@ public sealed class PaymentService(
     }
 
     private static bool IsStaff(string role) =>
-        role is RoleCodes.CenterManager or RoleCodes.Receptionist;
+        role is RoleCodes.CenterManager or RoleCodes.Receptionist or RoleCodes.Admin;
 
     private static bool CanAccess(Payment payment, long actorId, string actorRole) =>
         IsStaff(actorRole) || payment.MemberId == actorId;

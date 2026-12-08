@@ -326,7 +326,7 @@ public sealed class BookingService(
     // =========================================================================
 
     private static bool IsStaff(string role) =>
-        role is RoleCodes.Receptionist or RoleCodes.CenterManager;
+        role is RoleCodes.Receptionist or RoleCodes.CenterManager or RoleCodes.Admin;
 
     private static bool CanView(ClassBooking booking, long actorId, string actorRole) => actorRole switch
     {

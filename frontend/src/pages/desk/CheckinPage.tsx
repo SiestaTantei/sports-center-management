@@ -20,10 +20,24 @@ export default function CheckinPage() {
   const [todayFilter, setTodayFilter] = useState('');
   const debouncedFilter = useDebounced(todayFilter.trim(), 250);
 
+  const lookupKey = selectedUser
+    ? (selectedUser.memberProfile?.memberCode || String(selectedUser.userId))
+    : undefined;
+
   const lookup = useQuery({
     queryKey: ['checkin-lookup', selectedUser?.userId],
-    queryFn: () => checkinsApi.lookup(selectedUser!.phone),
-    enabled: !!selectedUser,
+    queryFn: () => checkinsApi.lookup(lookupKey!),
+    enabled: !!lookupKey,
+  });
+
+  const directScan = useMutation({
+    mutationFn: (rawIdentifier: string) => checkinsApi.lookup(rawIdentifier),
+    onSuccess: (res) => {
+      setSelectedUser(res.member);
+      setSelectedBookingId(undefined);
+      qc.setQueryData(['checkin-lookup', res.member.userId], res);
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
   });
 
   const todayList = useQuery({
@@ -109,6 +123,7 @@ export default function CheckinPage() {
                   setSelectedUser(u);
                   setSelectedBookingId(undefined);
                 }}
+                onSubmitRaw={(raw) => directScan.mutate(raw)}
               />
             ) : (
               <div className="row" style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
@@ -129,7 +144,7 @@ export default function CheckinPage() {
             )}
           </div>
 
-          {selectedUser && lookup.isLoading && <SkeletonRows rows={3} />}
+          {(directScan.isPending || (selectedUser && lookup.isLoading)) && <SkeletonRows rows={3} />}
           {selectedUser && lookup.isError && <ErrorBox error={lookup.error} onRetry={() => lookup.refetch()} />}
 
           {info && (
@@ -173,7 +188,7 @@ export default function CheckinPage() {
                           {doUnfreeze.isPending ? <Spinner /> : <Unlock size={15} />} Mở bảo lưu gói ngay
                         </button>
                       )}
-                      <Link to="/desk" className="btn btn-sm btn-outline">
+                      <Link to="/desk" state={{ member: info.member }} className="btn btn-sm btn-outline">
                         Sang quầy Thu tiền / Gia hạn gói
                       </Link>
                     </div>
@@ -188,6 +203,8 @@ export default function CheckinPage() {
                   <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                     {info.todayBookings.map((b) => {
                       const attended = b.status === 'ATTENDED';
+                      const noShow = b.status === 'NO_SHOW';
+                      const locked = attended || noShow;
                       const checked = selectedBookingId === b.bookingId;
                       return (
                         <label
@@ -198,13 +215,14 @@ export default function CheckinPage() {
                             borderRadius: 10,
                             border: checked ? '2px solid var(--primary)' : '1px solid var(--line)',
                             background: checked ? 'var(--primary-soft)' : undefined,
-                            cursor: attended ? 'default' : 'pointer',
+                            cursor: locked ? 'default' : 'pointer',
+                            opacity: noShow ? 0.7 : 1,
                           }}
                         >
                           <div className="row" style={{ ['--gap' as string]: '10px' }}>
                             <input
                               type="checkbox"
-                              disabled={attended}
+                              disabled={locked}
                               checked={attended || checked}
                               onChange={() => setSelectedBookingId(checked ? undefined : b.bookingId)}
                             />
@@ -215,7 +233,9 @@ export default function CheckinPage() {
                           </div>
                           {attended
                             ? <span className="badge badge-success">Đã vào lớp</span>
-                            : <span className="badge badge-info">Đã đặt chỗ</span>}
+                            : noShow
+                              ? <span className="badge badge-danger">Đã đánh vắng</span>
+                              : <span className="badge badge-info">Đã đặt chỗ</span>}
                         </label>
                       );
                     })}

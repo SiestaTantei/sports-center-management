@@ -20,7 +20,7 @@ namespace SportsCenterManagement.API.Controllers;
 [Authorize]
 public sealed class BookingsController(IBookingService bookingService, INotificationService notificationService) : BaseApiController
 {
-    private const string BookerRoles = $"{RoleCodes.Member},{RoleCodes.Receptionist},{RoleCodes.CenterManager}";
+    private const string BookerRoles = $"{RoleCodes.Member},{RoleCodes.Receptionist},{RoleCodes.CenterManager},{RoleCodes.Admin}";
 
     /// <summary>Đặt chỗ buổi học. MEMBER tự đặt; Lễ tân / Quản lý đặt hộ (truyền memberId).</summary>
     [HttpPost]

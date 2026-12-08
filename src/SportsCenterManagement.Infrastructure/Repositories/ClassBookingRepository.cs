@@ -48,6 +48,7 @@ public sealed class ClassBookingRepository(SportsCenterDbContext db)
             .Where(b =>
                 b.MemberId == memberId &&
                 b.Status != BookingStatus.Cancelled &&
+                b.Session.Status != SessionStatus.Cancelled &&
                 b.Session.StartTime >= fromUtc &&
                 b.Session.StartTime < toUtc)
             .OrderBy(b => b.Session.StartTime)

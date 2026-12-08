@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, CreditCard, Landmark, X } from 'lucide-react';
 import { membershipApi, paymentsApi } from '../../api/endpoints';
@@ -28,17 +28,26 @@ function quickAmounts(due: number) {
 export default function CounterPage() {
   const auth = useAuth()!;
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = location.state as { member?: UserResponse } | null;
   const qc = useQueryClient();
   const toast = useToast();
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const [member, setMember] = useState<UserResponse>();
+  const [member, setMember] = useState<UserResponse | undefined>(navState?.member);
   const [planId, setPlanId] = useState<number>();
   const [pendingSub, setPendingSub] = useState<Subscription>();
   const [method, setMethod] = useState<Method>('CASH');
   const [receivedText, setReceivedText] = useState('');
   const [gatewayRef, setGatewayRef] = useState('');
   const [result, setResult] = useState<CounterPaymentResult>();
+
+  useEffect(() => {
+    if (navState?.member) {
+      setMember(navState.member);
+      setPendingSub(undefined);
+    }
+  }, [navState?.member]);
 
   const plans = useQuery({ queryKey: ['plans'], queryFn: membershipApi.plans, staleTime: 5 * 60_000 });
   const activePlans = (plans.data ?? []).filter((p) => p.isActive);
@@ -48,6 +57,8 @@ export default function CounterPage() {
     enabled: !!member,
   });
   const activeSub = subs.data?.items.find((s) => s.status === 'ACTIVE');
+  const frozenSub = subs.data?.items.find((s) => s.status === 'FROZEN');
+  const currentValidSub = activeSub ?? frozenSub;
   const waitingSub = subs.data?.items.find((s) => s.status === 'PENDING_PAYMENT');
 
   const plan = activePlans.find((p) => p.planId === (pendingSub?.planId ?? planId));
@@ -97,11 +108,17 @@ export default function CounterPage() {
               <div className="row" style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft">{initials(member.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="strong">{member.fullName} <span className="muted small">· ID {member.userId}</span></div>
+                  <div className="strong">
+                    {member.fullName}{' '}
+                    <span className="muted small">
+                      · {member.memberProfile?.memberCode ? `#${member.memberProfile.memberCode}` : `ID ${member.userId}`}
+                    </span>
+                  </div>
                   <div className="small muted">{member.phone}{member.email ? ` · ${member.email}` : ''}</div>
                 </div>
                 {subs.isLoading ? <Spinner label="Đang tải gói" />
                   : activeSub ? <span className="badge badge-success">Gói đến {dmy(activeSub.endDate)}</span>
+                  : frozenSub ? <span className="badge badge-warn">Đang bảo lưu (đến {dmy(frozenSub.endDate)})</span>
                   : <span className="badge badge-danger">Chưa có gói hoạt động</span>}
                 <button type="button" className="icon-btn" aria-label="Chọn hội viên khác" onClick={reset}><X size={18} /></button>
               </div>
@@ -135,8 +152,8 @@ export default function CounterPage() {
                 ))}
               </div>
             )}
-            {member && activeSub && plan && !pendingSub && (
-              <p className="hint" style={{ margin: '8px 0 0' }}>Gói mới sẽ nối tiếp sau {dmy(activeSub.endDate)}, hội viên không mất ngày.</p>
+            {member && currentValidSub && plan && !pendingSub && (
+              <p className="hint" style={{ margin: '8px 0 0' }}>Gói mới sẽ nối tiếp sau {dmy(currentValidSub.endDate)}, hội viên không mất ngày.</p>
             )}
           </fieldset>
 

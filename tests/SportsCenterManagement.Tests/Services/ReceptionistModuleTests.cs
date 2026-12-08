@@ -178,4 +178,141 @@ public sealed class ReceptionistModuleTests
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
     }
+
+    [Fact]
+    public async Task CheckinService_LookupWithLeadingZeroPhone_DoesNotTreatAsNumericUserId()
+    {
+        var sut    = new CheckinService(_uow, _checkinRepo, _userRepo, _subRepo, _bookingRepo, _auditRepo);
+        var member = CreateMember(7);
+
+        _userRepo.GetByMemberCodeOrPhoneAsync("091300", Arg.Any<CancellationToken>()).Returns(member);
+        _subRepo.GetByMemberIdAsync(7, Arg.Any<CancellationToken>()).Returns([]);
+        _bookingRepo.GetMemberBookingsForDateRangeAsync(
+                7, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns([]);
+
+        var result = await sut.LookupMemberAsync("091300");
+
+        result.IsSuccess.Should().BeTrue();
+        await _userRepo.DidNotReceive().GetByIdWithProfileAsync(91300, Arg.Any<CancellationToken>());
+        await _userRepo.Received(1).GetByMemberCodeOrPhoneAsync("091300", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MembershipService_CreateSubscription_WhenMemberHasFrozenSub_QueuesAfterFrozenEndDate()
+    {
+        var sut    = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var member = CreateMember(7);
+        var today  = VietnamClock.Today;
+        var plan   = new MembershipPlan { Id = 2, Code = "M1", Name = "Gói 30 ngày", DurationDays = 30, Price = 500_000, IsActive = true };
+        var frozen = new Subscription
+        {
+            Id        = 55,
+            MemberId  = 7,
+            PlanId    = 2,
+            StartDate = today.AddDays(-10),
+            EndDate   = today.AddDays(20),
+            Status    = SubscriptionStatus.Frozen,
+            Plan      = plan,
+            Member    = member,
+        };
+
+        _userRepo.GetByIdWithProfileAsync(7, Arg.Any<CancellationToken>()).Returns(member);
+        _planRepo.GetByIdAsync(2, Arg.Any<CancellationToken>()).Returns(plan);
+        _subRepo.GetActiveByMemberIdAsync(7, Arg.Any<CancellationToken>()).Returns((Subscription?)null);
+        _subRepo.GetLatestActiveAsync(7, today, null, Arg.Any<CancellationToken>()).Returns(frozen);
+
+        Subscription? captured = null;
+        await _subRepo.AddAsync(Arg.Do<Subscription>(s =>
+        {
+            s.Id     = 101;
+            s.Plan   = plan;
+            s.Member = member;
+            captured = s;
+        }), Arg.Any<CancellationToken>());
+        _subRepo.GetByIdAsync(101L, Arg.Any<CancellationToken>()).Returns(_ => captured);
+
+        var result = await sut.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            MemberId  = 7,
+            PlanId    = 2,
+            StartDate = today,
+        }, createdBy: 2);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.StartDate.Should().Be(frozen.EndDate.AddDays(1));
+        result.Data.EndDate.Should().Be(frozen.EndDate.AddDays(30));
+    }
+
+    [Fact]
+    public async Task BookingService_ReceptionistBookAndCancelOnBehalfOfMember_DeductsAndRefundsClassQuota()
+    {
+        var sut    = new BookingService(_uow, _bookingRepo, _sessionRepo, _subRepo, _userRepo, _auditRepo);
+        var member = CreateMember(7);
+        var today  = VietnamClock.Today;
+        var start  = DateTimeOffset.UtcNow.AddHours(4);
+        var end    = start.AddHours(1);
+
+        var session = new ClassSession
+        {
+            Id            = 20,
+            ClassId       = 1,
+            CoachId       = 3,
+            RoomId        = 1,
+            StartTime     = start,
+            EndTime       = end,
+            MaxCapacity   = 15,
+            EnrolledCount = 5,
+            Status        = SessionStatus.Scheduled,
+            Class         = new Class { Id = 1, Name = "Yoga Cơ Bản" },
+            Coach         = new User { Id = 3, FullName = "HLV Minh" },
+            Room          = new Room { Id = 1, Name = "Phòng Yoga 1" },
+        };
+        var sub = new Subscription
+        {
+            Id               = 30,
+            MemberId         = 7,
+            PlanId           = 1,
+            StartDate        = today.AddDays(-5),
+            EndDate          = today.AddDays(25),
+            RemainingClasses = 8,
+            Status           = SubscriptionStatus.Active,
+        };
+
+        _userRepo.GetByIdWithProfileAsync(7, Arg.Any<CancellationToken>()).Returns(member);
+        _sessionRepo.GetByIdForUpdateAsync(20L, Arg.Any<CancellationToken>()).Returns(session);
+        _subRepo.GetUsableForBookingAsync(7, Arg.Any<DateOnly>(), Arg.Any<CancellationToken>()).Returns(sub);
+        _subRepo.GetByIdForUpdateAsync(30L, Arg.Any<CancellationToken>()).Returns(sub);
+
+        ClassBooking? savedBooking = null;
+        await _bookingRepo.AddAsync(Arg.Do<ClassBooking>(b =>
+        {
+            b.Id           = 500;
+            b.Session      = session;
+            b.Member       = member;
+            b.Subscription = sub;
+            savedBooking   = b;
+        }), Arg.Any<CancellationToken>());
+        _bookingRepo.GetByIdWithDetailsAsync(500, Arg.Any<CancellationToken>()).Returns(_ => savedBooking);
+        _bookingRepo.GetByIdForUpdateAsync(500L, Arg.Any<CancellationToken>()).Returns(_ => savedBooking);
+
+        // 1. Lễ tân đặt lớp hộ hội viên
+        var bookRes = await sut.CreateBookingAsync(
+            new CreateBookingRequest { SessionId = 20, MemberId = 7 },
+            actorId: 2, actorRole: RoleCodes.Receptionist);
+
+        bookRes.IsSuccess.Should().BeTrue();
+        sub.RemainingClasses.Should().Be(7);
+        session.EnrolledCount.Should().Be(6);
+
+        // 2. Lễ tân hỗ trợ huỷ lớp cho hội viên -> hoàn lại 1 buổi
+        var cancelRes = await sut.CancelBookingAsync(
+            500, new CancelBookingRequest { CancelReason = "Hội viên báo bận tại quầy" },
+            actorId: 2, actorRole: RoleCodes.Receptionist);
+
+        cancelRes.IsSuccess.Should().BeTrue();
+        cancelRes.Data!.Status.Should().Be(BookingStatus.Cancelled);
+        sub.RemainingClasses.Should().Be(8);
+        session.EnrolledCount.Should().Be(5);
+    }
 }

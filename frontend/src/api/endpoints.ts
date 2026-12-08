@@ -98,6 +98,8 @@ export const membershipApi = {
     api<Subscription>(`/memberships/subscriptions/${subscriptionId}/freeze`, { method: 'POST', body }),
   unfreeze: (subscriptionId: number) =>
     api<Subscription>(`/memberships/subscriptions/${subscriptionId}/unfreeze`, { method: 'POST' }),
+  cancelSubscription: (subscriptionId: number) =>
+    api<void>(`/memberships/subscriptions/${subscriptionId}/cancel`, { method: 'POST' }),
 };
 
 export interface PaymentQuery {

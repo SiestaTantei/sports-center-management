@@ -33,21 +33,26 @@ export function MemberSearch({ onPick, inputRef, labelledBy, autoFocus = true }:
         <Search size={18} aria-hidden="true" style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }} />
         <input ref={inputRef} className="input" autoFocus={autoFocus} aria-labelledby={labelledBy} role="combobox"
           aria-expanded={items.length > 0} aria-controls={`${labelledBy}-results`} aria-activedescendant={items[idx] ? `${labelledBy}-m-${items[idx].userId}` : undefined}
-          placeholder="Gõ tên, số điện thoại hoặc email (ít nhất 2 ký tự)" value={text}
+          placeholder="Gõ tên, số điện thoại, email hoặc mã hội viên (VD: MEM…)" value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={onKey} style={{ paddingLeft: 42 }} />
       </div>
       {kw.length >= 2 && (
         <div id={`${labelledBy}-results`} role="listbox" aria-label="Kết quả tìm hội viên" style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
           {q.isLoading ? <div style={{ padding: 12 }}><SkeletonRows rows={2} /></div>
             : q.isError ? <div style={{ padding: 12 }}><ErrorBox error={q.error} /></div>
-            : !items.length ? <Empty title="Không tìm thấy hội viên" icon={<UserRound size={30} aria-hidden="true" />}><span className="small">Kiểm tra lại SĐT/email hoặc đăng ký hội viên mới.</span></Empty>
+            : !items.length ? <Empty title="Không tìm thấy hội viên" icon={<UserRound size={30} aria-hidden="true" />}><span className="small">Kiểm tra lại mã HV/SĐT/email hoặc đăng ký hội viên mới.</span></Empty>
             : items.map((u, i) => (
               <div key={u.userId} id={`${labelledBy}-m-${u.userId}`} role="option" aria-selected={i === idx}
                 onMouseEnter={() => setIdx(i)} onClick={() => onPick(u)}
                 className="row" style={{ padding: '10px 14px', cursor: 'pointer', background: i === idx ? 'var(--primary-soft)' : undefined, ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
                 <div style={{ minWidth: 0 }}>
-                  <div className="strong">{u.fullName}</div>
+                  <div className="strong">
+                    {u.fullName}
+                    {u.memberProfile?.memberCode && (
+                      <span className="mono muted small" style={{ marginLeft: 8 }}>#{u.memberProfile.memberCode}</span>
+                    )}
+                  </div>
                   <div className="small muted">{u.phone}{u.email ? ` · ${u.email}` : ''}</div>
                 </div>
               </div>
