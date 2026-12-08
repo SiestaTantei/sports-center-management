@@ -2,8 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, CalendarCheck2, CalendarDays, ClipboardList, CreditCard, Dumbbell, Home, LayoutGrid, LifeBuoy,
-  LogOut, Menu, QrCode, Receipt, Trophy, UserRound, Users, Wallet, X, type LucideIcon,
+  BarChart3, Bell, CalendarCheck2, CalendarDays, ClipboardList, CreditCard, Dumbbell, FileText, Home, LayoutGrid, LifeBuoy,
+  LogOut, Menu, QrCode, Receipt, ShieldCheck, Trophy, UserRound, Users, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi, notificationsApi } from '../api/endpoints';
@@ -37,6 +37,14 @@ function useUnreadCount(enabled: boolean) {
 }
 
 const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: NavItem[] }> = {
+  ADMIN: {
+    title: 'System Admin',
+    items: [
+      { to: '/system', label: 'Tài khoản nội bộ', icon: ShieldCheck, end: true },
+      { to: '/system/audit-logs', label: 'Nhật ký hệ thống', icon: FileText },
+      { to: '/system/profile', label: 'Tài khoản cá nhân', icon: UserRound },
+    ],
+  },
   CENTER_MANAGER: {
     title: 'Quản lý',
     items: [
@@ -51,6 +59,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
       { to: '/desk/schedule', label: 'Đặt chỗ & điểm danh', icon: CalendarCheck2 },
       { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
+      { to: '/admin/audit-logs', label: 'Nhật ký hệ thống', icon: FileText },
       { to: '/admin/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
@@ -79,7 +88,11 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
 };
 
 const ROLE_LABEL: Record<RoleCode, string> = {
-  CENTER_MANAGER: 'Quản lý trung tâm', RECEPTIONIST: 'Lễ tân', COACH: 'Huấn luyện viên', MEMBER: 'Hội viên',
+  ADMIN: 'Quản trị viên hệ thống',
+  CENTER_MANAGER: 'Quản lý trung tâm',
+  RECEPTIONIST: 'Lễ tân',
+  COACH: 'Huấn luyện viên',
+  MEMBER: 'Hội viên',
 };
 
 function useLogout() {

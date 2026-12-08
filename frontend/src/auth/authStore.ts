@@ -47,6 +47,7 @@ export function useAuth() {
 /** Trang chủ theo vai trò — đăng nhập xong vào thẳng nơi làm việc. */
 export function homeFor(role: RoleCode | undefined) {
   switch (role) {
+    case 'ADMIN': return '/system';
     case 'CENTER_MANAGER': return '/admin';
     case 'RECEPTIONIST': return '/desk';
     case 'COACH': return '/coach';

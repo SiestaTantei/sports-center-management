@@ -9,7 +9,11 @@ import { dmy, initials } from '../../lib/format';
 import type { RoleCode, UpdateMemberProfileRequest, UserResponse } from '../../api/types';
 
 const ROLE_LABEL: Record<RoleCode, string> = {
-  CENTER_MANAGER: 'Quản lý trung tâm', RECEPTIONIST: 'Lễ tân', COACH: 'Huấn luyện viên', MEMBER: 'Hội viên',
+  ADMIN: 'Quản trị viên hệ thống',
+  CENTER_MANAGER: 'Quản lý trung tâm',
+  RECEPTIONIST: 'Lễ tân',
+  COACH: 'Huấn luyện viên',
+  MEMBER: 'Hội viên',
 };
 
 const GENDER_OPTIONS = [

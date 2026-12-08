@@ -1,6 +1,6 @@
 // Kiểu dữ liệu khớp với DTO backend (ASP.NET serialize camelCase).
 
-export type RoleCode = 'CENTER_MANAGER' | 'RECEPTIONIST' | 'COACH' | 'MEMBER';
+export type RoleCode = 'ADMIN' | 'CENTER_MANAGER' | 'RECEPTIONIST' | 'COACH' | 'MEMBER';
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -551,4 +551,54 @@ export interface SupportTicket {
   resolvedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type InternalRoleCode = 'ADMIN' | 'CENTER_MANAGER' | 'COACH' | 'RECEPTIONIST';
+
+export interface InternalUser {
+  userId: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  roleCode: InternalRoleCode;
+  roleName: string;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  status: UserStatus;
+  isActive: boolean;
+  createdBy?: number | null;
+  createdByName?: string | null;
+  createdByEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  coachProfile?: CoachProfile | null;
+}
+
+export interface CreateInternalUserPayload {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  role: InternalRoleCode;
+  gender?: string;
+  dateOfBirth?: string;
+  coachProfile?: {
+    specialties?: string[];
+    experienceYears?: number;
+    bio?: string;
+    certifications?: string;
+  };
+}
+
+export interface AuditLogItem {
+  id: number;
+  actorId?: number | null;
+  actorName?: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  oldValues?: string | null;
+  newValues?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
 }

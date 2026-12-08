@@ -26,9 +26,11 @@ import CoachSchedule from './pages/coach/CoachSchedule';
 import CoachTeaching from './pages/coach/CoachTeaching';
 import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
 import CoachNotifications from './pages/coach/CoachNotifications';
+import InternalUsersPage from './pages/system/InternalUsersPage';
+import AuditLogsPage from './pages/system/AuditLogsPage';
 import NotFound from './pages/shared/NotFound';
 
-const ALL_STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'] as const;
+const ALL_STAFF = ['ADMIN', 'CENTER_MANAGER', 'RECEPTIONIST'] as const;
 
 function RootRedirect() {
   const auth = useAuth();
@@ -69,8 +71,17 @@ export const router = createBrowserRouter([
     ],
   },
   {
+    path: '/system',
+    element: <RequireRole roles={['ADMIN']}><StaffLayout /></RequireRole>,
+    children: [
+      { index: true, element: <InternalUsersPage /> },
+      { path: 'audit-logs', element: <AuditLogsPage /> },
+      { path: 'profile', element: <ProfilePage /> },
+    ],
+  },
+  {
     path: '/admin',
-    element: <RequireRole roles={['CENTER_MANAGER']}><StaffLayout /></RequireRole>,
+    element: <RequireRole roles={['CENTER_MANAGER', 'ADMIN']}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <Dashboard /> },
       { path: 'payments', element: <PaymentsPage /> },
@@ -78,6 +89,7 @@ export const router = createBrowserRouter([
       { path: 'sports', element: <SportsPage /> },
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
+      { path: 'audit-logs', element: <AuditLogsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],

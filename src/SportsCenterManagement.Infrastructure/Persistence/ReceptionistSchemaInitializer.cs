@@ -59,6 +59,89 @@ public static class ReceptionistSchemaInitializer
         );
         CREATE INDEX IF NOT EXISTS idx_support_requests_status_priority ON support_requests (status, priority, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_support_requests_member ON support_requests (member_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS notifications (
+            id          BIGSERIAL PRIMARY KEY,
+            user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+            title       VARCHAR(200) NOT NULL,
+            message     VARCHAR(1000) NOT NULL,
+            type        VARCHAR(30) NOT NULL DEFAULT 'GENERAL',
+            related_url VARCHAR(500),
+            is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            read_at     TIMESTAMPTZ
+        );
+        CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+        CREATE INDEX IF NOT EXISTS idx_notifications_user_is_read ON notifications(user_id, is_read);
+
+        CREATE TABLE IF NOT EXISTS workout_plans (
+            id          BIGSERIAL PRIMARY KEY,
+            coach_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            member_id   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+            class_id    INT REFERENCES classes(id) ON DELETE SET NULL,
+            title       VARCHAR(150) NOT NULL,
+            description VARCHAR(1000),
+            exercises   JSONB NOT NULL DEFAULT '[]'::jsonb,
+            start_date  DATE,
+            end_date    DATE,
+            status      VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+            created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_workout_plans_coach_id ON workout_plans(coach_id);
+        CREATE INDEX IF NOT EXISTS idx_workout_plans_member_id ON workout_plans(member_id);
+        CREATE INDEX IF NOT EXISTS idx_workout_plans_class_id ON workout_plans(class_id);
+        CREATE INDEX IF NOT EXISTS idx_workout_plans_status ON workout_plans(status);
+
+        CREATE TABLE IF NOT EXISTS session_results (
+            id                BIGSERIAL PRIMARY KEY,
+            session_id        BIGINT NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+            member_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            coach_id          BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            attendance_status VARCHAR(20) NOT NULL DEFAULT 'ATTENDED',
+            performance_score INT,
+            coach_feedback    VARCHAR(1000),
+            progress_note     VARCHAR(1000),
+            created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_session_results_session_member ON session_results(session_id, member_id);
+        CREATE INDEX IF NOT EXISTS idx_session_results_member_id ON session_results(member_id);
+
+        ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_code_check;
+        ALTER TABLE roles
+            ADD CONSTRAINT roles_code_check
+                CHECK (code IN ('ADMIN', 'CENTER_MANAGER', 'COACH', 'MEMBER', 'RECEPTIONIST'));
+
+        ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS created_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+        CREATE INDEX IF NOT EXISTS idx_users_created_by ON users(created_by);
+
+        INSERT INTO roles (id, code, name, description, permissions)
+        VALUES (
+            5,
+            'ADMIN',
+            'Quản trị viên hệ thống',
+            'Quản trị tối cao: tạo & quản lý tài khoản nội bộ (Admin, Manager, Coach, Receptionist) và phân quyền hệ thống',
+            '["admin:users:read", "admin:users:create", "admin:users:status", "audit:read"]'::jsonb
+        )
+        ON CONFLICT (code) DO NOTHING;
+
+        SELECT setval(pg_get_serial_sequence('roles', 'id'), GREATEST((SELECT MAX(id) FROM roles), 5));
+
+        INSERT INTO users (role_id, phone, email, password_hash, full_name, gender, status, created_by)
+        VALUES (
+            (SELECT id FROM roles WHERE code = 'ADMIN'),
+            '0900000000',
+            'admin@nexussport.vn',
+            '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi',
+            'System Super Admin',
+            'MALE',
+            'ACTIVE',
+            NULL
+        )
+        ON CONFLICT (email) DO NOTHING;
         """;
 
     public static async Task EnsureSchemaAsync(IServiceProvider services, CancellationToken ct = default)

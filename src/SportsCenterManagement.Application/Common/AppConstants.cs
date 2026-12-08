@@ -2,6 +2,7 @@ namespace SportsCenterManagement.Application.Common;
 
 public static class RoleCodes
 {
+    public const string Admin         = "ADMIN";
     public const string CenterManager = "CENTER_MANAGER";
     public const string Coach         = "COACH";
     public const string Member        = "MEMBER";

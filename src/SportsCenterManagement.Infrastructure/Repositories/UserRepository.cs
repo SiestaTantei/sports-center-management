@@ -112,4 +112,53 @@ public sealed class UserRepository(SportsCenterDbContext db)
 
         return (items, total);
     }
+
+    public async Task<Role?> GetRoleByCodeAsync(string roleCode, CancellationToken ct = default) =>
+        await Db.Roles.FirstOrDefaultAsync(r => r.Code == roleCode, ct);
+
+    public async Task<User?> GetInternalByIdWithLineageAsync(long userId, CancellationToken ct = default) =>
+        await Set
+            .Include(u => u.Role)
+            .Include(u => u.CoachProfile)
+            .Include(u => u.CreatedByUser)
+            .FirstOrDefaultAsync(u => u.Id == userId && u.Role.Code != RoleCodes.Member, ct);
+
+    public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetInternalUsersPagedAsync(
+        string? keyword, string? roleCode, string? status, long? createdBy,
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = Set
+            .Include(u => u.Role)
+            .Include(u => u.CoachProfile)
+            .Include(u => u.CreatedByUser)
+            .Where(u => u.Role.Code != RoleCodes.Member)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLower();
+            query = query.Where(u =>
+                u.FullName.ToLower().Contains(kw) ||
+                u.Phone.Contains(kw) ||
+                (u.Email != null && u.Email.ToLower().Contains(kw)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(roleCode))
+            query = query.Where(u => u.Role.Code == roleCode);
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(u => u.Status == status);
+
+        if (createdBy.HasValue)
+            query = query.Where(u => u.CreatedBy == createdBy.Value);
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
 }

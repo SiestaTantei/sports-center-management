@@ -11,6 +11,7 @@ public static class ApplicationServiceExtensions
     {
         services.AddScoped<IAuthService,       AuthService>();
         services.AddScoped<IUserService,       UserService>();
+        services.AddScoped<IAdminUserService,  AdminUserService>();
         services.AddScoped<IMembershipService, MembershipService>();
         services.AddScoped<IAuditLogService,   AuditLogService>();
 

@@ -1,13 +1,13 @@
 import { api } from './client';
 import type {
-  AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
+  AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
   CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
-  CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
-  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, Paged,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest, Subscription,
-  SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
-  UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
-  WorkoutPlanResponse,
+  CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
+  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice, MembershipOverview,
+  NotificationResponse, Paged, Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster,
+  Sport, SportUpsertRequest, Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList,
+  UpdateCoachProfileRequest, UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery,
+  UserResponse, UserStatus, WorkoutPlanResponse,
 } from './types';
 
 export const authApi = {
@@ -226,4 +226,18 @@ export const reportsApi = {
   dailyRevenue: (from: string, to: string) => api<DailyRevenue[]>('/reports/daily-revenue', { query: { from, to } }),
   occupancy: (from: string, to: string) => api<ClassOccupancy[]>('/reports/class-occupancy', { query: { from, to } }),
   membershipOverview: () => api<MembershipOverview[]>('/reports/membership-overview'),
+};
+
+export const adminUsersApi = {
+  list: (q: { keyword?: string; role?: InternalRoleCode | ''; status?: UserStatus | ''; createdBy?: number; page?: number; pageSize?: number }) =>
+    api<Paged<InternalUser>>('/admin/users', { query: { page: 1, pageSize: 20, ...q } }),
+  get: (id: number) => api<InternalUser>(`/admin/users/${id}`),
+  create: (body: CreateInternalUserPayload) => api<InternalUser>('/admin/users', { method: 'POST', body }),
+  setStatus: (id: number, status: UserStatus, reason?: string) =>
+    api<InternalUser>(`/admin/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined } }),
+};
+
+export const auditLogsApi = {
+  list: (q: { keyword?: string; action?: string; entityType?: string; page?: number; pageSize?: number }) =>
+    api<Paged<AuditLogItem>>('/audit-logs', { query: { page: 1, pageSize: 25, ...q } }),
 };
