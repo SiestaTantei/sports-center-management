@@ -4,7 +4,7 @@ import type {
   CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
   CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
   CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, Paged,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, Subscription,
+  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest, Subscription,
   SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse,
@@ -152,6 +152,11 @@ export const bookingApi = {
 
 export const catalogApi = {
   sports: () => api<Sport[]>('/sports', { auth: false }),
+  /** Danh mục bộ môn cho trang quản lý (lọc trạng thái & từ khoá). */
+  sportsAdmin: (q: { isActive?: boolean; keyword?: string }) => api<Sport[]>('/sports', { query: q }),
+  createSport: (body: SportUpsertRequest) => api<Sport>('/sports', { method: 'POST', body }),
+  updateSport: (id: number, body: SportUpsertRequest) => api<Sport>(`/sports/${id}`, { method: 'PUT', body }),
+  deactivateSport: (id: number) => api<unknown>(`/sports/${id}`, { method: 'DELETE' }),
   classes: (q: { keyword?: string; sportId?: number; status?: string; page?: number; pageSize?: number }) =>
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
   sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>

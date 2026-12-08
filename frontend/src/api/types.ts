@@ -255,7 +255,9 @@ export interface ClassItem {
   status: 'ACTIVE' | 'INACTIVE';
 }
 
-export interface Sport { sportId: number; code: string; name: string; isActive: boolean }
+export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
+
+export interface SportUpsertRequest { code?: string; name?: string; description?: string | null; isActive?: boolean }
 
 export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
 
