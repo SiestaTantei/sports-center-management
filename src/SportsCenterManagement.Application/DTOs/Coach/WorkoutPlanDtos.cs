@@ -6,6 +6,12 @@ namespace SportsCenterManagement.Application.DTOs.Coach;
 public sealed class WorkoutPlanExerciseDto
 {
     public string? DayOfWeek { get; init; }            // MON | TUE | ... hoặc "Ngày 1"
+    /// <summary>Ngày cụ thể của buổi tập. Có ngày thì buổi tập chỉ rơi đúng ngày này (dùng cho tập bù/đổi lịch).</summary>
+    public DateOnly? Date { get; init; }
+    /// <summary>Giờ bắt đầu buổi tập (VD 18:00).</summary>
+    public TimeOnly? StartTime { get; init; }
+    /// <summary>Ghi chú cho riêng buổi tập/ngày này (nghỉ lễ, tập bù, đổi phòng…).</summary>
+    public string? DayNote { get; init; }
     [Required]
     public string ExerciseName { get; init; } = default!;
     public int? Sets { get; init; }
@@ -24,6 +30,8 @@ public sealed class CreateWorkoutPlanRequest
     public string? Description { get; init; }
     public DateOnly? StartDate { get; init; }
     public DateOnly? EndDate { get; init; }
+    /// <summary>Trạng thái ban đầu (mặc định DRAFT). Gửi ACTIVE để áp dụng ngay lên lịch.</summary>
+    public string? Status { get; init; }
     public List<WorkoutPlanExerciseDto> Exercises { get; init; } = [];
 }
 
@@ -53,4 +61,26 @@ public sealed class WorkoutPlanResponse
     public string Status { get; init; } = default!;
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>Một ngày có bài tập theo giáo án (đã trải lịch theo ngày trong tuần).</summary>
+public sealed class WorkoutScheduleDayResponse
+{
+    public DateOnly Date { get; init; }
+    public string DayOfWeek { get; init; } = default!;   // MON | TUE | ...
+    public IReadOnlyList<WorkoutScheduleItemResponse> Plans { get; init; } = [];
+}
+
+/// <summary>Giáo án áp dụng trong một ngày cụ thể của lịch tập.</summary>
+public sealed class WorkoutScheduleItemResponse
+{
+    public long PlanId { get; init; }
+    public string Title { get; init; } = default!;
+    public long CoachId { get; init; }
+    public int? ClassId { get; init; }
+    /// <summary>Giờ bắt đầu buổi tập (nếu có).</summary>
+    public TimeOnly? StartTime { get; init; }
+    /// <summary>Ghi chú của buổi/ngày này (nghỉ lễ, tập bù…).</summary>
+    public string? Note { get; init; }
+    public IReadOnlyList<WorkoutPlanExerciseDto> Exercises { get; init; } = [];
 }

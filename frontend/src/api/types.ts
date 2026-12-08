@@ -343,6 +343,12 @@ export type WorkoutPlanStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
 
 export interface WorkoutPlanExercise {
   dayOfWeek?: string | null;
+  /** Ngày cụ thể (yyyy-MM-dd). Có ngày thì buổi chỉ rơi đúng ngày này (tập bù/đổi lịch). */
+  date?: string | null;
+  /** Giờ bắt đầu buổi tập, dạng "HH:mm" hoặc "HH:mm:ss". */
+  startTime?: string | null;
+  /** Ghi chú cho riêng buổi/ngày này. */
+  dayNote?: string | null;
   exerciseName: string;
   sets?: number | null;
   reps?: number | null;
@@ -372,6 +378,7 @@ export interface CreateWorkoutPlanRequest {
   description?: string | null;
   startDate?: string | null;
   endDate?: string | null;
+  status?: WorkoutPlanStatus;
   exercises: WorkoutPlanExercise[];
 }
 
@@ -437,10 +444,51 @@ export interface BulkNotificationRequest {
   relatedUrl?: string | null;
 }
 
+/** Nhóm người nhận: học viên / HLV / nhân viên (quản lý) / tất cả (quản lý). */
+export type NotificationAudience = 'MEMBERS' | 'COACHES' | 'STAFF' | 'EVERYONE';
+
+export interface NotificationRecipient {
+  userId: number;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  roleCode: string;
+}
+
+export interface StaffSendNotificationRequest {
+  recipientUserIds: number[];
+  sendToAll?: boolean;
+  audience?: NotificationAudience;
+  title: string;
+  message: string;
+  type?: string;
+  relatedUrl?: string | null;
+}
+
 export interface CoachClass {
   classId: number;
   className: string;
+  sportName: string;
+  level: string;
   memberCount: number;
+}
+
+export type WorkoutDayCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+
+/** Một ngày có bài tập theo giáo án (backend đã trải lịch theo thứ). */
+export interface WorkoutScheduleItem {
+  planId: number;
+  title: string;
+  coachId: number;
+  classId?: number | null;
+  startTime?: string | null;
+  note?: string | null;
+  exercises: WorkoutPlanExercise[];
+}
+export interface WorkoutScheduleDay {
+  date: string;
+  dayOfWeek: string;
+  plans: WorkoutScheduleItem[];
 }
 
 export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number }

@@ -36,6 +36,8 @@ function useUnreadCount(enabled: boolean) {
   return q.data ?? 0;
 }
 
+const NOTIF_PATHS = new Set(['/coach/notifications', '/desk/notifications', '/admin/notifications']);
+
 const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: NavItem[] }> = {
   CENTER_MANAGER: {
     title: 'Quản lý',
@@ -50,6 +52,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
       { to: '/desk/schedule', label: 'Đặt chỗ & điểm danh', icon: CalendarCheck2 },
       { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
+      { to: '/admin/notifications', label: 'Thông báo', icon: Bell },
       { to: '/admin/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
@@ -62,6 +65,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
       { to: '/desk', label: 'Thu tiền & Hoá đơn', icon: Wallet, end: true },
       { to: '/desk/payments', label: 'Giao dịch đã thu', icon: Receipt },
       { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
+      { to: '/desk/notifications', label: 'Thông báo', icon: Bell },
       { to: '/desk/profile', label: 'Tài khoản', icon: UserRound },
     ],
   },
@@ -69,7 +73,8 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
     title: 'HLV',
     items: [
       { to: '/coach', label: 'Lịch dạy', icon: CalendarDays, end: true },
-      { to: '/coach/teaching', label: 'Học viên & điểm danh', icon: ClipboardList },
+      { to: '/coach/roster', label: 'Lớp & học viên', icon: Users },
+      { to: '/coach/teaching', label: 'Điểm danh & kết quả', icon: ClipboardList },
       { to: '/coach/workout-plans', label: 'Kế hoạch tập', icon: Dumbbell },
       { to: '/coach/notifications', label: 'Thông báo', icon: Bell },
       { to: '/coach/profile', label: 'Tài khoản', icon: UserRound },
@@ -105,7 +110,7 @@ export function StaffLayout() {
   const role = auth.user.roleCode as Exclude<RoleCode, 'MEMBER'>;
   const nav = STAFF_NAV[role] ?? STAFF_NAV.RECEPTIONIST;
   const logout = useLogout();
-  const unread = useUnreadCount(role === 'COACH');
+  const unread = useUnreadCount(true);
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -118,7 +123,7 @@ export function StaffLayout() {
         {nav.items.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             <it.icon size={18} aria-hidden="true" /> {it.label}
-            {it.to === '/coach/notifications' && <UnreadBadge count={unread} />}
+            {NOTIF_PATHS.has(it.to) && <UnreadBadge count={unread} />}
           </NavLink>
         ))}
         <div className="sidebar-foot">

@@ -123,6 +123,8 @@ public sealed class CoachService(
             {
                 ClassId = c.ClassId,
                 ClassName = c.ClassName,
+                SportName = c.SportName,
+                Level = c.Level,
                 MemberCount = c.MemberCount,
             })
             .ToList();

@@ -71,6 +71,32 @@ public sealed class UserRepository(SportsCenterDbContext db)
             .OrderBy(u => u.FullName)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<User>> GetNotificationRecipientsAsync(
+        IReadOnlyCollection<string> roleCodes, string? keyword, int take, CancellationToken ct = default)
+    {
+        if (roleCodes.Count == 0) return [];
+
+        var roles = roleCodes.ToArray();
+        var query = Set.AsNoTracking()
+            .Include(u => u.Role)
+            .Where(u => u.Status == UserStatus.Active && roles.Contains(u.Role.Code));
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLower();
+            query = query.Where(u =>
+                u.FullName.ToLower().Contains(kw) ||
+                u.Phone.Contains(kw) ||
+                (u.Email != null && u.Email.ToLower().Contains(kw)));
+        }
+
+        var safeTake = Math.Clamp(take, 1, 5000);
+        return await query
+            .OrderBy(u => u.FullName)
+            .Take(safeTake)
+            .ToListAsync(ct);
+    }
+
     public async Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default) =>
         await Set.AnyAsync(u => u.Phone == phone, ct);
 

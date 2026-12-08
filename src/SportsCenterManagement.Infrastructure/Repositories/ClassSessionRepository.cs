@@ -64,29 +64,44 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
             .Distinct()
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount)>> GetCoachClassesAsync(
+    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, string SportName, string Level)>> GetCoachClassesAsync(
         long coachId,
         CancellationToken ct = default)
     {
-        var rows = await Set
-            .Where(s => s.CoachId == coachId)
-            .Select(s => new
+        // Gồm cả lớp HLV là HLV mặc định (chưa có buổi nào) lẫn lớp có buổi do HLV dạy,
+        // để HLV luôn thấy lớp mình phụ trách kể cả tuần không có lịch.
+        var rows = await Db.Classes
+            .Where(c => c.DefaultCoachId == coachId || c.Sessions.Any(s => s.CoachId == coachId))
+            .Select(c => new
             {
-                s.ClassId,
-                ClassName = s.Class!.Name,
-                Members = s.Bookings
+                ClassId = c.Id,
+                ClassName = c.Name,
+                SportName = c.Sport!.Name,
+                c.Level,
+                Members = c.Sessions
+                    .Where(s => s.CoachId == coachId)
+                    .SelectMany(s => s.Bookings)
                     .Where(b => b.Status != BookingStatus.Cancelled)
                     .Select(b => b.MemberId),
             })
             .ToListAsync(ct);
 
         return rows
-            .GroupBy(r => new { r.ClassId, r.ClassName })
-            .Select(g => (ClassId: g.Key.ClassId, ClassName: g.Key.ClassName ?? string.Empty,
-                MemberCount: g.SelectMany(x => x.Members).Distinct().Count()))
+            .Select(r => (ClassId: r.ClassId, ClassName: r.ClassName ?? string.Empty,
+                MemberCount: r.Members.Distinct().Count(),
+                SportName: r.SportName ?? string.Empty, Level: r.Level ?? ClassLevel.All))
             .OrderBy(x => x.ClassName)
             .ToList();
     }
+
+    public async Task<IReadOnlyList<int>> GetClassIdsForMemberAsync(
+        long memberId,
+        CancellationToken ct = default) =>
+        await Set
+            .Where(s => s.Bookings.Any(b => b.MemberId == memberId && b.Status != BookingStatus.Cancelled))
+            .Select(s => s.ClassId)
+            .Distinct()
+            .ToListAsync(ct);
 
     public async Task<(IReadOnlyList<ClassSession> Items, int TotalCount)> GetPagedAsync(
         int? classId,

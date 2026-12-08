@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Activity, CalendarCheck2, Dumbbell, MessageSquareText } from 'lucide-react';
 import { bookingsApi, coachApi } from '../../api/endpoints';
 import { Empty, ErrorBox, SkeletonRows } from '../../components/ui';
+import { exerciseMeta, groupExercisesByDay } from '../../components/WorkoutSchedule';
 import { bookingStatus, dmy, hm } from '../../lib/format';
 import type { BookingStatus } from '../../api/types';
 
@@ -24,9 +25,23 @@ export default function MemberProgress() {
           <div className="row-between"><h3>{p.title}</h3><span className="badge badge-info">{p.status}</span></div>
           <p className="muted">{p.description || 'Huấn luyện viên chưa thêm mô tả.'}</p>
           <p className="small muted">{p.startDate || 'Chưa đặt ngày bắt đầu'} – {p.endDate || 'Chưa đặt ngày kết thúc'}</p>
-          <div className="grid-auto">{p.exercises.map((e, i) => <div className="card" key={`${p.planId}-${i}`} style={{ padding: 12 }}>
-            <strong>{e.exerciseName}</strong><div className="small muted">{[e.dayOfWeek, e.sets && `${e.sets} hiệp`, e.reps && `${e.reps} lần`, e.durationMinutes && `${e.durationMinutes} phút`].filter(Boolean).join(' · ')}</div>{e.notes && <p className="small">{e.notes}</p>}
-          </div>)}</div>
+          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+            {groupExercisesByDay(p.exercises).map((g) => (
+              <div key={g.key} className="stack" style={{ ['--gap' as string]: '4px' }}>
+                <span className="eyebrow" style={{ margin: 0 }}>{g.label}</span>
+                {g.note && <span className="small" style={{ color: 'var(--warn, #9a6b00)' }}>Ghi chú: {g.note}</span>}
+                <div className="grid-auto">
+                  {g.exercises.map((e, i) => (
+                    <div className="card" key={`${p.planId}-${g.label}-${i}`} style={{ padding: 12 }}>
+                      <strong>{e.exerciseName}</strong>
+                      <div className="small muted">{exerciseMeta(e) || '—'}</div>
+                      {e.notes && <p className="small">{e.notes}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </article>)}
     </section>
     <div className="grid-auto" style={{ ['--min' as string]: '360px' }}>

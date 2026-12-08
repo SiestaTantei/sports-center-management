@@ -53,6 +53,13 @@ public sealed class WorkoutPlanService(IWorkoutPlanRepository planRepo) : IWorko
             return ServiceResult<WorkoutPlanResponse>.Failure(
                 ErrorCodes.ValidationError, "Cần chọn học viên hoặc lớp cho kế hoạch.");
 
+        var status = string.IsNullOrWhiteSpace(request.Status)
+            ? WorkoutPlanStatus.Draft
+            : request.Status.Trim().ToUpperInvariant();
+        if (status is not WorkoutPlanStatus.Draft and not WorkoutPlanStatus.Active and
+            not WorkoutPlanStatus.Completed and not WorkoutPlanStatus.Archived)
+            return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.ValidationError, "Trạng thái kế hoạch không hợp lệ.");
+
         var now = DateTimeOffset.UtcNow;
         var plan = new WorkoutPlan
         {
@@ -64,7 +71,7 @@ public sealed class WorkoutPlanService(IWorkoutPlanRepository planRepo) : IWorko
             Exercises = SerializeExercises(request.Exercises),
             StartDate = request.StartDate,
             EndDate = request.EndDate,
-            Status = WorkoutPlanStatus.Draft,
+            Status = status,
             CreatedAt = now,
             UpdatedAt = now,
         };

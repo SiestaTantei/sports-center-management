@@ -29,6 +29,7 @@ public static class ApplicationServiceExtensions
         // Coach năng lực: roster buổi học & hồ sơ mục tiêu học viên
         services.AddScoped<ICoachService, CoachService>();
         services.AddScoped<IWorkoutPlanService, WorkoutPlanService>();
+        services.AddScoped<IWorkoutScheduleService, WorkoutScheduleService>();
         services.AddScoped<ISessionResultService, SessionResultService>();
         services.AddScoped<INotificationService, NotificationService>();
 

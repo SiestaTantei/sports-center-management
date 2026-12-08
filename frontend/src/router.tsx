@@ -22,9 +22,11 @@ import Dashboard from './pages/admin/Dashboard';
 import ClassesPage from './pages/admin/ClassesPage';
 import UsersPage from './pages/admin/UsersPage';
 import CoachSchedule from './pages/coach/CoachSchedule';
+import CoachRoster from './pages/coach/CoachRoster';
 import CoachTeaching from './pages/coach/CoachTeaching';
 import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
 import CoachNotifications from './pages/coach/CoachNotifications';
+import StaffNotifications from './pages/staff/StaffNotifications';
 import NotFound from './pages/shared/NotFound';
 
 const ALL_STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'] as const;
@@ -63,6 +65,7 @@ export const router = createBrowserRouter([
       { path: 'payments', element: <PaymentsPage /> },
       { path: 'schedule', element: <SchedulePage /> },
       { path: 'support', element: <SupportRequestsPage /> },
+      { path: 'notifications', element: <StaffNotifications /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],
@@ -76,6 +79,7 @@ export const router = createBrowserRouter([
       { path: 'classes', element: <ClassesPage /> },
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
+      { path: 'notifications', element: <StaffNotifications /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],
@@ -85,6 +89,7 @@ export const router = createBrowserRouter([
     element: <RequireRole roles={['COACH']}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <CoachSchedule /> },
+      { path: 'roster', element: <CoachRoster /> },
       { path: 'teaching', element: <CoachTeaching /> },
       { path: 'workout-plans', element: <CoachWorkoutPlans /> },
       { path: 'notifications', element: <CoachNotifications /> },

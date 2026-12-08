@@ -3,11 +3,11 @@ import type {
   AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
   CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
   CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
-  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, Paged,
+  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, NotificationAudience, NotificationRecipient, Paged, StaffSendNotificationRequest,
   Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, Subscription,
   SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
-  WorkoutPlanResponse,
+  WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
 
 export const authApi = {
@@ -67,6 +67,17 @@ export const notificationsApi = {
   mine: (page = 1, pageSize = 50) => api<NotificationResponse[]>('/notifications/me', { query: { page, pageSize } }),
   unreadCount: () => api<number>('/notifications/me/unread-count'),
   markRead: (id: number) => api<NotificationResponse>(`/notifications/me/${id}/read`, { method: 'PUT' }),
+  markAllRead: () => api<number>('/notifications/me/read-all', { method: 'PUT' }),
+};
+
+/** Lễ tân/quản lý gửi thông báo cho học viên, HLV, nhân viên. */
+export const staffNotificationsApi = {
+  recipients: (audience: NotificationAudience, keyword?: string) =>
+    api<NotificationRecipient[]>('/staff-notifications/recipients', { query: { audience, keyword } }),
+  send: (body: StaffSendNotificationRequest) =>
+    api<number>('/staff-notifications/send', { method: 'POST', body }),
+  sent: (page = 1, pageSize = 50) =>
+    api<NotificationResponse[]>('/staff-notifications/sent', { query: { page, pageSize } }),
 };
 
 export const membershipApi = {
@@ -132,6 +143,12 @@ export const coachApi = {
     byMember: (memberId: number) => api<SessionResultResponse[]>(`/coach/members/${memberId}/results`),
   },
 
+  /** Lịch tập theo giáo án (đã trải theo ngày) — của chính mình / của một học viên. */
+  myWorkoutSchedule: (from: string, to: string) =>
+    api<WorkoutScheduleDay[]>('/coach/me/workout-schedule', { query: { from, to } }),
+  memberWorkoutSchedule: (memberId: number, from: string, to: string) =>
+    api<WorkoutScheduleDay[]>(`/coach/members/${memberId}/workout-schedule`, { query: { from, to } }),
+
   notifications: {
     send: (body: CreateNotificationRequest) => api<NotificationResponse>('/coach/notifications', { method: 'POST', body }),
     broadcast: (body: { title: string; message: string; type?: string; relatedUrl?: string | null }) =>
@@ -141,6 +158,7 @@ export const coachApi = {
     mine: (page = 1, pageSize = 20) => api<NotificationResponse[]>(`/coach/me/notifications`, { query: { page, pageSize } }),
     unreadCount: () => api<number>(`/coach/me/notifications/unread-count`),
     markRead: (id: number) => api<NotificationResponse>(`/coach/me/notifications/${id}/read`, { method: 'PUT' }),
+    markAllRead: () => api<number>('/coach/me/notifications/read-all', { method: 'PUT' }),
   },
 };
 

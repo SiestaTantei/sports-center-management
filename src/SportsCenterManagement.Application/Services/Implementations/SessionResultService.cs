@@ -120,19 +120,33 @@ public sealed class SessionResultService(
         var results = await resultRepo.GetByMemberAsync(memberId, ct);
         var member = await userRepo.GetByIdAsync(memberId, ct);
         var memberName = member?.FullName;
-        return ServiceResult<IReadOnlyList<SessionResultResponse>>.Success(results.Select(r => new SessionResultResponse
+
+        // Điền thời điểm buổi tập để HLV xem lại đánh giá theo từng buổi (màn "review học viên").
+        var sessionStarts = new Dictionary<long, DateTimeOffset>();
+        foreach (var sessionId in results.Select(r => r.SessionId).Distinct())
         {
-            ResultId = r.Id,
-            SessionId = r.SessionId,
-            SessionStartTime = default,
-            MemberId = r.MemberId,
-            MemberName = memberName,
-            CoachId = r.CoachId,
-            AttendanceStatus = r.AttendanceStatus,
-            PerformanceScore = r.PerformanceScore,
-            CoachFeedback = r.CoachFeedback,
-            ProgressNote = r.ProgressNote,
-            CreatedAt = r.CreatedAt,
-        }).ToList());
+            var session = await sessionRepo.GetByIdAsync(sessionId, ct);
+            if (session is not null) sessionStarts[sessionId] = session.StartTime;
+        }
+
+        var items = results
+            .Select(r => new SessionResultResponse
+            {
+                ResultId = r.Id,
+                SessionId = r.SessionId,
+                SessionStartTime = sessionStarts.TryGetValue(r.SessionId, out var start) ? start : null,
+                MemberId = r.MemberId,
+                MemberName = memberName,
+                CoachId = r.CoachId,
+                AttendanceStatus = r.AttendanceStatus,
+                PerformanceScore = r.PerformanceScore,
+                CoachFeedback = r.CoachFeedback,
+                ProgressNote = r.ProgressNote,
+                CreatedAt = r.CreatedAt,
+            })
+            .OrderByDescending(r => r.SessionStartTime ?? r.CreatedAt)
+            .ToList();
+
+        return ServiceResult<IReadOnlyList<SessionResultResponse>>.Success(items);
     }
 }

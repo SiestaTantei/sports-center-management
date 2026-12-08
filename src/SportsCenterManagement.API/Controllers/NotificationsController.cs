@@ -27,6 +27,14 @@ public sealed class NotificationsController(INotificationService notificationSer
         return OkResult(result.Data);
     }
 
+    [HttpPut("me/read-all")]
+    [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkAllRead(CancellationToken ct)
+    {
+        var result = await notificationService.MarkAllReadAsync(CurrentUserId, ct);
+        return OkResult(result.Data);
+    }
+
     [HttpPut("me/{id:long}/read")]
     [ProducesResponseType(typeof(NotificationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

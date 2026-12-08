@@ -147,4 +147,104 @@ public sealed class NotificationService(
         var count = await notifRepo.GetUnreadCountAsync(userId, ct);
         return ServiceResult<int>.Success(count);
     }
+
+    public async Task<ServiceResult<int>> MarkAllReadAsync(long userId, CancellationToken ct = default)
+    {
+        var count = await notifRepo.MarkAllReadAsync(userId, ct);
+        return ServiceResult<int>.Success(count);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<NotificationRecipientResponse>>> GetRecipientsAsync(
+        string audience, string? keyword, string senderRole, CancellationToken ct = default)
+    {
+        var roles = ResolveAudienceRoles(audience, senderRole);
+        if (roles is null)
+            return ServiceResult<IReadOnlyList<NotificationRecipientResponse>>.Failure(
+                ErrorCodes.Forbidden, "Bạn không có quyền gửi thông báo tới nhóm này.");
+
+        var users = await userRepo.GetNotificationRecipientsAsync(roles, keyword, 100, ct);
+        var items = users.Select(u => new NotificationRecipientResponse
+        {
+            UserId = u.Id,
+            FullName = u.FullName,
+            Phone = u.Phone,
+            Email = u.Email,
+            RoleCode = u.Role?.Code ?? string.Empty,
+        }).ToList();
+
+        return ServiceResult<IReadOnlyList<NotificationRecipientResponse>>.Success(items);
+    }
+
+    public async Task<ServiceResult<int>> SendToRecipientsAsync(
+        StaffSendNotificationRequest request, long senderId, string senderRole, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Message))
+            return ServiceResult<int>.Failure(ErrorCodes.ValidationError, "Tiêu đề và nội dung thông báo không được để trống.");
+        var allowedRoles = ResolveAllowedRoles(senderRole);
+        if (allowedRoles is null)
+            return ServiceResult<int>.Failure(ErrorCodes.Forbidden, "Bạn không có quyền gửi thông báo.");
+
+        List<long> recipients;
+
+        if (request.SendToAll)
+        {
+            var audienceRoles = ResolveAudienceRoles(request.Audience ?? "EVERYONE", senderRole);
+            if (audienceRoles is null)
+                return ServiceResult<int>.Failure(ErrorCodes.Forbidden, "Bạn không có quyền gửi tới nhóm này.");
+
+            var audienceUsers = await userRepo.GetNotificationRecipientsAsync(audienceRoles, null, 5000, ct);
+            recipients = audienceUsers
+                .Where(u => u.Status == UserStatus.Active && u.Id != senderId)
+                .Select(u => u.Id)
+                .Distinct()
+                .ToList();
+        }
+        else
+        {
+            if (request.RecipientUserIds.Count == 0)
+                return ServiceResult<int>.Failure(ErrorCodes.ValidationError, "Chọn ít nhất một người nhận.");
+
+            var users = await userRepo.GetByIdsAsync(request.RecipientUserIds.Distinct().ToList(), ct);
+            var allowed = allowedRoles.ToHashSet();
+            recipients = users
+                .Where(u => u.Status == UserStatus.Active && u.Role is not null && allowed.Contains(u.Role.Code))
+                .Select(u => u.Id)
+                .Distinct()
+                .ToList();
+        }
+
+        if (recipients.Count == 0)
+            return ServiceResult<int>.Failure(ErrorCodes.ValidationError, "Không có người nhận hợp lệ với quyền của bạn.");
+
+        var count = await SaveManyAsync(recipients, request.Title, request.Message, request.Type, request.RelatedUrl, senderId, ct);
+        return ServiceResult<int>.Success(count);
+    }
+
+    /// <summary>Nhóm người nhận được phép chọn theo audience; null nếu không có quyền.</summary>
+    private static string[]? ResolveAudienceRoles(string audience, string senderRole)
+    {
+        var a = (audience ?? string.Empty).Trim().ToUpperInvariant();
+        var isManager = senderRole == RoleCodes.CenterManager;
+        var isReceptionist = senderRole == RoleCodes.Receptionist;
+        if (!isManager && !isReceptionist) return null;
+
+        return a switch
+        {
+            "MEMBERS" => [RoleCodes.Member],
+            "COACHES" => [RoleCodes.Coach],
+            "STAFF" when isManager => [RoleCodes.Receptionist, RoleCodes.CenterManager],
+            "EVERYONE" or "ALL" => isManager
+                ? [RoleCodes.Member, RoleCodes.Coach, RoleCodes.Receptionist, RoleCodes.CenterManager]
+                : [RoleCodes.Member, RoleCodes.Coach],
+            _ => null,
+        };
+    }
+
+    /// <summary>Các vai trò mà người gửi được phép gửi tới.</summary>
+    private static string[]? ResolveAllowedRoles(string senderRole) => senderRole switch
+    {
+        RoleCodes.CenterManager => [RoleCodes.Member, RoleCodes.Coach, RoleCodes.Receptionist, RoleCodes.CenterManager],
+        RoleCodes.Receptionist => [RoleCodes.Member, RoleCodes.Coach],
+        _ => null,
+    };
 }

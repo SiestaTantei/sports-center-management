@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Bookings.Responses;
 using SportsCenterManagement.Application.DTOs.Coach;
 using SportsCenterManagement.Application.DTOs.Users.Responses;
@@ -14,6 +15,7 @@ namespace SportsCenterManagement.API.Controllers;
 public sealed class CoachController(
     ICoachService coachService,
     IWorkoutPlanService workoutPlanService,
+    IWorkoutScheduleService workoutScheduleService,
     ISessionResultService sessionResultService,
     INotificationService notificationService) : BaseApiController
 {
@@ -25,6 +27,14 @@ public sealed class CoachController(
     {
         var result = await coachService.GetDirectoryAsync(ct);
         return OkResult(result.Data!);
+    }
+
+    /// <summary>HLV chỉ xem kế hoạch/đánh giá của học viên thuộc lớp mình phụ trách.</summary>
+    private async Task<IActionResult?> ForbidIfNotCoachMemberAsync(long memberId, CancellationToken ct)
+    {
+        if (CurrentRoleCode != RoleCodes.Coach) return null;
+        var access = await coachService.GetMemberProfileForCoachAsync(memberId, CurrentUserId, ct);
+        return access.IsSuccess ? null : ServiceError(access.ErrorCode!, access.ErrorMessage);
     }
 
     // =========================================================================
@@ -136,7 +146,36 @@ public sealed class CoachController(
     [ProducesResponseType(typeof(IReadOnlyList<WorkoutPlanResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMemberWorkoutPlans(long memberId, CancellationToken ct)
     {
+        if (await ForbidIfNotCoachMemberAsync(memberId, ct) is { } accessError) return accessError;
         var result = await workoutPlanService.GetByMemberAsync(memberId, ct);
+        return OkResult(result.Data!);
+    }
+
+    /// <summary>Lịch tập (giáo án trải theo ngày) của một học viên — HLV xem khi mở hồ sơ học viên.</summary>
+    [HttpGet("members/{memberId:long}/workout-schedule")]
+    [Authorize(Policy = "RequireCoach")]
+    [ProducesResponseType(typeof(IReadOnlyList<WorkoutScheduleDayResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetMemberWorkoutSchedule(
+        long memberId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
+    {
+        if (await ForbidIfNotCoachMemberAsync(memberId, ct) is { } accessError) return accessError;
+        var start = from ?? VietnamClock.Today;
+        var end = to ?? start.AddDays(20);
+        var result = await workoutScheduleService.GetForMemberAsync(memberId, start, end, ct);
+        return OkResult(result.Data!);
+    }
+
+    /// <summary>Lịch tập của chính người dùng đang đăng nhập (học viên xem giáo án của mình).</summary>
+    [HttpGet("me/workout-schedule")]
+    [Authorize]
+    [ProducesResponseType(typeof(IReadOnlyList<WorkoutScheduleDayResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyWorkoutSchedule(
+        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
+    {
+        var start = from ?? VietnamClock.Today;
+        var end = to ?? start.AddDays(20);
+        var result = await workoutScheduleService.GetForMemberAsync(CurrentUserId, start, end, ct);
         return OkResult(result.Data!);
     }
 
@@ -173,6 +212,7 @@ public sealed class CoachController(
     [ProducesResponseType(typeof(IReadOnlyList<SessionResultResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMemberResults(long memberId, CancellationToken ct)
     {
+        if (await ForbidIfNotCoachMemberAsync(memberId, ct) is { } accessError) return accessError;
         var result = await sessionResultService.GetByMemberAsync(memberId, ct);
         return OkResult(result.Data!);
     }
@@ -265,6 +305,15 @@ public sealed class CoachController(
     public async Task<IActionResult> GetMyUnreadCount(CancellationToken ct)
     {
         var result = await notificationService.GetUnreadCountAsync(CurrentUserId, ct);
+        return OkResult(result.Data);
+    }
+
+    [HttpPut("me/notifications/read-all")]
+    [Authorize]
+    [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkAllMyNotificationsRead(CancellationToken ct)
+    {
+        var result = await notificationService.MarkAllReadAsync(CurrentUserId, ct);
         return OkResult(result.Data);
     }
 

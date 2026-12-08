@@ -1,20 +1,28 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck2, Clock, MapPin, Sparkles, User } from 'lucide-react';
-import { bookingsApi, membershipApi } from '../../api/endpoints';
+import { CalendarCheck2, Clock, Dumbbell, MapPin, Sparkles, User } from 'lucide-react';
+import { bookingsApi, coachApi, membershipApi } from '../../api/endpoints';
 import { ApiError } from '../../api/client';
 import type { Booking, ClassSession } from '../../api/types';
 import { SessionBoard } from '../../components/SessionBoard';
 import { CancelBookingDialog, MemberBookDialog, isBookable } from '../../components/BookingDialogs';
+import { WorkoutDayList } from '../../components/WorkoutSchedule';
 import { Badge, ErrorBox, SkeletonRows, StatusBadge } from '../../components/ui';
-import { bookingStatus, dmy, dow, hm } from '../../lib/format';
+import { addDays, bookingStatus, dmy, dow, hm, toDateOnly } from '../../lib/format';
 
 export default function MemberSchedule() {
   const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription });
   const mine = useQuery({ queryKey: ['my-bookings'], queryFn: () => bookingsApi.mine() });
   const [booking, setBooking] = useState<ClassSession>();
   const [cancelling, setCancelling] = useState<Booking>();
+
+  const scheduleFrom = toDateOnly(new Date());
+  const scheduleTo = toDateOnly(addDays(new Date(), 30));
+  const planSchedule = useQuery({
+    queryKey: ['my-workout-schedule', scheduleFrom, scheduleTo],
+    queryFn: () => coachApi.myWorkoutSchedule(scheduleFrom, scheduleTo),
+  });
 
   const noSub = sub.error instanceof ApiError && (sub.error.code === 'NO_ACTIVE_SUBSCRIPTION' || sub.error.status === 404);
   const now = Date.now();
@@ -85,6 +93,17 @@ export default function MemberSchedule() {
             ))}
           </section>
         )}
+
+      <section className="card stack" aria-labelledby="plan-schedule" style={{ ['--gap' as string]: '10px', padding: '18px 20px', marginBottom: 14 }}>
+        <div className="row-between">
+          <h2 id="plan-schedule" className="card-title"><Dumbbell size={19} /> Lịch tập theo giáo án</h2>
+          <Link to="/app/progress" className="btn btn-sm btn-ghost">Xem giáo án</Link>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>Bài tập HLV giao, trải theo từng ngày (có giờ và ghi chú) trong 30 ngày tới.</p>
+        {planSchedule.isLoading ? <SkeletonRows rows={2} />
+          : planSchedule.isError ? <ErrorBox error={planSchedule.error} onRetry={() => planSchedule.refetch()} />
+          : <WorkoutDayList days={planSchedule.data} emptyText="Chưa có bài tập nào trong 30 ngày tới." />}
+      </section>
 
       <SessionBoard
         renderAction={renderAction}

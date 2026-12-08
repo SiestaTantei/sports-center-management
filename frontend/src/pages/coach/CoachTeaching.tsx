@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarX2, Check, ClipboardList, Clock, MapPin, Star, UserRound, UserX } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarDays, CalendarX2, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, MapPin, Star, UserRound, UserX } from 'lucide-react';
 import { bookingApi, coachApi, catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { SessionRosterEntry, SessionResultResponse } from '../../api/types';
 import { addDays, dmy, dowLong, hm, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { WorkoutDayList } from '../../components/WorkoutSchedule';
 
 const bookingStatusMap: Record<string, [string, string]> = {
   BOOKED: ['Chờ điểm danh', 'warn'],
@@ -15,7 +17,7 @@ const bookingStatusMap: Record<string, [string, string]> = {
 };
 
 export default function CoachTeaching() {
-  const [weekStart] = useState(() => startOfWeek(new Date()));
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [openSessionId, setOpenSessionId] = useState<number | null>(null);
 
   const q = useQuery({
@@ -32,15 +34,27 @@ export default function CoachTeaching() {
     <main className="page">
       <div className="page-head">
         <div>
-          <h1 className="page-title">Học viên & điểm danh</h1>
-          <p className="page-sub">Tuần này · {sessions.length} buổi dạy. Chọn buổi để điểm danh và ghi kết quả.</p>
+          <h1 className="page-title">Điểm danh &amp; kết quả</h1>
+          <p className="page-sub">
+            {dmy(weekStart)} – {dmy(addDays(weekStart, 6))} · {sessions.length} buổi dạy. Chọn buổi để điểm danh và ghi kết quả.
+          </p>
+        </div>
+        <div className="row" style={{ ['--gap' as string]: '8px' }}>
+          <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} /></button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Tuần này</button>
+          <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} /></button>
         </div>
       </div>
 
       {q.isLoading ? <SkeletonRows rows={4} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : sessions.length === 0 ? (
-          <div className="card"><Empty title="Tuần này bạn không có buổi dạy nào" icon={<CalendarX2 size={36} aria-hidden="true" />} /></div>
+          <div className="card">
+            <Empty title="Tuần này bạn không có buổi dạy nào" icon={<CalendarX2 size={36} aria-hidden="true" />}>
+              <span>Bạn vẫn có thể xem các lớp và học viên mình phụ trách, kể cả khi tuần này không có buổi.</span>
+              <Link to="/coach/roster" className="btn btn-sm btn-primary" style={{ marginTop: 8 }}>Xem lớp &amp; học viên</Link>
+            </Empty>
+          </div>
         ) : (
           <div className="stack" style={{ ['--gap' as string]: '10px' }}>
             {sessions.map((s) => (
@@ -175,6 +189,13 @@ function RosterRow({ entry, sessionId, recorded, onRecord, onProfile }: {
 
 function MemberProfileDialog({ member, onClose }: { member: SessionRosterEntry; onClose: () => void }) {
   const q = useQuery({ queryKey: ['coach-member-profile', member.memberId], queryFn: () => coachApi.memberProfile(member.memberId) });
+  const scheduleQ = useQuery({
+    queryKey: ['coach-member-schedule', member.memberId],
+    queryFn: () => coachApi.memberWorkoutSchedule(
+      member.memberId,
+      toDateOnly(new Date()),
+      toDateOnly(addDays(new Date(), 30))),
+  });
   const p = q.data?.memberProfile;
 
   return (
@@ -205,6 +226,16 @@ function MemberProfileDialog({ member, onClose }: { member: SessionRosterEntry; 
                 <span className="strong">{p.medicalNotes}</span>
               </div>
             )}
+
+            <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+              <div className="row" style={{ ['--gap' as string]: '8px' }}>
+                <CalendarDays size={16} aria-hidden="true" />
+                <span className="strong">Lịch tập theo ngày</span>
+              </div>
+              {scheduleQ.isLoading ? <SkeletonRows rows={2} />
+                : scheduleQ.isError ? <ErrorBox error={scheduleQ.error} onRetry={() => scheduleQ.refetch()} />
+                : <WorkoutDayList days={scheduleQ.data} emptyText="Chưa có bài tập nào trong 30 ngày tới." />}
+            </div>
           </div>
         ) : null}
     </Dialog>

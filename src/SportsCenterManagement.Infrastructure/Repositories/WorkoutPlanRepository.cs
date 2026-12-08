@@ -19,4 +19,22 @@ public sealed class WorkoutPlanRepository(SportsCenterDbContext db)
             .Where(x => x.MemberId == memberId)
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<WorkoutPlan>> GetActiveForMemberAsync(
+        long memberId,
+        IReadOnlyCollection<int> classIds,
+        CancellationToken ct = default)
+    {
+        var query = Set.AsNoTracking().Where(x => x.Status == "ACTIVE");
+        var ids = classIds.ToArray();
+
+        query = ids.Length > 0
+            ? query.Where(x => x.MemberId == memberId || (x.ClassId != null && ids.Contains(x.ClassId.Value)))
+            : query.Where(x => x.MemberId == memberId);
+
+        return await query
+            .OrderBy(x => x.StartDate)
+            .ThenBy(x => x.CreatedAt)
+            .ToListAsync(ct);
+    }
 }

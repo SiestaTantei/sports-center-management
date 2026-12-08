@@ -11,6 +11,10 @@ public interface IUserRepository : IBaseRepository<User>
     Task<User?> GetByIdWithProfileAsync(long userId, CancellationToken ct = default);
     Task<IReadOnlyList<User>> GetActiveCoachesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<User>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
+
+    /// <summary>Tìm người nhận thông báo đang hoạt động theo (các) vai trò, có lọc từ khoá.</summary>
+    Task<IReadOnlyList<User>> GetNotificationRecipientsAsync(
+        IReadOnlyCollection<string> roleCodes, string? keyword, int take, CancellationToken ct = default);
     Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default);
     Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default);
     Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
