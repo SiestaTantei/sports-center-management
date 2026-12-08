@@ -20,4 +20,9 @@ public interface IUserRepository : IBaseRepository<User>
     Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
         string? keyword, short? roleId, string? status,
         int page, int pageSize, CancellationToken ct = default);
+    Task<Role?> GetRoleByCodeAsync(string roleCode, CancellationToken ct = default);
+    Task<User?> GetInternalByIdWithLineageAsync(long userId, CancellationToken ct = default);
+    Task<(IReadOnlyList<User> Items, int TotalCount)> GetInternalUsersPagedAsync(
+        string? keyword, string? roleCode, string? status, long? createdBy,
+        int page, int pageSize, CancellationToken ct = default);
 }

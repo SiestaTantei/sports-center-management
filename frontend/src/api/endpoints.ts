@@ -1,11 +1,12 @@
 import { api } from './client';
 import type {
-  AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
+  AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
   CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
-  CounterPaymentResult, CreateNotificationRequest, CreateSessionResultRequest, CreateUserRequest,
-  CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, Invoice, MembershipOverview, NotificationResponse, NotificationAudience, NotificationRecipient, Paged, StaffSendNotificationRequest,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, Subscription,
-  SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
+  CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
+  CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
+  MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
+  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
@@ -170,6 +171,11 @@ export const bookingApi = {
 
 export const catalogApi = {
   sports: () => api<Sport[]>('/sports', { auth: false }),
+  /** Danh mục bộ môn cho trang quản lý (lọc trạng thái & từ khoá). */
+  sportsAdmin: (q: { isActive?: boolean; keyword?: string }) => api<Sport[]>('/sports', { query: q }),
+  createSport: (body: SportUpsertRequest) => api<Sport>('/sports', { method: 'POST', body }),
+  updateSport: (id: number, body: SportUpsertRequest) => api<Sport>(`/sports/${id}`, { method: 'PUT', body }),
+  deactivateSport: (id: number) => api<unknown>(`/sports/${id}`, { method: 'DELETE' }),
   classes: (q: { keyword?: string; sportId?: number; status?: string; page?: number; pageSize?: number }) =>
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
   sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
@@ -239,4 +245,18 @@ export const reportsApi = {
   dailyRevenue: (from: string, to: string) => api<DailyRevenue[]>('/reports/daily-revenue', { query: { from, to } }),
   occupancy: (from: string, to: string) => api<ClassOccupancy[]>('/reports/class-occupancy', { query: { from, to } }),
   membershipOverview: () => api<MembershipOverview[]>('/reports/membership-overview'),
+};
+
+export const adminUsersApi = {
+  list: (q: { keyword?: string; role?: InternalRoleCode | ''; status?: UserStatus | ''; createdBy?: number; page?: number; pageSize?: number }) =>
+    api<Paged<InternalUser>>('/admin/users', { query: { page: 1, pageSize: 20, ...q } }),
+  get: (id: number) => api<InternalUser>(`/admin/users/${id}`),
+  create: (body: CreateInternalUserPayload) => api<InternalUser>('/admin/users', { method: 'POST', body }),
+  setStatus: (id: number, status: UserStatus, reason?: string) =>
+    api<InternalUser>(`/admin/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined } }),
+};
+
+export const auditLogsApi = {
+  list: (q: { keyword?: string; action?: string; entityType?: string; page?: number; pageSize?: number }) =>
+    api<Paged<AuditLogItem>>('/audit-logs', { query: { page: 1, pageSize: 25, ...q } }),
 };

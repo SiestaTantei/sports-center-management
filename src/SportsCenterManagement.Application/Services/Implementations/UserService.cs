@@ -38,6 +38,7 @@ public sealed class UserService(
             RoleCodes.Receptionist  => 2,
             RoleCodes.Coach         => 3,
             RoleCodes.Member        => 4,
+            RoleCodes.Admin         => 5,
             _                       => null,
         };
 
@@ -57,9 +58,13 @@ public sealed class UserService(
     {
         // Lễ tân chỉ được mở tài khoản hội viên; tài khoản nhân sự (COACH / RECEPTIONIST /
         // CENTER_MANAGER) chỉ Quản lý trung tâm được tạo.
-        if (actorRoleCode != RoleCodes.CenterManager && request.RoleCode != RoleCodes.Member)
+        if (actorRoleCode is not (RoleCodes.CenterManager or RoleCodes.Admin) && request.RoleCode != RoleCodes.Member)
             return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
-                "Chỉ Quản lý trung tâm được tạo tài khoản nhân sự.");
+                "Chỉ Quản trị viên / Quản lý trung tâm được tạo tài khoản nhân sự.");
+
+        if (request.RoleCode == RoleCodes.Admin && actorRoleCode != RoleCodes.Admin)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
+                "Chỉ Quản trị viên hệ thống (ADMIN) mới được tạo tài khoản ADMIN.");
 
         if (await userRepo.ExistsByPhoneAsync(request.Phone.Trim(), ct))
             return ServiceResult<UserResponse>.Failure(ErrorCodes.PhoneTaken, "Số điện thoại đã được sử dụng.");
@@ -78,7 +83,7 @@ public sealed class UserService(
         };
 
         var user = BuildUser(roleId, request.Phone, request.Email, request.Password,
-                             request.FullName, request.Gender, request.DateOfBirth);
+                             request.FullName, request.Gender, request.DateOfBirth, createdBy);
 
         if (request.RoleCode == RoleCodes.Member)
             user.MemberProfile = new MemberProfile { MemberCode = GenerateMemberCode(), UpdatedAt = user.CreatedAt };
@@ -112,7 +117,7 @@ public sealed class UserService(
 
         var password = string.IsNullOrWhiteSpace(request.Password) ? "Password@123" : request.Password;
         var user = BuildUser(4, request.Phone, request.Email, password,
-                             request.FullName, request.Gender, request.DateOfBirth);
+                             request.FullName, request.Gender, request.DateOfBirth, createdBy);
 
         user.MemberProfile = new MemberProfile
         {
@@ -373,7 +378,7 @@ public sealed class UserService(
     private static string? NullIfBlank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private User BuildUser(short roleId, string phone, string? email, string password,
-        string fullName, string? gender, DateOnly? dob)
+        string fullName, string? gender, DateOnly? dob, long? createdBy = null)
     {
         var now = DateTimeOffset.UtcNow;
         return new User
@@ -386,6 +391,7 @@ public sealed class UserService(
             Gender       = gender,
             DateOfBirth  = dob,
             Status       = UserStatus.Active,
+            CreatedBy    = createdBy,
             CreatedAt    = now,
             UpdatedAt    = now,
         };

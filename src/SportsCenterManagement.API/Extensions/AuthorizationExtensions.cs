@@ -9,8 +9,11 @@ public static class AuthorizationExtensions
         services.AddAuthorization(options =>
         {
             // Policy đơn role
+            options.AddPolicy("RequireAdmin",
+                p => p.RequireRole(RoleCodes.Admin));
+
             options.AddPolicy("RequireCenterManager",
-                p => p.RequireRole(RoleCodes.CenterManager));
+                p => p.RequireRole(RoleCodes.CenterManager, RoleCodes.Admin));
 
             options.AddPolicy("RequireCoach",
                 p => p.RequireRole(RoleCodes.Coach));
@@ -23,10 +26,10 @@ public static class AuthorizationExtensions
 
             // Policy multi-role (thường dùng)
             options.AddPolicy("RequireStaff",
-                p => p.RequireRole(RoleCodes.CenterManager, RoleCodes.Receptionist));
+                p => p.RequireRole(RoleCodes.Admin, RoleCodes.CenterManager, RoleCodes.Receptionist));
 
             options.AddPolicy("RequireStaffOrCoach",
-                p => p.RequireRole(RoleCodes.CenterManager, RoleCodes.Receptionist, RoleCodes.Coach));
+                p => p.RequireRole(RoleCodes.Admin, RoleCodes.CenterManager, RoleCodes.Receptionist, RoleCodes.Coach));
         });
 
         return services;

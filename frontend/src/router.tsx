@@ -21,15 +21,18 @@ import SchedulePage from './pages/shared/SchedulePage';
 import Dashboard from './pages/admin/Dashboard';
 import ClassesPage from './pages/admin/ClassesPage';
 import UsersPage from './pages/admin/UsersPage';
+import SportsPage from './pages/admin/SportsPage';
 import CoachSchedule from './pages/coach/CoachSchedule';
 import CoachRoster from './pages/coach/CoachRoster';
 import CoachTeaching from './pages/coach/CoachTeaching';
 import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
 import CoachNotifications from './pages/coach/CoachNotifications';
 import StaffNotifications from './pages/staff/StaffNotifications';
+import InternalUsersPage from './pages/system/InternalUsersPage';
+import AuditLogsPage from './pages/system/AuditLogsPage';
 import NotFound from './pages/shared/NotFound';
 
-const ALL_STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'] as const;
+const ALL_STAFF = ['ADMIN', 'CENTER_MANAGER', 'RECEPTIONIST'] as const;
 
 function RootRedirect() {
   const auth = useAuth();
@@ -71,15 +74,26 @@ export const router = createBrowserRouter([
     ],
   },
   {
+    path: '/system',
+    element: <RequireRole roles={['ADMIN']}><StaffLayout /></RequireRole>,
+    children: [
+      { index: true, element: <InternalUsersPage /> },
+      { path: 'audit-logs', element: <AuditLogsPage /> },
+      { path: 'profile', element: <ProfilePage /> },
+    ],
+  },
+  {
     path: '/admin',
-    element: <RequireRole roles={['CENTER_MANAGER']}><StaffLayout /></RequireRole>,
+    element: <RequireRole roles={['CENTER_MANAGER', 'ADMIN']}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <Dashboard /> },
       { path: 'payments', element: <PaymentsPage /> },
       { path: 'classes', element: <ClassesPage /> },
+      { path: 'sports', element: <SportsPage /> },
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
       { path: 'notifications', element: <StaffNotifications /> },
+      { path: 'audit-logs', element: <AuditLogsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],

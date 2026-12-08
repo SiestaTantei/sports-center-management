@@ -17,11 +17,15 @@ public class User
     public string? AvatarUrl { get; set; }
     public string? GoogleId { get; set; }               // NULL nếu chưa liên kết Google
     public string Status { get; set; } = "ACTIVE";      // ACTIVE | INACTIVE | LOCKED
+    public long? CreatedBy { get; set; }                // FK -> users.id (Admin khởi tạo tài khoản)
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
+    public bool IsActive => Status == "ACTIVE";
+
     // Navigation
     public Role Role { get; set; } = default!;
+    public User? CreatedByUser { get; set; }
     public MemberProfile? MemberProfile { get; set; }
     public CoachProfile? CoachProfile { get; set; }
     public ICollection<Subscription> Subscriptions { get; set; } = [];

@@ -9,10 +9,11 @@ import { AuthHero } from './AuthHero';
 
 // Tài khoản mẫu trong seed.sql — chỉ hiện khi chạy dev để test nhanh.
 const DEMO = [
-  { label: 'Hội viên', email: 'hung.pham@gmail.com' },
-  { label: 'Lễ tân', email: 'reception1@nexussport.vn' },
+  { label: 'Super Admin', email: 'admin@nexussport.vn' },
   { label: 'Quản lý', email: 'manager@nexussport.vn' },
+  { label: 'Lễ tân', email: 'reception1@nexussport.vn' },
   { label: 'HLV', email: 'coach.lan@nexussport.vn' },
+  { label: 'Hội viên', email: 'hung.pham@gmail.com' },
 ];
 
 // Client ID dự án Google Cloud (tương đối file google-login-test.html).

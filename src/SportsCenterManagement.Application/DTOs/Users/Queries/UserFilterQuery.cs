@@ -9,7 +9,7 @@ public sealed class UserFilterQuery
 
     public short? RoleId { get; init; }
 
-    [RegularExpression(@"^(CENTER_MANAGER|COACH|MEMBER|RECEPTIONIST)$")]
+    [RegularExpression(@"^(ADMIN|CENTER_MANAGER|COACH|MEMBER|RECEPTIONIST)$")]
     public string? RoleCode { get; init; }
 
     [RegularExpression(@"^(ACTIVE|INACTIVE|LOCKED)$")]
