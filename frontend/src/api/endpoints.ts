@@ -2,10 +2,12 @@ import { api } from './client';
 import type {
   AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
   CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
+  CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
   MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
   Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
@@ -83,6 +85,12 @@ export const staffNotificationsApi = {
 
 export const membershipApi = {
   plans: () => api<Plan[]>('/memberships/plans', { auth: false }),
+  adminPlans: (q: { page?: number; pageSize?: number; isActive?: boolean }) =>
+    api<Paged<Plan>>('/memberships/plans/paged', { query: { page: 1, pageSize: 20, ...q } }),
+  createPlan: (body: CreateMembershipPlanRequest) =>
+    api<Plan>('/memberships/plans', { method: 'POST', body }),
+  updatePlan: (id: number, body: UpdateMembershipPlanRequest) =>
+    api<Plan>(`/memberships/plans/${id}`, { method: 'PUT', body }),
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
     api<Paged<Subscription>>('/memberships/subscriptions', { query: { page: 1, pageSize: 20, ...q } }),

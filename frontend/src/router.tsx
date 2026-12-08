@@ -19,6 +19,7 @@ import SupportRequestsPage from './pages/desk/SupportRequestsPage';
 import PaymentsPage from './pages/shared/PaymentsPage';
 import SchedulePage from './pages/shared/SchedulePage';
 import Dashboard from './pages/admin/Dashboard';
+import MembershipPlansPage from './pages/admin/MembershipPlansPage';
 import ClassesPage from './pages/admin/ClassesPage';
 import UsersPage from './pages/admin/UsersPage';
 import SportsPage from './pages/admin/SportsPage';
@@ -88,6 +89,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Dashboard /> },
       { path: 'payments', element: <PaymentsPage /> },
+      { path: 'plans', element: <MembershipPlansPage /> },
       { path: 'classes', element: <ClassesPage /> },
       { path: 'sports', element: <SportsPage /> },
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },

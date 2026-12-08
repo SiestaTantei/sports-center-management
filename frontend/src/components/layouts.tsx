@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3, Bell, CalendarCheck2, CalendarDays, ClipboardList, CreditCard, Dumbbell, FileText, Home, LayoutGrid, LifeBuoy,
-  LogOut, Menu, QrCode, Receipt, ShieldCheck, Trophy, UserRound, Users, Wallet, X, type LucideIcon,
+  LogOut, Menu, Package, QrCode, Receipt, ShieldCheck, Trophy, UserRound, Users, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi, notificationsApi } from '../api/endpoints';
@@ -52,6 +52,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, { title: string; items: Nav
     items: [
       { to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true },
       { to: '/admin/payments', label: 'Giao dịch & hoàn tiền', icon: Receipt },
+      { to: '/admin/plans', label: 'Gói thành viên', icon: Package },
       { to: '/admin/sports', label: 'Bộ môn', icon: Trophy },
       { to: '/admin/classes', label: 'Lớp học & lịch', icon: CalendarDays },
       { to: '/admin/members', label: 'Hội viên', icon: Users },

@@ -118,6 +118,24 @@ export interface Plan {
   isActive: boolean;
 }
 
+export interface CreateMembershipPlanRequest {
+  code: string;
+  name: string;
+  description?: string | null;
+  durationDays: number;
+  maxClasses?: number | null;
+  price: number;
+}
+
+export interface UpdateMembershipPlanRequest {
+  name?: string;
+  description?: string | null;
+  durationDays?: number;
+  maxClasses?: number;
+  price?: number;
+  isActive?: boolean;
+}
+
 export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
 
 export interface Subscription {
