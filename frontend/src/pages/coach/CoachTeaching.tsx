@@ -166,16 +166,16 @@ function RosterRow({ entry, sessionId, recorded, onRecord, onProfile }: {
         </div>
       </div>
       <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap' }}>
-        {pending && (
-          <>
-            <button type="button" className="btn btn-sm btn-primary" disabled={checkIn.isPending} onClick={() => checkIn.mutate()}>
-              {checkIn.isPending ? <Spinner /> : <Check size={15} aria-hidden="true" />} Có mặt
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" disabled={noShow.isPending} onClick={() => noShow.mutate()}>
-              {noShow.isPending ? <Spinner /> : <UserX size={15} aria-hidden="true" />} Vắng
-            </button>
-          </>
-        )}
+        <>
+          <button type="button" className="btn btn-sm btn-primary" aria-pressed={entry.status === 'ATTENDED'}
+            disabled={checkIn.isPending || entry.status === 'ATTENDED'} onClick={() => checkIn.mutate()}>
+            {checkIn.isPending ? <Spinner /> : <Check size={15} aria-hidden="true" />} Có mặt
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={entry.status === 'NO_SHOW'}
+            disabled={noShow.isPending || entry.status === 'NO_SHOW'} onClick={() => noShow.mutate()}>
+            {noShow.isPending ? <Spinner /> : <UserX size={15} aria-hidden="true" />} Vắng
+          </button>
+        </>
         <button type="button" className="btn btn-sm btn-ghost" onClick={onProfile}>
           <UserRound size={15} aria-hidden="true" /> Hồ sơ
         </button>

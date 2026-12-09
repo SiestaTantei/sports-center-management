@@ -34,9 +34,17 @@ export default function MemberSchedule() {
     return m;
   }, [mine.data]);
 
-  const upcoming = useMemo(() => (mine.data?.items ?? [])
-    .filter((b) => b.status === 'BOOKED' && new Date(b.sessionStartTime).getTime() > now)
-    .sort((a, b) => a.sessionStartTime.localeCompare(b.sessionStartTime)), [mine.data, now]);
+  // Lịch đã đặt + trạng thái điểm danh (giữ cả buổi đã qua để hội viên biết mình đã được điểm danh chưa).
+  const myBookings = useMemo(() => {
+    const items = (mine.data?.items ?? []).filter((b) => b.status !== 'CANCELLED');
+    const future = items
+      .filter((b) => new Date(b.sessionStartTime).getTime() > now)
+      .sort((a, b) => a.sessionStartTime.localeCompare(b.sessionStartTime));
+    const past = items
+      .filter((b) => new Date(b.sessionStartTime).getTime() <= now)
+      .sort((a, b) => b.sessionStartTime.localeCompare(a.sessionStartTime));
+    return [...future, ...past];
+  }, [mine.data, now]);
 
   const renderAction = (s: ClassSession) => {
     const b = bySession.get(s.sessionId);
@@ -71,26 +79,34 @@ export default function MemberSchedule() {
 
       {mine.isLoading ? <SkeletonRows rows={2} />
         : mine.isError ? <ErrorBox error={mine.error} onRetry={() => mine.refetch()} />
-        : upcoming.length > 0 && (
+        : myBookings.length > 0 && (
           <section className="card stack" aria-labelledby="da-dat" style={{ ['--gap' as string]: '10px', padding: '18px 20px' }}>
-            <h2 id="da-dat" className="card-title">Lịch đã đặt <span className="muted small">({upcoming.length})</span></h2>
-            {upcoming.map((b) => (
-              <div key={b.bookingId} className="row" style={{ ['--gap' as string]: '12px 14px', paddingTop: 10, borderTop: '1px solid var(--line-soft)' }}>
-                <div style={{ width: 56, flex: 'none', borderRadius: 12, background: 'var(--primary-soft)', padding: '6px 0', textAlign: 'center' }}>
-                  <div className="small strong" style={{ color: 'var(--primary)' }}>{dow(b.sessionStartTime)}</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>{new Date(b.sessionStartTime).getDate()}</div>
-                </div>
-                <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                  <div className="strong">{b.className}</div>
-                  <div className="small muted row" style={{ ['--gap' as string]: '2px 12px' }}>
-                    <span><Clock size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {dmy(b.sessionStartTime)} · {hm(b.sessionStartTime)} – {hm(b.sessionEndTime)}</span>
-                    <span><MapPin size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {b.roomName}</span>
-                    <span><User size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {b.coachName}</span>
+            <h2 id="da-dat" className="card-title">Lịch đã đặt &amp; điểm danh <span className="muted small">({myBookings.length})</span></h2>
+            {myBookings.map((b) => {
+              const started = new Date(b.sessionStartTime).getTime() <= now;
+              return (
+                <div key={b.bookingId} className="row" style={{ ['--gap' as string]: '12px 14px', paddingTop: 10, borderTop: '1px solid var(--line-soft)' }}>
+                  <div style={{ width: 56, flex: 'none', borderRadius: 12, background: 'var(--primary-soft)', padding: '6px 0', textAlign: 'center' }}>
+                    <div className="small strong" style={{ color: 'var(--primary)' }}>{dow(b.sessionStartTime)}</div>
+                    <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>{new Date(b.sessionStartTime).getDate()}</div>
+                  </div>
+                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                    <div className="strong">{b.className}</div>
+                    <div className="small muted row" style={{ ['--gap' as string]: '2px 12px' }}>
+                      <span><Clock size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {dmy(b.sessionStartTime)} · {hm(b.sessionStartTime)} – {hm(b.sessionEndTime)}</span>
+                      <span><MapPin size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {b.roomName}</span>
+                      <span><User size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {b.coachName}</span>
+                    </div>
+                  </div>
+                  <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
+                    <StatusBadge map={bookingStatus} value={b.status} />
+                    {b.status === 'BOOKED' && !started && (
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCancelling(b)}>Huỷ chỗ</button>
+                    )}
                   </div>
                 </div>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCancelling(b)}>Huỷ chỗ</button>
-              </div>
-            ))}
+              );
+            })}
           </section>
         )}
 
