@@ -211,20 +211,20 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
           <div className="field">
             <label className="label">Học viên (trong lớp bạn dạy)</label>
             {memberId != null ? (
-              <div className="row-between" style={{ padding: '10px 12px', border: '1px solid var(--primary)', borderRadius: 10, background: 'var(--primary-soft)' }}>
+              <div className="row-between" style={{ padding: '12px 12px', border: '1px solid var(--primary)', borderRadius: 10, background: 'var(--primary-soft)' }}>
                 <span className="strong">{memberName}</span>
                 <button type="button" className="icon-btn" aria-label="Bỏ chọn" onClick={() => { setMemberId(null); setMemberName(''); }}>
                   <X size={16} />
                 </button>
               </div>
             ) : (
-              <div className="stack" style={{ ['--gap' as string]: '6px' }}>
-                <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
+              <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
                   <select className="select" style={{ maxWidth: 220 }} value={filterClassId} onChange={(e) => setFilterClassId(e.target.value)}>
                     <option value="">Lọc: tất cả lớp tôi dạy</option>
                     {classes.map((c) => <option key={c.classId} value={c.classId}>{c.className} ({c.memberCount})</option>)}
                   </select>
-                  <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap', flex: '1 1 180px' }}>
+                  <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap', flex: '1 1 180px' }}>
                     <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
                     <input className="input" placeholder="Tìm theo tên/SĐT" value={search} onChange={(e) => setSearch(e.target.value)} />
                   </div>
@@ -259,13 +259,13 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
 
         <div className="field">
           <label className="label" htmlFor="wp-desc">Mô tả</label>
-          <textarea id="wp-desc" className="input" style={{ height: 'auto', minHeight: 60, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="wp-desc" className="input" style={{ height: 'auto', minHeight: 60, paddingTop: 12, paddingBottom: 12 }}
             value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
 
         {/* Buổi tập theo ngày */}
         <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-          <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '6px' }}>
+          <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
             <span className="label" style={{ margin: 0 }}>Buổi tập theo ngày *</span>
             <span className="small muted">Mỗi buổi có ngày, giờ và ghi chú riêng (nghỉ lễ / tập bù / đổi lịch)</span>
           </div>
@@ -301,9 +301,9 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                     placeholder="VD: nghỉ lễ, tập bù cho thứ 2, đổi phòng…" />
                 </div>
 
-                <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+                <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                   {s.exercises.map((ex, ei) => (
-                    <div key={ei} className="card" style={{ padding: 10, display: 'grid', gap: 8, gridTemplateColumns: '1.5fr .7fr .7fr .9fr auto', alignItems: 'end' }}>
+                    <div key={ei} className="card" style={{ padding: 12, display: 'grid', gap: 8, gridTemplateColumns: '1.5fr .7fr .7fr .9fr auto', alignItems: 'end' }}>
                       <div className="field">
                         <label className="label" style={{ fontSize: 12 }}>Tên bài</label>
                         <input className="input" value={ex.name} onChange={(ev) => patchExercise(s.id, ei, { name: ev.target.value })} placeholder="Squat" />

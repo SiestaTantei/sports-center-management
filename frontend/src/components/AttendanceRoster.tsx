@@ -94,7 +94,7 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
         <button type="button" className="btn btn-primary" onClick={onClose}>Xong</button>
       </>}>
       {session && (
-        <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+        <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <div className="small muted row" style={{ ['--gap' as string]: '4px 14px' }}>
             <span><Clock size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {dow(session.startTime)} {dmy(session.startTime)} · {hm(session.startTime)} – {hm(session.endTime)}</span>
             <span><MapPin size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {session.roomName}</span>
@@ -120,7 +120,7 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
                 {active.map((b) => {
                   const busy = busyId === b.bookingId || checkAll.isPending;
                   return (
-                    <li key={b.bookingId} className="row" style={{ padding: '10px 2px', borderTop: '1px solid var(--line-soft)', ['--gap' as string]: '10px 12px' }}>
+                    <li key={b.bookingId} className="row" style={{ padding: '12px 2px', borderTop: '1px solid var(--line-soft)', ['--gap' as string]: '10px 12px' }}>
                       <span className="avatar avatar-soft" style={{ width: 34, height: 34, fontSize: 12 }}>{initials(b.memberName)}</span>
                       <div style={{ flex: '1 1 160px', minWidth: 0 }}>
                         <div className="strong">{b.memberName}</div>
@@ -133,7 +133,7 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
                       {!canAttendance && <StatusBadge map={bookingStatus} value={b.status} />}
                       {canCancel && beforeStart && b.status === 'BOOKED' ? (
                         confirmCancel === b.bookingId ? (
-                          <span className="row" style={{ ['--gap' as string]: '6px' }}>
+                          <span className="row" style={{ ['--gap' as string]: '8px' }}>
                             <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => act.mutate({ id: b.bookingId, action: 'cancel' })}>
                               {busy && <Spinner />} Xác nhận huỷ
                             </button>

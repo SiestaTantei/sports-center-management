@@ -31,7 +31,7 @@ export default function Dashboard() {
 
   const s = summary.data;
   const kpis = s ? [
-    { label: 'Doanh thu hôm nay', value: vnd(s.revenueToday) },
+    { label: 'Doanh thu hôm nay', value: vnd(s.revenueToday), hero: true },
     { label: `Doanh thu tháng ${today.getMonth() + 1}`, value: vnd(s.revenueThisMonth), note: `${s.paidTransactionsThisMonth} giao dịch đã thanh toán` },
     { label: 'Gói đang hoạt động', value: num(s.activeSubscriptions), note: `trên ${num(s.totalMembers)} hội viên` },
     { label: 'Sắp hết hạn (7 ngày)', value: num(s.expiringIn7Days), note: s.expiringIn7Days ? 'Nên nhắc gia hạn' : 'Không có', warn: s.expiringIn7Days > 0 },
@@ -54,19 +54,19 @@ export default function Dashboard() {
       </div>
 
       {summary.isError ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
-        <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 14 }}>
+        <div className="grid-auto" style={{ ['--min' as string]: '200px', gap: 16 }}>
           {summary.isLoading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={104} />)
             : kpis.map((k) => {
               const body = (
                 <>
                   <span className="small strong muted">{k.label}</span>
-                  <span style={{ fontSize: 26, fontWeight: 800 }}>{k.value}</span>
-                  {k.note && <span className="small" style={{ color: k.warn ? 'var(--warn)' : 'var(--muted)', fontWeight: k.warn ? 700 : 400 }}>{k.note}</span>}
+                  <span className="kpi-value">{k.value}</span>
+                  {k.note && <span className="small" style={{ color: k.warn ? 'var(--warn)' : k.hero ? 'var(--forest-muted)' : 'var(--muted)', fontWeight: k.warn ? 700 : 400 }}>{k.note}</span>}
                 </>
               );
               return k.to
-                ? <Link key={k.label} to={k.to} className="card stack" style={{ padding: 18, ['--gap' as string]: '4px', textDecoration: 'none', color: 'inherit' }}>{body}</Link>
-                : <div key={k.label} className="card stack" style={{ padding: 18, ['--gap' as string]: '4px' }}>{body}</div>;
+                ? <Link key={k.label} to={k.to} className={`card stack kpi${k.hero ? ' kpi-hero' : ''}`} style={{ padding: 16, ['--gap' as string]: '4px', textDecoration: 'none', color: 'inherit' }}>{body}</Link>
+                : <div key={k.label} className={`card stack kpi${k.hero ? ' kpi-hero' : ''}`} style={{ padding: 16, ['--gap' as string]: '4px' }}>{body}</div>;
             })}
         </div>
       )}
@@ -76,7 +76,7 @@ export default function Dashboard() {
       </section>
 
       <div className="split">
-        <section className="main card stack" aria-labelledby="lap-day" style={{ ['--gap' as string]: '14px' }}>
+        <section className="main card stack" aria-labelledby="lap-day" style={{ ['--gap' as string]: '16px' }}>
           <h2 id="lap-day" className="card-title">Tỷ lệ lấp đầy buổi học (±7 ngày)</h2>
           {occ.isLoading ? <SkeletonRows rows={4} />
             : occ.isError ? <ErrorBox error={occ.error} onRetry={() => occ.refetch()} />
@@ -84,10 +84,10 @@ export default function Dashboard() {
             : [...occ.data].sort((a, b) => b.fillRatePercent - a.fillRatePercent).slice(0, 8).map((o) => {
               const pct = Math.round(o.fillRatePercent);
               return (
-                <div key={o.sessionId} className="stack" style={{ ['--gap' as string]: '6px' }}>
+                <div key={o.sessionId} className="stack" style={{ ['--gap' as string]: '8px' }}>
                   <div className="row-between small" style={{ flexWrap: 'nowrap' }}>
                     <span style={{ minWidth: 0 }}><strong>{o.className}</strong> <span className="muted">· {dow(o.startTime)} {dmy(o.startTime).slice(0, 5)} {hm(o.startTime)}</span>
-                      {o.sessionStatus === 'CANCELLED' && <span className="badge badge-danger" style={{ marginLeft: 6 }}>Huỷ</span>}</span>
+                      {o.sessionStatus === 'CANCELLED' && <span className="badge badge-danger" style={{ marginLeft: 8 }}>Huỷ</span>}</span>
                     <span className="strong nowrap mono">{o.enrolledCount}/{o.maxCapacity} · {pct}%</span>
                   </div>
                   <div className="bar" style={{ height: 10 }}><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
@@ -97,9 +97,9 @@ export default function Dashboard() {
         </section>
 
         <section className="side card card-tight" aria-labelledby="goi-tq">
-          <h2 id="goi-tq" className="card-title" style={{ padding: '14px 14px 4px' }}>Gói theo trạng thái</h2>
-          {overview.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={4} /></div>
-            : overview.isError ? <div style={{ padding: 14 }}><ErrorBox error={overview.error} /></div>
+          <h2 id="goi-tq" className="card-title" style={{ padding: '16px 16px 4px' }}>Gói theo trạng thái</h2>
+          {overview.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={4} /></div>
+            : overview.isError ? <div style={{ padding: 16 }}><ErrorBox error={overview.error} /></div>
             : (
               <div className="table-wrap">
                 <table className="table">
@@ -107,7 +107,7 @@ export default function Dashboard() {
                   <tbody>
                     {overview.data?.map((o) => (
                       <tr key={o.planCode}>
-                        <th scope="row" style={{ textAlign: 'left', fontWeight: 600, padding: 14 }}>{o.planName}<div className="small muted">{o.planCode}</div></th>
+                        <th scope="row" style={{ textAlign: 'left', fontWeight: 700, padding: 16 }}>{o.planName}<div className="small muted">{o.planCode}</div></th>
                         <td className="num strong">{o.activeSubscriptions}</td>
                         <td className="num">{o.pendingSubscriptions}</td>
                         <td className="num">{o.expiredSubscriptions}</td>
@@ -174,14 +174,14 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
       </div>
 
       {loading ? <Skeleton h={260} /> : error ? <ErrorBox error={error} onRetry={onRetry} /> : (
-        <div role="img" aria-label={`Biểu đồ cột chồng doanh thu ${days} ngày, tổng ${vnd(grand)}. Mở bảng số liệu để xem chi tiết.`} style={{ display: 'flex', gap: 10 }}>
+        <div role="img" aria-label={`Biểu đồ cột chồng doanh thu ${days} ngày, tổng ${vnd(grand)}. Mở bảng số liệu để xem chi tiết.`} style={{ display: 'flex', gap: 12 }}>
           <div aria-hidden="true" className="small muted mono" style={{ width: 52, flex: 'none', height: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right' }}>
             {ticks.map((t) => <span key={t} style={{ lineHeight: '1px' }}>{short(t)}</span>)}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ position: 'relative', height: 240 }} onMouseLeave={() => setHover(-1)}>
               <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                {ticks.map((t, i) => <div key={t} style={{ height: 1, background: i === ticks.length - 1 ? 'var(--field)' : '#eef0ed' }} />)}
+                {ticks.map((t, i) => <div key={t} style={{ height: 1, background: i === ticks.length - 1 ? 'var(--line)' : '#eef2f7' }} />)}
               </div>
               <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))`, gap: days > 14 ? 3 : 12 }}>
                 {data.map((d, i) => {
@@ -189,7 +189,7 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
                   return (
                     <div key={d.key} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={0}
                       aria-label={`${dmy(d.d)}: ${vnd(d.total)}`}
-                      style={{ height: '100%', display: 'flex', flexDirection: 'column-reverse', gap: 2, borderRadius: 6, background: hover === i ? '#f2f5f0' : undefined, outline: 'none' }}>
+                      style={{ height: '100%', display: 'flex', flexDirection: 'column-reverse', gap: 2, borderRadius: 6, background: hover === i ? 'var(--primary-soft)' : undefined, outline: 'none' }}>
                       {SERIES.map((s, j) => d.values[j] > 0 && (
                         <div key={s.key} title={`${dmy(d.d)} · ${s.label}: ${vnd(d.values[j])}`}
                           style={{ flex: 'none', height: `${(d.values[j] / max) * 100}%`, background: s.color, borderRadius: j === top ? '4px 4px 0 0' : 0 }} />
@@ -199,7 +199,7 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
                 })}
               </div>
             </div>
-            <div aria-hidden="true" className="small muted" style={{ display: 'grid', gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))`, gap: days > 14 ? 3 : 12, textAlign: 'center', marginTop: 6 }}>
+            <div aria-hidden="true" className="small muted chart-x" style={{ display: 'grid', gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))`, gap: days > 14 ? 3 : 12, textAlign: 'center', marginTop: 8 }}>
               {data.map((d, i) => <span key={d.key}>{days > 14 && i % 5 !== 0 && i !== days - 1 ? '' : dmy(d.d).slice(0, 5)}</span>)}
             </div>
           </div>

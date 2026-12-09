@@ -62,10 +62,6 @@ public sealed class UserService(
             return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
                 "Chỉ Quản trị viên / Quản lý trung tâm được tạo tài khoản nhân sự.");
 
-        if (request.RoleCode == RoleCodes.Admin && actorRoleCode != RoleCodes.Admin)
-            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
-                "Chỉ Quản trị viên hệ thống (ADMIN) mới được tạo tài khoản ADMIN.");
-
         if (await userRepo.ExistsByPhoneAsync(request.Phone.Trim(), ct))
             return ServiceResult<UserResponse>.Failure(ErrorCodes.PhoneTaken, "Số điện thoại đã được sử dụng.");
 

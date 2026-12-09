@@ -204,11 +204,11 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
           <>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
               <span className="label" id="sd-days">Các thứ trong tuần</span>
-              <div className="row" style={{ ['--gap' as string]: '6px' }} role="group" aria-labelledby="sd-days">
+              <div className="row" style={{ ['--gap' as string]: '8px' }} role="group" aria-labelledby="sd-days">
                 {WEEK_DAYS.map((d) => (
                   <button key={d.v} type="button" className="chip" aria-pressed={days.includes(d.v)} onClick={() => toggleDay(d.v)}>{d.l}</button>
                 ))}
-                <span className="muted small" style={{ marginLeft: 6 }}>Nhanh:</span>
+                <span className="muted small" style={{ marginLeft: 8 }}>Nhanh:</span>
                 {DAY_PRESETS.map((p) => (
                   <button key={p.l} type="button" className="btn btn-sm btn-ghost" onClick={() => setDays(p.days)}>{p.l}</button>
                 ))}
@@ -221,7 +221,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
             <div className="field">
               <label className="label" htmlFor="sd-to">Đến ngày</label>
               <input id="sd-to" className="input" type="date" min={fromDate} value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              <div className="row" style={{ ['--gap' as string]: '6px' }}>
+              <div className="row" style={{ ['--gap' as string]: '8px' }}>
                 {RANGE_PRESETS.map((w) => (
                   <button key={w} type="button" className="btn btn-sm btn-ghost"
                     onClick={() => setToDate(toDateOnly(addDays(atTime(fromDate, '00:00'), w * 7 - 1)))}>{w} tuần</button>
@@ -281,7 +281,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
       </div>
 
       {/* ── Xem trước ─────────────────────────────────────────────────── */}
-      <section aria-live="polite" aria-label="Xem trước lịch" className="stack" style={{ ['--gap' as string]: '10px' }}>
+      <section aria-live="polite" aria-label="Xem trước lịch" className="stack" style={{ ['--gap' as string]: '12px' }}>
         {problems.length > 0 ? (
           cls && <p className="hint" style={{ margin: 0 }}>{problems[0]}</p>
         ) : preview.isError && bodyKey === JSON.stringify(body) ? (
@@ -298,7 +298,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
             <div className="stack" style={{ ['--gap' as string]: '8px' }}>
               <div className="alert alert-danger"><AlertTriangle size={18} aria-hidden="true" /><span>{singleItem.message}</span></div>
               {singleItem.result === 'COACH_CONFLICT' && freeCoaches.length > 0 && (
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   <span className="small muted">HLV đang rảnh:</span>
                   {freeCoaches.map((r) => (
                     <button key={r.coach.userId} type="button" className="btn btn-sm btn-outline" onClick={() => setCoachId(String(r.coach.userId))}>
@@ -308,7 +308,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
                 </div>
               )}
               {singleItem.result === 'ROOM_CONFLICT' && freeRooms.length > 0 && (
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   <span className="small muted">Phòng đang trống:</span>
                   {freeRooms.map((r) => (
                     <button key={r.roomId} type="button" className="btn btn-sm btn-outline" onClick={() => pickRoom(String(r.roomId))}>

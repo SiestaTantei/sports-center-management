@@ -146,8 +146,8 @@ export default function MembershipPlansPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách gói thành viên">
-        {plans.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={5} /></div>
-          : plans.isError ? <div style={{ padding: 14 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
+        {plans.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
+          : plans.isError ? <div style={{ padding: 16 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
             : rows.length === 0 ? (
               <Empty title="Chưa có gói thành viên phù hợp">
                 <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
@@ -157,7 +157,7 @@ export default function MembershipPlansPage() {
             ) : (
               <>
                 <div className="table-wrap">
-                  <table className="table" style={{ minWidth: 780 }}>
+                  <table className="table">
                     <thead><tr>
                       <th>Gói</th><th className="num">Mức phí</th><th>Thời hạn</th>
                       <th>Số buổi</th><th>Trạng thái</th><th className="right">Thao tác</th>
@@ -171,7 +171,7 @@ export default function MembershipPlansPage() {
                             {plan.description && <div className="small muted">{plan.description}</div>}
                           </td>
                           <td className="num strong">{vnd(plan.price)}</td>
-                          <td><span className="row" style={{ ['--gap' as string]: '6px' }}><CalendarDays size={15} /> {plan.durationDays} ngày</span></td>
+                          <td><span className="row" style={{ ['--gap' as string]: '8px' }}><CalendarDays size={15} /> {plan.durationDays} ngày</span></td>
                           <td>{plan.maxClasses == null ? 'Không giới hạn' : plan.maxClasses + ' buổi'}</td>
                           <td><Badge tone={plan.isActive ? 'success' : 'neutral'}>{plan.isActive ? 'Đang mở bán' : 'Đã ngừng bán'}</Badge></td>
                           <td className="right nowrap">
@@ -193,7 +193,7 @@ export default function MembershipPlansPage() {
                   </table>
                 </div>
                 {pagination && pagination.totalPages > 1 && (
-                  <div style={{ padding: '8px 14px 14px' }}>
+                  <div style={{ padding: '8px 16px 16px' }}>
                     <Pager page={page} totalPages={pagination.totalPages} onPage={setPage} />
                   </div>
                 )}

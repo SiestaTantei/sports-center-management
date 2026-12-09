@@ -70,7 +70,7 @@ export default function InternalUsersPage() {
         <div>
           <h1 className="page-title">Quản lý Tài khoản Nội bộ</h1>
           <p className="page-sub">
-            Đang đăng nhập với quyền <strong>ADMIN</strong>: <strong>{auth.user.fullName}</strong> (#{auth.user.userId}) · Mọi Admin mới được tạo tự động kế thừa toàn quyền quản trị.
+            Tạo &amp; quản lý tài khoản nhân sự (Quản lý, HLV, Lễ tân) · đang đăng nhập: <strong>{auth.user.fullName}</strong> (#{auth.user.userId}).
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -117,14 +117,14 @@ export default function InternalUsersPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách tài khoản nội bộ">
-        {list.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={5} /></div>
-          : list.isError ? <div style={{ padding: 14 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+        {list.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
+          : list.isError ? <div style={{ padding: 16 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
           : !list.data?.items.length ? (
             <Empty title="Không có tài khoản nội bộ khớp bộ lọc" icon={<ShieldCheck size={36} aria-hidden="true" />} />
           ) : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 940 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Tài khoản</th>
@@ -146,7 +146,7 @@ export default function InternalUsersPage() {
                       return (
                         <tr key={u.userId}>
                           <td>
-                            <div className="row" style={{ ['--gap' as string]: '10px', flexWrap: 'nowrap' }}>
+                            <div className="row" style={{ ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                               <span className="avatar avatar-soft" style={{ width: 34, height: 34, fontSize: 12 }}>
                                 {initials(u.fullName)}
                               </span>
@@ -181,7 +181,7 @@ export default function InternalUsersPage() {
                           <td>
                             {u.createdBy ? (
                               <div className="small">
-                                <div className="strong">{u.createdByName ?? `Admin #${u.createdBy}`}</div>
+                                <div className="strong">{u.createdByName ?? `#${u.createdBy}`}</div>
                                 {u.createdByEmail && <div className="muted">{u.createdByEmail}</div>}
                               </div>
                             ) : (
@@ -219,7 +219,7 @@ export default function InternalUsersPage() {
                   </tbody>
                 </table>
               </div>
-              <div style={{ padding: '8px 14px 14px' }}>
+              <div style={{ padding: '8px 16px 16px' }}>
                 <Pager page={page} totalPages={list.data.pagination.totalPages} onPage={setPage} />
               </div>
             </>
@@ -294,7 +294,7 @@ function CreateInternalUserDialog({
   onCreated: (u: InternalUser) => void;
 }) {
   const toast = useToast();
-  const [role, setRole] = useState<InternalRoleCode>('ADMIN');
+  const [role, setRole] = useState<InternalRoleCode>('COACH');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -417,9 +417,9 @@ function CreateInternalUserDialog({
         </div>
 
         {role === 'COACH' && (
-          <div className="stack" style={{ ['--gap' as string]: '10px', padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+          <div className="stack" style={{ ['--gap' as string]: '12px', padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
             <span className="strong small">Hồ sơ Huấn luyện viên (Lưu nguyên tử 1-1 cùng Transaction với Users)</span>
-            <div className="row" style={{ ['--gap' as string]: '10px' }}>
+            <div className="row" style={{ ['--gap' as string]: '12px' }}>
               <div className="field" style={{ flex: '2 1 200px' }}>
                 <label className="label" htmlFor="cp-spec">Chuyên môn (cách nhau dấu phẩy)</label>
                 <input id="cp-spec" className="input" value={specialtiesText} onChange={(e) => setSpecialtiesText(e.target.value)} placeholder="VD: Yoga, Pilates, HIIT" />

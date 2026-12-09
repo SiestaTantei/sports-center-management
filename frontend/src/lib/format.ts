@@ -42,8 +42,8 @@ type Tone = 'success' | 'warn' | 'danger' | 'info' | 'neutral' | 'lime';
 export const paymentStatus: Record<PaymentStatus, [string, Tone]> = {
   PENDING: ['Chờ thanh toán', 'warn'],
   PAID: ['Đã thanh toán', 'success'],
-  FAILED: ['Đã huỷ / thất bại', 'neutral'],
-  REFUNDED: ['Đã hoàn tiền', 'danger'],
+  FAILED: ['Thất bại', 'danger'],
+  REFUNDED: ['Đã hoàn tiền', 'neutral'],
 };
 export const subscriptionStatus: Record<SubscriptionStatus, [string, Tone]> = {
   PENDING_PAYMENT: ['Chờ thanh toán', 'warn'],
@@ -54,8 +54,8 @@ export const subscriptionStatus: Record<SubscriptionStatus, [string, Tone]> = {
 };
 
 export const bookingStatus: Record<BookingStatus, [string, Tone]> = {
-  BOOKED: ['Đã đặt chỗ', 'info'],
-  ATTENDED: ['Đã điểm danh', 'success'],
+  BOOKED: ['Đã đặt', 'info'],
+  ATTENDED: ['Đã tham gia', 'success'],
   CANCELLED: ['Đã huỷ', 'neutral'],
   NO_SHOW: ['Vắng mặt', 'danger'],
 };

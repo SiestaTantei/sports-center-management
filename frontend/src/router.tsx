@@ -95,6 +95,7 @@ export const router = createBrowserRouter([
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
       { path: 'notifications', element: <StaffNotifications /> },
+      { path: 'internal-users', element: <InternalUsersPage /> },
       { path: 'audit-logs', element: <AuditLogsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },

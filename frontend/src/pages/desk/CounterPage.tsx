@@ -100,12 +100,12 @@ export default function CounterPage() {
       </div>
 
       <div className="split">
-        <section className="main card stack" aria-label="Biểu mẫu thu tiền" style={{ ['--gap' as string]: '22px' }}>
+        <section className="main card stack" aria-label="Biểu mẫu thu tiền" style={{ ['--gap' as string]: '24px' }}>
           {/* 1. Hội viên */}
           <div className="field">
             <span className="label" id="lbl-member">1. Hội viên</span>
             {member ? (
-              <div className="row" style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
+              <div className="row" style={{ padding: '12px 16px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft">{initials(member.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="strong">
@@ -138,12 +138,12 @@ export default function CounterPage() {
           <fieldset style={{ border: 0, margin: 0, padding: 0 }} disabled={!member}>
             <legend className="label" style={{ marginBottom: 8 }}>2. Gói tập</legend>
             {pendingSub ? (
-              <div className="row-between" style={{ padding: '12px 14px', borderRadius: 12, border: '2px solid var(--primary)', background: 'var(--primary-soft)' }}>
+              <div className="row-between" style={{ padding: '12px 16px', borderRadius: 12, border: '2px solid var(--primary)', background: 'var(--primary-soft)' }}>
                 <span><strong>{pendingSub.planName}</strong> · đơn đang chờ #{pendingSub.subscriptionId}</span>
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPendingSub(undefined)}>Chọn gói khác</button>
               </div>
             ) : plans.isLoading ? <SkeletonRows rows={2} /> : (
-              <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 10 }}>
+              <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 12 }}>
                 {activePlans.map((p) => (
                   <button key={p.planId} type="button" className="choice" aria-pressed={p.planId === planId} onClick={() => setPlanId(p.planId)}>
                     <span className="strong">{p.name}</span>
@@ -163,7 +163,7 @@ export default function CounterPage() {
             <div className="row" style={{ ['--gap' as string]: '8px' }}>
               {METHODS.map((m) => (
                 <button key={m.v} type="button" className="choice" aria-pressed={method === m.v} onClick={() => setMethod(m.v)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, fontWeight: 600 }}>
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, fontWeight: 700 }}>
                   <m.icon size={18} aria-hidden="true" /> {m.label}
                 </button>
               ))}
@@ -192,13 +192,13 @@ export default function CounterPage() {
           ))}
 
           {/* Tổng kết + xác nhận */}
-          <div className="row-between" style={{ padding: 18, borderRadius: 12, background: 'var(--forest)', color: '#f4f5f1' }}>
-            <div className="row" style={{ ['--gap' as string]: '28px' }}>
-              <div><div className="small" style={{ color: 'var(--forest-muted)' }}>Cần thu</div><div style={{ fontSize: 26, fontWeight: 800 }}>{vnd(due)}</div></div>
+          <div className="row-between" style={{ padding: 16, borderRadius: 12, background: 'var(--forest)', color: '#f4f5f1' }}>
+            <div className="row" style={{ ['--gap' as string]: '32px' }}>
+              <div><div className="small" style={{ color: 'var(--forest-muted)' }}>Cần thu</div><div style={{ fontSize: 24, fontWeight: 700 }}>{vnd(due)}</div></div>
               {method === 'CASH' && receivedText && (
                 <div aria-live="polite">
                   <div className="small" style={{ color: 'var(--forest-muted)' }}>{cashShort ? 'Còn thiếu' : 'Tiền thối'}</div>
-                  <div style={{ fontSize: 26, fontWeight: 800, color: cashShort ? '#ffb4a9' : 'var(--lime)' }}>{vnd(Math.abs(change))}</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: cashShort ? '#ffb4a9' : 'var(--lime)' }}>{vnd(Math.abs(change))}</div>
                 </div>
               )}
             </div>
@@ -219,17 +219,17 @@ export default function CounterPage() {
           <button type="button" className="btn btn-primary" onClick={reset} autoFocus>Thu đơn tiếp theo</button>
         </>}>
         {result && (
-          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
-            <div className="row" style={{ ['--gap' as string]: '10px' }}>
+          <div className="stack" style={{ ['--gap' as string]: '12px' }}>
+            <div className="row" style={{ ['--gap' as string]: '12px' }}>
               <CheckCircle2 size={28} color="var(--primary)" aria-hidden="true" />
               <span><strong>{result.invoice.invoiceNumber}</strong> · {result.payment.memberName}</span>
             </div>
-            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 16px' }}>
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px' }}>
               <dt className="muted">Gói</dt><dd className="right strong" style={{ margin: 0 }}>{result.payment.planName}</dd>
               <dt className="muted">Hiệu lực</dt><dd className="right strong" style={{ margin: 0 }}>{dmy(result.payment.subscriptionStartDate)} – {dmy(result.payment.subscriptionEndDate)}</dd>
               <dt className="muted">Đã thu</dt><dd className="right strong" style={{ margin: 0 }}>{vnd(result.payment.amount)}</dd>
               {result.changeAmount != null && <>
-                <dt className="strong">Tiền thối</dt><dd className="right" style={{ margin: 0, fontSize: 22, fontWeight: 800, color: 'var(--primary)' }}>{vnd(result.changeAmount)}</dd>
+                <dt className="strong">Tiền thối</dt><dd className="right" style={{ margin: 0, fontSize: 24, fontWeight: 700, color: 'var(--primary)' }}>{vnd(result.changeAmount)}</dd>
               </>}
             </dl>
           </div>

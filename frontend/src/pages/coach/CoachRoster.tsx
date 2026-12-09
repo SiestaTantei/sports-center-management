@@ -71,7 +71,7 @@ export default function CoachRoster() {
         </div>
       </div>
 
-      <section className="stack" style={{ ['--gap' as string]: '10px' }}>
+      <section className="stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row-between">
           <h2 className="strong">Lớp tôi phụ trách</h2>
           {classesQ.isFetching && <span className="small muted">Đang tải…</span>}
@@ -97,8 +97,8 @@ export default function CoachRoster() {
           )}
       </section>
 
-      <section className="card stack" style={{ ['--gap' as string]: '12px', marginTop: 14 }}>
-        <div className="row-between" style={{ ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+      <section className="card stack" style={{ ['--gap' as string]: '12px', marginTop: 16 }}>
+        <div className="row-between" style={{ ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
           <div>
             <h2 className="strong">{selectedClass ? `Học viên · ${selectedClass.className}` : 'Học viên của tôi'}</h2>
             <p className="small muted" style={{ margin: 0 }}>
@@ -107,7 +107,7 @@ export default function CoachRoster() {
                 : 'Tìm theo tên, số điện thoại hoặc email trong các lớp bạn dạy.'}
             </p>
           </div>
-          <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap', flex: '1 1 220px', maxWidth: 340 }}>
+          <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap', flex: '1 1 220px', maxWidth: 340 }}>
             <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
             <input className="input" placeholder="Tìm học viên…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
@@ -141,11 +141,11 @@ function ClassCard({ active, title, subtitle, count, onClick }: {
   return (
     <button type="button" onClick={onClick} className="stack" style={{
       ['--gap' as string]: '4px', textAlign: 'left', font: 'inherit', cursor: 'pointer', width: '100%',
-      padding: 14, borderRadius: 12,
+      padding: 16, borderRadius: 12,
       border: active ? '2px solid var(--primary)' : '1px solid var(--line-soft)',
       background: active ? 'var(--primary-soft)' : '#fff',
     }}>
-      <span className="strong" style={{ fontSize: 15 }}>{title}</span>
+      <span className="strong" style={{ fontSize: 16 }}>{title}</span>
       {subtitle && <span className="small muted">{subtitle}</span>}
       {count != null && (
         <span className="small"><Users size={12} aria-hidden="true" style={{ verticalAlign: -2 }} /> {count} học viên</span>
@@ -161,16 +161,16 @@ function MemberRow({ member, onOpen }: { member: UserResponse; onOpen: () => voi
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       className="row-between" style={{
         padding: 12, borderRadius: 10, border: '1px solid var(--line-soft)', background: '#fff',
-        ['--gap' as string]: '10px', flexWrap: 'wrap', textAlign: 'left', font: 'inherit', cursor: 'pointer', width: '100%',
+        ['--gap' as string]: '12px', flexWrap: 'wrap', textAlign: 'left', font: 'inherit', cursor: 'pointer', width: '100%',
       }}>
-      <div className="row" style={{ ['--gap' as string]: '10px', minWidth: 0 }}>
+      <div className="row" style={{ ['--gap' as string]: '12px', minWidth: 0 }}>
         <span className="avatar avatar-soft" style={{ width: 36, height: 36, fontSize: 12 }}>{initials(member.fullName)}</span>
         <div style={{ minWidth: 0 }}>
           <div className="strong">{member.fullName}</div>
           <div className="small muted">{member.phone}{member.email ? ` · ${member.email}` : ''}</div>
         </div>
       </div>
-      <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
+      <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
         {p?.fitnessGoal && <Badge tone="info">{goalLabel[p.fitnessGoal] ?? p.fitnessGoal}</Badge>}
         {p?.experienceLevel && <Badge tone="neutral">{levelLabel[p.experienceLevel] ?? p.experienceLevel}</Badge>}
         <span className="small strong" style={{ color: 'var(--primary)' }}>Xem hồ sơ →</span>
@@ -181,7 +181,7 @@ function MemberRow({ member, onOpen }: { member: UserResponse; onOpen: () => voi
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="field" style={{ padding: '10px 12px', borderRadius: 10, background: '#f7f8f5' }}>
+    <div className="field" style={{ padding: '12px 12px', borderRadius: 10, background: '#f7f8f5' }}>
       <span className="eyebrow">{label}</span>
       <span className="strong" style={{ fontSize: 18 }}>{value}</span>
     </div>
@@ -294,7 +294,7 @@ function MemberDetailDialog({ member, onClose }: { member: UserResponse; onClose
                   : plansQ.isError ? <ErrorBox error={plansQ.error} onRetry={() => plansQ.refetch()} />
                   : plans.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Chưa có kế hoạch nào cho học viên này.</p>
                   : (
-                    <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+                    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                       {plans.map((plan) => <PlanRow key={plan.planId} plan={plan} />)}
                     </div>
                   )}
@@ -335,7 +335,7 @@ function MemberDetailDialog({ member, onClose }: { member: UserResponse; onClose
 
 function PlanRow({ plan }: { plan: WorkoutPlanResponse }) {
   return (
-    <div className="row-between" style={{ padding: '8px 10px', borderRadius: 8, background: '#f7f8f5', ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
+    <div className="row-between" style={{ padding: '8px 12px', borderRadius: 8, background: '#f7f8f5', ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0 }}>
         <span className="strong">{plan.title}</span>
         <span className="small muted"> · {plan.exercises.length} bài tập</span>
@@ -349,10 +349,10 @@ function ReviewRow({ review }: { review: SessionResultResponse }) {
   const when = review.sessionStartTime ?? review.createdAt;
   const stars = review.performanceScore != null ? `${'★'.repeat(review.performanceScore)}${'☆'.repeat(5 - review.performanceScore)}` : null;
   return (
-    <div className="stack" style={{ padding: 10, borderRadius: 10, border: '1px solid var(--line-soft)', ['--gap' as string]: '4px' }}>
+    <div className="stack" style={{ padding: 12, borderRadius: 10, border: '1px solid var(--line-soft)', ['--gap' as string]: '4px' }}>
       <div className="row-between" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
         <span className="small strong">{dmyhm(when)}</span>
-        <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
+        <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
           <StatusBadge map={attendanceMap} value={review.attendanceStatus} />
           {stars && <span className="small" style={{ color: '#c98a15', letterSpacing: 1 }} aria-label={`${review.performanceScore}/5`}>{stars}</span>}
         </div>
@@ -421,7 +421,7 @@ function MemberNotificationDialog({ member, onClose }: { member: UserResponse; o
         </div>
         <div className="field">
           <label className="label" htmlFor="mn-message">Nội dung *</label>
-          <textarea id="mn-message" className="input" style={{ height: 'auto', minHeight: 90, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="mn-message" className="input" style={{ height: 'auto', minHeight: 90, paddingTop: 12, paddingBottom: 12 }}
             value={message} onChange={(e) => setMessage(e.target.value)} />
         </div>
       </form>

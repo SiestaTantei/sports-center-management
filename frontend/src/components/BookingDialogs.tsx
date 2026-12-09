@@ -19,7 +19,7 @@ function invalidateBookingData(qc: ReturnType<typeof useQueryClient>) {
 
 function SessionSummary({ s }: { s: { className: string; startTime: string; endTime: string; roomName: string; coachName: string } }) {
   return (
-    <div className="stack" style={{ ['--gap' as string]: '4px', padding: '12px 14px', borderRadius: 12, background: 'var(--surface-2)' }}>
+    <div className="stack" style={{ ['--gap' as string]: '4px', padding: '12px 16px', borderRadius: 12, background: 'var(--surface-2)' }}>
       <span className="strong" style={{ fontSize: 16 }}>{s.className}</span>
       <span className="small muted row" style={{ ['--gap' as string]: '4px 12px' }}>
         <span><Clock size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {dow(s.startTime)} {dmy(s.startTime)} · {hm(s.startTime)} – {hm(s.endTime)}</span>
@@ -131,13 +131,13 @@ export function DeskBookDialog({ session, initialMember, onClose }: { session?: 
         </button>
       </>}>
       {session && (
-        <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+        <div className="stack" style={{ ['--gap' as string]: '16px' }}>
           <SessionSummary s={session} />
           <p className="small muted" style={{ margin: 0 }}>Còn <strong>{session.availableSlots}</strong> / {session.maxCapacity} chỗ trống.</p>
           <div className="field">
             <span className="label" id="lbl-book-member">Hội viên</span>
             {member ? (
-              <div className="row" style={{ padding: '10px 14px', borderRadius: 12, border: '2px solid var(--primary)', background: 'var(--primary-soft)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
+              <div className="row" style={{ padding: '12px 16px', borderRadius: 12, border: '2px solid var(--primary)', background: 'var(--primary-soft)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft">{initials(member.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="strong">{member.fullName}</div>

@@ -40,14 +40,14 @@ export default function AuditLogsPage() {
       </div>
 
       <section className="card card-tight" aria-label="Bảng nhật ký hệ thống">
-        {logs.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={6} /></div>
-          : logs.isError ? <div style={{ padding: 14 }}><ErrorBox error={logs.error} onRetry={() => logs.refetch()} /></div>
+        {logs.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={6} /></div>
+          : logs.isError ? <div style={{ padding: 16 }}><ErrorBox error={logs.error} onRetry={() => logs.refetch()} /></div>
           : !logs.data?.items.length ? (
             <Empty title="Không có bản ghi nhật ký phù hợp" icon={<FileText size={36} aria-hidden="true" />} />
           ) : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 880 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Thời gian</th>
@@ -75,7 +75,7 @@ export default function AuditLogsPage() {
                   </tbody>
                 </table>
               </div>
-              <div style={{ padding: '8px 14px 14px' }}>
+              <div style={{ padding: '8px 16px 16px' }}>
                 <Pager page={page} totalPages={logs.data.pagination.totalPages} onPage={setPage} />
               </div>
             </>

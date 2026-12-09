@@ -10,8 +10,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 
 /// <summary>
 /// Quản lý &amp; Tạo tài khoản nội bộ (ADMIN, CENTER_MANAGER, COACH, RECEPTIONIST).
-/// Phân quyền dựa thuần tuý trên vai trò ADMIN (Role-based, không hardcode UserId) ⇒ đảm bảo tính kế thừa đệ quy:
-/// Admin A tạo Admin B → Admin B đăng nhập nhận claim Role=ADMIN → Admin B có toàn quyền tạo Admin C, Manager, Coach.
+/// Quyền quản trị được giao cho CENTER_MANAGER (role ADMIN trong DB vẫn giữ nguyên quyền tương đương).
+/// Phân quyền dựa thuần tuý trên role (không hardcode UserId) ⇒ mọi Manager/Admin mới tạo đều kế thừa đủ quyền.
 /// </summary>
 public sealed class AdminUserService(
     IUnitOfWork         unitOfWork,
@@ -33,11 +33,11 @@ public sealed class AdminUserService(
         string actorRoleCode,
         CancellationToken ct = default)
     {
-        // 1. Defense-in-depth RBAC: chặn tuyệt đối mọi role không phải ADMIN (403 Forbidden)
-        if (!string.Equals(actorRoleCode, RoleCodes.Admin, StringComparison.Ordinal))
+        // 1. Defense-in-depth RBAC: chỉ ADMIN / CENTER_MANAGER (403 Forbidden với role khác)
+        if (!CanManageInternalUsers(actorRoleCode))
             return ServiceResult<InternalUserResponse>.Failure(
                 ErrorCodes.Forbidden,
-                "Chỉ Quản trị viên hệ thống (ADMIN) mới có quyền tạo tài khoản nội bộ.");
+                "Chỉ Quản lý trung tâm / Quản trị viên mới có quyền tạo tài khoản nội bộ.");
 
         // 2. Chuẩn hoá & kiểm tra Role hợp lệ (hỗ trợ cả alias "MANAGER" -> "CENTER_MANAGER")
         var normalizedRole = NormalizeInternalRoleCode(request.Role);
@@ -150,9 +150,9 @@ public sealed class AdminUserService(
         string actorRoleCode,
         CancellationToken ct = default)
     {
-        if (!string.Equals(actorRoleCode, RoleCodes.Admin, StringComparison.Ordinal))
+        if (!CanManageInternalUsers(actorRoleCode))
             return ServiceResult<PagedResult<InternalUserResponse>>.Failure(
-                ErrorCodes.Forbidden, "Chỉ Quản trị viên hệ thống (ADMIN) mới có quyền xem danh sách tài khoản nội bộ.");
+                ErrorCodes.Forbidden, "Chỉ Quản lý trung tâm / Quản trị viên mới có quyền xem danh sách tài khoản nội bộ.");
 
         string? normalizedRole = null;
         if (!string.IsNullOrWhiteSpace(query.Role))
@@ -177,9 +177,9 @@ public sealed class AdminUserService(
         string actorRoleCode,
         CancellationToken ct = default)
     {
-        if (!string.Equals(actorRoleCode, RoleCodes.Admin, StringComparison.Ordinal))
+        if (!CanManageInternalUsers(actorRoleCode))
             return ServiceResult<InternalUserResponse>.Failure(
-                ErrorCodes.Forbidden, "Chỉ Quản trị viên hệ thống (ADMIN) mới có quyền truy cập.");
+                ErrorCodes.Forbidden, "Chỉ Quản lý trung tâm / Quản trị viên mới có quyền truy cập.");
 
         var user = await userRepo.GetInternalByIdWithLineageAsync(userId, ct);
         return user is null
@@ -194,14 +194,14 @@ public sealed class AdminUserService(
         string actorRoleCode,
         CancellationToken ct = default)
     {
-        if (!string.Equals(actorRoleCode, RoleCodes.Admin, StringComparison.Ordinal))
+        if (!CanManageInternalUsers(actorRoleCode))
             return ServiceResult<InternalUserResponse>.Failure(
-                ErrorCodes.Forbidden, "Chỉ Quản trị viên hệ thống (ADMIN) mới có quyền khoá/mở khoá tài khoản nội bộ.");
+                ErrorCodes.Forbidden, "Chỉ Quản lý trung tâm / Quản trị viên mới có quyền khoá/mở khoá tài khoản nội bộ.");
 
         // Chặn tuyệt đối Admin tự khoá hoặc tự vô hiệu hoá chính mình
         if (targetUserId == actorId)
             return ServiceResult<InternalUserResponse>.Failure(
-                ErrorCodes.Forbidden, "Admin không được phép tự khoá hoặc tự vô hiệu hoá tài khoản của chính mình.");
+                ErrorCodes.Forbidden, "Không được tự khoá hoặc tự vô hiệu hoá tài khoản của chính mình.");
 
         var user = await userRepo.GetInternalByIdWithLineageAsync(targetUserId, ct);
         if (user is null)
@@ -232,6 +232,10 @@ public sealed class AdminUserService(
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>Quản lý trung tâm đảm nhận toàn bộ chức năng quản trị; ADMIN (còn trong DB) giữ quyền tương đương.</summary>
+    private static bool CanManageInternalUsers(string actorRoleCode) =>
+        actorRoleCode is RoleCodes.CenterManager or RoleCodes.Admin;
 
     private static string? NormalizeInternalRoleCode(string? input)
     {

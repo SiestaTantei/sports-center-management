@@ -120,7 +120,7 @@ export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[
       {days.map((d) => {
         const date = parseDateOnly(d.date);
         return (
-          <div key={d.date} className="stack" style={{ ['--gap' as string]: '6px', padding: 10, border: '1px solid var(--line-soft)', borderRadius: 10 }}>
+          <div key={d.date} className="stack" style={{ ['--gap' as string]: '8px', padding: 12, border: '1px solid var(--line-soft)', borderRadius: 10 }}>
             <div className="row-between" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
               <span className="small strong">
                 <CalendarDays size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {dowLong(date)} · {dmy(d.date)}
@@ -128,8 +128,8 @@ export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[
               <span className="small muted">{d.plans.length} buổi</span>
             </div>
             {d.plans.map((p, idx) => (
-              <div key={`${p.planId}-${idx}-${d.date}`} className="stack" style={{ ['--gap' as string]: '3px' }}>
-                <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div key={`${p.planId}-${idx}-${d.date}`} className="stack" style={{ ['--gap' as string]: '4px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {p.startTime && (
                     <span className="badge badge-info" style={{ fontSize: 12 }}>
                       <Clock size={11} aria-hidden="true" style={{ verticalAlign: -1 }} /> {formatTime(p.startTime)}

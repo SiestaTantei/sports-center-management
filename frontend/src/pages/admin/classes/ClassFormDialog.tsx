@@ -208,7 +208,7 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
 
         <div className="field">
           <span className="label" id="cf-dur">Thời lượng mỗi buổi *</span>
-          <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap' }} role="group" aria-labelledby="cf-dur">
+          <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }} role="group" aria-labelledby="cf-dur">
             {DURATIONS.map((d) => (
               <button key={d} type="button" className="chip" aria-pressed={duration === d} onClick={() => set('duration', String(d))}>{d}′</button>
             ))}

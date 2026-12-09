@@ -29,26 +29,26 @@ export default function InvoicePage() {
 
 export function InvoiceDocument({ inv }: { inv: Invoice }) {
   return (
-    <article className="card stack" aria-labelledby="inv-title" style={{ ['--gap' as string]: '24px', padding: 'clamp(20px, 4vw, 40px)' }}>
+    <article className="card stack" aria-labelledby="inv-title" style={{ ['--gap' as string]: '24px', padding: 'clamp(24px, 4vw, 48px)' }}>
       <header className="row-between" style={{ alignItems: 'flex-start' }}>
-        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+        <div className="row" style={{ ['--gap' as string]: '12px' }}>
           <BrandMark dark size={36} />
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>Nexus Sports Center</div>
+            <div style={{ fontWeight: 700, fontSize: 18 }}>Nexus Sports Center</div>
             <div className="small muted">Hoá đơn dịch vụ thể thao</div>
           </div>
         </div>
         <div className="right">
-          <h1 id="inv-title" style={{ fontSize: 26, fontWeight: 800, letterSpacing: '0.04em' }}>HOÁ ĐƠN</h1>
+          <h1 id="inv-title" style={{ fontSize: 24, fontWeight: 700, letterSpacing: '0.04em' }}>HOÁ ĐƠN</h1>
           <div className="strong">{inv.invoiceNumber}</div>
           <div className="small muted">Ngày xuất: {dmyhm(inv.issuedAt)}</div>
         </div>
       </header>
 
-      <div className="grid-auto" style={{ ['--min' as string]: '220px', padding: 18, borderRadius: 12, background: 'var(--surface-2)' }}>
+      <div className="grid-auto" style={{ ['--min' as string]: '220px', padding: 16, borderRadius: 12, background: 'var(--surface-2)' }}>
         <div className="stack" style={{ ['--gap' as string]: '2px' }}>
           <span className="eyebrow">Khách hàng</span>
-          <strong style={{ fontSize: 17 }}>{inv.customer.fullName}</strong>
+          <strong style={{ fontSize: 18 }}>{inv.customer.fullName}</strong>
           {inv.customer.phone && <span>{inv.customer.phone}</span>}
           {inv.customer.email && <span>{inv.customer.email}</span>}
           {inv.customer.memberCode && <span className="muted">Mã hội viên: {inv.customer.memberCode}</span>}
@@ -62,7 +62,7 @@ export function InvoiceDocument({ inv }: { inv: Invoice }) {
       </div>
 
       <div className="table-wrap">
-        <table className="table" style={{ minWidth: 560 }}>
+        <table className="table">
           <thead><tr style={{ borderBottom: '2px solid var(--ink)' }}><th>Gói dịch vụ</th><th>Thời hạn</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th></tr></thead>
           <tbody>
             {inv.lineItems.map((li, i) => (
@@ -84,8 +84,8 @@ export function InvoiceDocument({ inv }: { inv: Invoice }) {
       <dl style={{ margin: '0 0 0 auto', width: '100%', maxWidth: 320, display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px' }}>
         <dt className="muted">Tạm tính</dt><dd className="right" style={{ margin: 0 }}>{vnd(inv.subtotal)}</dd>
         <dt className="muted">Giảm giá</dt><dd className="right" style={{ margin: 0 }}>{vnd(inv.discountAmount)}</dd>
-        <dt className="strong" style={{ fontSize: 17, paddingTop: 10, borderTop: '1px solid var(--line)' }}>Tổng cộng</dt>
-        <dd className="right" style={{ margin: 0, fontSize: 22, fontWeight: 800, paddingTop: 10, borderTop: '1px solid var(--line)' }}>{vnd(inv.totalAmount)}</dd>
+        <dt className="strong" style={{ fontSize: 18, paddingTop: 12, borderTop: '1px solid var(--line)' }}>Tổng cộng</dt>
+        <dd className="right" style={{ margin: 0, fontSize: 24, fontWeight: 700, paddingTop: 12, borderTop: '1px solid var(--line)' }}>{vnd(inv.totalAmount)}</dd>
       </dl>
 
       <footer className="small muted" style={{ paddingTop: 16, borderTop: '1px dashed var(--field)' }}>

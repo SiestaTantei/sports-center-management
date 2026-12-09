@@ -61,13 +61,13 @@ export default function MembersPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách hội viên">
-        {list.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={5} /></div>
-          : list.isError ? <div style={{ padding: 14 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+        {list.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
+          : list.isError ? <div style={{ padding: 16 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
           : !list.data?.items.length ? <Empty title="Không tìm thấy hội viên phù hợp" />
           : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 820 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Mã HV</th>
@@ -83,7 +83,7 @@ export default function MembersPage() {
                       <tr key={u.userId}>
                         <td className="mono strong">{u.memberProfile?.memberCode ?? `#${u.userId}`}</td>
                         <td>
-                          <div className="row" style={{ ['--gap' as string]: '10px', flexWrap: 'nowrap' }}>
+                          <div className="row" style={{ ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                             <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
                             <div>
                               <div className="strong">{u.fullName}</div>
@@ -115,7 +115,7 @@ export default function MembersPage() {
                   </tbody>
                 </table>
               </div>
-              <div style={{ padding: '8px 14px 14px' }}>
+              <div style={{ padding: '8px 16px 16px' }}>
                 <Pager page={page} totalPages={list.data.pagination.totalPages} onPage={setPage} />
               </div>
             </>
@@ -411,7 +411,7 @@ function MemberDetailDialog({
                 </Link>
               </div>
             ) : subs.data.items.map((s) => (
-              <div key={s.subscriptionId} className="row-between" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
+              <div key={s.subscriptionId} className="row-between" style={{ padding: '12px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
                 <div>
                   <div className="row" style={{ ['--gap' as string]: '8px' }}>
                     <span className="strong">{s.planName}</span>
@@ -430,7 +430,7 @@ function MemberDetailDialog({
                     </div>
                   )}
                 </div>
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   {s.status === 'ACTIVE' && (
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFreezeTarget(s)}>
                       <PauseCircle size={15} /> Bảo lưu
@@ -466,7 +466,7 @@ function MemberDetailDialog({
             ))}
 
           {freezeTarget && (
-            <div className="row" style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
+            <div className="row" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
               <input
                 className="input"
                 style={{ flex: 1 }}
@@ -494,7 +494,7 @@ function MemberDetailDialog({
             : !bookings.data?.items.length ? (
               <div className="small muted">Hội viên chưa đặt lớp học nào.</div>
             ) : (
-              <div className="stack" style={{ ['--gap' as string]: '6px', maxHeight: 200, overflowY: 'auto' }}>
+              <div className="stack" style={{ ['--gap' as string]: '8px', maxHeight: 200, overflowY: 'auto' }}>
                 {bookings.data.items.map((b) => {
                   const canCancel = b.status === 'BOOKED' && new Date(b.sessionStartTime).getTime() > Date.now();
                   return (
@@ -510,7 +510,7 @@ function MemberDetailDialog({
                       </div>
                       {canCancel && (
                         confirmCancelBookingId === b.bookingId ? (
-                          <span className="row" style={{ ['--gap' as string]: '6px' }}>
+                          <span className="row" style={{ ['--gap' as string]: '8px' }}>
                             <button
                               type="button"
                               className="btn btn-sm btn-danger"
@@ -537,11 +537,11 @@ function MemberDetailDialog({
         </div>
 
         {/* 3. CHỈNH SỬA THÔNG TIN HỘI VIÊN */}
-        <div className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+        <div className="stack" style={{ ['--gap' as string]: '12px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
           <span className="label">3. Thông tin cá nhân &amp; Sức khoẻ (SĐT: {fullMember.phone})</span>
           {detail.isLoading ? <SkeletonRows rows={2} /> : (
             <>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 180px' }}>
                   <label className="label" htmlFor="ed-name">Họ tên</label>
                   <input id="ed-name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
@@ -551,7 +551,7 @@ function MemberDetailDialog({
                   <input id="ed-email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
               </div>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 120px' }}>
                   <label className="label" htmlFor="ed-gender">Giới tính</label>
                   <select id="ed-gender" className="select" value={gender} onChange={(e) => setGender(e.target.value)}>
@@ -571,7 +571,7 @@ function MemberDetailDialog({
                   </select>
                 </div>
               </div>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 180px' }}>
                   <label className="label" htmlFor="ed-emg">Liên hệ khẩn cấp</label>
                   <input id="ed-emg" className="input" value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Tên & SĐT người thân" />

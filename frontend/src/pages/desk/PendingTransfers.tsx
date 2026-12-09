@@ -23,7 +23,7 @@ export function PendingTransfers() {
     !f || transferContent(p.paymentCode).includes(f) || p.memberName.toUpperCase().includes(filter.trim().toUpperCase()));
 
   return (
-    <section className="card stack" aria-labelledby="pending-title" style={{ ['--gap' as string]: '14px' }}>
+    <section className="card stack" aria-labelledby="pending-title" style={{ ['--gap' as string]: '16px' }}>
       <div className="row-between">
         <h2 id="pending-title" className="card-title">Chờ đối chiếu chuyển khoản</h2>
         <span className="badge badge-warn">{q.data?.items.length ?? 0} đơn</span>
@@ -32,7 +32,7 @@ export function PendingTransfers() {
       <div style={{ position: 'relative' }}>
         <Search size={16} aria-hidden="true" style={{ position: 'absolute', left: 12, top: 15, color: 'var(--muted)' }} />
         <label htmlFor="pending-filter" className="sr-only">Lọc theo nội dung chuyển khoản hoặc tên</label>
-        <input id="pending-filter" className="input" style={{ paddingLeft: 36 }} placeholder="VD: PAY2026120019" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input id="pending-filter" className="input" style={{ paddingLeft: 32 }} placeholder="VD: PAY2026120019" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
       {q.isLoading ? <SkeletonRows rows={3} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
@@ -57,7 +57,7 @@ function PendingItem({ p }: { p: Payment }) {
     onError: (e) => toast(errorMessage(e), 'error'),
   });
   return (
-    <div className="stack" style={{ ['--gap' as string]: '8px', padding: 14, borderRadius: 12, border: '1px solid var(--line-soft)' }}>
+    <div className="stack" style={{ ['--gap' as string]: '8px', padding: 16, borderRadius: 12, border: '1px solid var(--line-soft)' }}>
       <div className="row-between" style={{ flexWrap: 'nowrap' }}>
         <span className="strong mono" style={{ letterSpacing: '0.02em' }}>{transferContent(p.paymentCode)}</span>
         <span className="strong">{vnd(p.amount)}</span>

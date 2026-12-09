@@ -78,8 +78,8 @@ function PlanCard({ plan, memberNames, classNames }: {
   const groups = groupExercisesByDay(plan.exercises);
 
   return (
-    <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
-      <div className="row-between" style={{ ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+    <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
+      <div className="row-between" style={{ ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>
           <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
             <span className="strong" style={{ fontSize: 16 }}>{plan.title}</span>
@@ -90,7 +90,7 @@ function PlanCard({ plan, memberNames, classNames }: {
             {plan.startDate && ` · ${dmy(plan.startDate)} → ${plan.endDate ? dmy(plan.endDate) : '…'}`}
           </div>
         </div>
-        <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap' }}>
+        <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
           {plan.status !== 'ACTIVE' && (
             <button type="button" className="btn btn-sm btn-primary" disabled={setStatus.isPending} onClick={() => setStatus.mutate('ACTIVE')}>Kích hoạt</button>
           )}
@@ -109,7 +109,7 @@ function PlanCard({ plan, memberNames, classNames }: {
               <span className="eyebrow" style={{ margin: 0 }}>{g.label}</span>
               {g.note && <span className="small" style={{ color: 'var(--warn, #9a6b00)' }}>Ghi chú: {g.note}</span>}
               {g.exercises.map((ex, i) => (
-                <div key={i} className="row-between small" style={{ padding: '8px 10px', borderRadius: 8, background: '#f7f8f5' }}>
+                <div key={i} className="row-between small" style={{ padding: '8px 12px', borderRadius: 8, background: '#f7f8f5' }}>
                   <span className="strong">{ex.exerciseName}</span>
                   <span className="muted">{exerciseMeta(ex) || '—'}</span>
                 </div>

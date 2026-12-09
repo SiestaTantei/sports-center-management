@@ -49,7 +49,7 @@ export default function MemberNotifications() {
         </div>
       </div>
 
-      <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
+      <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row-between">
           <span className="strong"><Bell size={16} aria-hidden="true" style={{ verticalAlign: -3 }} /> Hộp thư của bạn</span>
           {q.isLoading ? <Spinner /> : null}
@@ -73,11 +73,11 @@ function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number
   // Chỉ mở link nội bộ khu hội viên (HLV có thể gửi link tuỳ ý, không phải trang nào cũng tồn tại).
   const link = n.relatedUrl?.startsWith('/app/') ? n.relatedUrl : null;
   return (
-    <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${n.isRead ? 'var(--line-soft)' : '#e41e3f'}`, background: n.isRead ? '#fff' : '#fff0f3', ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+    <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${n.isRead ? 'var(--line-soft)' : '#e41e3f'}`, background: n.isRead ? '#fff' : '#fff0f3', ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
           {!n.isRead && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#e41e3f', display: 'inline-block', flex: 'none' }} />}
-          <span className="strong" style={{ fontSize: 15 }}>{n.title}</span>
+          <span className="strong" style={{ fontSize: 16 }}>{n.title}</span>
           <span className="small" style={{ background: 'rgba(0,0,0,0.06)', padding: '2px 8px', borderRadius: 10, fontSize: 12 }}>{typeLabel[n.type] ?? n.type}</span>
         </div>
         <div className="small muted" style={{ marginTop: 4, whiteSpace: 'pre-line' }}>{n.message}</div>

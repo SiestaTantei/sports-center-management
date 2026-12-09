@@ -56,7 +56,7 @@ export default function CoachTeaching() {
             </Empty>
           </div>
         ) : (
-          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+          <div className="stack" style={{ ['--gap' as string]: '12px' }}>
             {sessions.map((s) => (
               <section key={s.sessionId} className="card row-between" style={{ ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0 }}>
@@ -103,7 +103,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: number; onClos
         {rosterQ.isLoading ? <SkeletonRows rows={3} />
           : rosterQ.isError ? <ErrorBox error={rosterQ.error} onRetry={() => rosterQ.refetch()} />
           : rosterQ.data ? (
-            <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+            <div className="stack" style={{ ['--gap' as string]: '12px' }}>
               <p className="small muted" style={{ margin: 0 }}>
                 {dmy(rosterQ.data.startTime)} · {hm(rosterQ.data.startTime)}–{hm(rosterQ.data.endTime)} · {rosterQ.data.enrolledCount}/{rosterQ.data.maxCapacity} học viên
               </p>
@@ -156,16 +156,16 @@ function RosterRow({ entry, sessionId, recorded, onRecord, onProfile }: {
   return (
     <div className="row-between" style={{
       padding: 12, borderRadius: 10, border: '1px solid var(--line-soft)',
-      background: pending ? 'var(--primary-soft)' : '#f7f8f5', ['--gap' as string]: '10px', flexWrap: 'wrap',
+      background: pending ? 'var(--primary-soft)' : '#f7f8f5', ['--gap' as string]: '12px', flexWrap: 'wrap',
     }}>
       <div style={{ minWidth: 0, flex: '1 1 160px' }}>
         <div className="strong">{entry.memberName}</div>
-        <div className="row" style={{ ['--gap' as string]: '6px', marginTop: 2 }}>
+        <div className="row" style={{ ['--gap' as string]: '8px', marginTop: 2 }}>
           <StatusBadge map={bookingStatusMap} value={entry.status} />
           {recorded && <Badge tone="lime">Đã có kết quả</Badge>}
         </div>
       </div>
-      <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap' }}>
+      <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
         <>
           <button type="button" className="btn btn-sm btn-primary" aria-pressed={entry.status === 'ATTENDED'}
             disabled={checkIn.isPending || entry.status === 'ATTENDED'} onClick={() => checkIn.mutate()}>
@@ -317,12 +317,12 @@ function RecordResultDialog({ sessionId, member, onClose }: {
         </div>
         <div className="field">
           <label className="label" htmlFor="rr-feedback">Nhận xét</label>
-          <textarea id="rr-feedback" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="rr-feedback" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 12, paddingBottom: 12 }}
             value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Ví dụ: tư thế tốt, cần tăng sức bền…" />
         </div>
         <div className="field">
           <label className="label" htmlFor="rr-progress">Ghi nhận tiến độ</label>
-          <textarea id="rr-progress" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="rr-progress" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 12, paddingBottom: 12 }}
             value={progress} onChange={(e) => setProgress(e.target.value)} placeholder="Ví dụ: giảm 1,5kg sau 2 tuần…" />
         </div>
       </form>

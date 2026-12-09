@@ -80,14 +80,14 @@ export default function SupportRequestsPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách phiếu hỗ trợ">
-        {list.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={4} /></div>
-          : list.isError ? <div style={{ padding: 14 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+        {list.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={4} /></div>
+          : list.isError ? <div style={{ padding: 16 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
           : !list.data?.items.length ? (
             <Empty title="Chưa có phiếu yêu cầu hỗ trợ nào" icon={<LifeBuoy size={36} aria-hidden="true" />} />
           ) : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 880 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Mã phiếu</th>
@@ -108,7 +108,7 @@ export default function SupportRequestsPage() {
                           <div className="small muted">{t.memberPhone}{t.memberCode ? ` · #${t.memberCode}` : ''}</div>
                         </td>
                         <td>
-                          <span className="badge badge-neutral" style={{ marginRight: 6 }}>
+                          <span className="badge badge-neutral" style={{ marginRight: 8 }}>
                             {supportCategoryLabel[t.category] ?? t.category}
                           </span>
                           <span className="strong">{t.subject}</span>
@@ -129,7 +129,7 @@ export default function SupportRequestsPage() {
                   </tbody>
                 </table>
               </div>
-              <div style={{ padding: '8px 14px 14px' }}>
+              <div style={{ padding: '8px 16px 16px' }}>
                 <Pager page={page} totalPages={list.data.pagination.totalPages} onPage={setPage} />
               </div>
             </>
@@ -209,7 +209,7 @@ function CreateTicketDialog({ onClose, onCreated }: { onClose: () => void; onCre
           {!member ? (
             <MemberAutocomplete autoFocus onPick={setMember} />
           ) : (
-            <div className="row" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '10px' }}>
+            <div className="row" style={{ padding: '12px 12px', borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '12px' }}>
               <span className="avatar avatar-soft" style={{ width: 30, height: 30, fontSize: 12 }}>{initials(member.fullName)}</span>
               <div style={{ flex: 1 }}>
                 <span className="strong">{member.fullName}</span> · <span className="small muted">{member.phone}</span>
@@ -249,7 +249,7 @@ function CreateTicketDialog({ onClose, onCreated }: { onClose: () => void; onCre
           <textarea
             id="tk-desc"
             className="input"
-            style={{ minHeight: 90, paddingTop: 10 }}
+            style={{ minHeight: 90, paddingTop: 12 }}
             required
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -316,7 +316,7 @@ function ResolveTicketDialog({
           <textarea
             id="up-note"
             className="input"
-            style={{ minHeight: 80, paddingTop: 10 }}
+            style={{ minHeight: 80, paddingTop: 12 }}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Nhập phương án đã hỗ trợ hội viên…"
