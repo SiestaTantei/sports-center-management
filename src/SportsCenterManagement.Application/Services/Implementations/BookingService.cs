@@ -25,6 +25,9 @@ public sealed class BookingService(
     IUserRepository         userRepo,
     IAuditLogRepository     auditLogRepo) : IBookingService
 {
+    /// <summary>Cổng điểm danh mở trước giờ học bao lâu (sau mốc này HLV tự do đổi trạng thái).</summary>
+    private static readonly TimeSpan AttendanceOpensBefore = TimeSpan.FromMinutes(30);
+
     // =========================================================================
     // ĐẶT CHỖ
     // =========================================================================
@@ -258,9 +261,9 @@ public sealed class BookingService(
         SetAttendanceAsync(bookingId, BookingStatus.NoShow, actorId, actorRole, ct);
 
     /// <summary>
-    /// BOOKED/ATTENDED/NO_SHOW → ATTENDED | NO_SHOW. HLV (và lễ tân/quản lý) được tự do chuyển
-    /// qua lại giữa "có mặt" và "vắng" bất kể thời gian để tiện điểm danh / sửa nhầm.
-    /// Lượt đã trừ lúc đặt chỗ — vắng mặt không được hoàn lượt.
+    /// BOOKED/ATTENDED/NO_SHOW → ATTENDED | NO_SHOW. Cổng điểm danh chỉ chặn TRƯỚC 30 phút so với
+    /// giờ học; từ mốc đó về sau HLV (và lễ tân/quản lý) tự do đổi qua lại giữa "có mặt" và "vắng"
+    /// bất cứ lúc nào, không khoá về sau. Lượt đã trừ lúc đặt chỗ — vắng mặt không được hoàn lượt.
     /// </summary>
     private async Task<ServiceResult<BookingResponse>> SetAttendanceAsync(
         long bookingId, string newStatus, long actorId, string actorRole, CancellationToken ct)
@@ -285,6 +288,11 @@ public sealed class BookingService(
             return ServiceResult<BookingResponse>.Success(BookingMapper.ToResponse(booking));   // idempotent
 
         var now = DateTimeOffset.UtcNow;
+        var opens = booking.Session.StartTime - AttendanceOpensBefore;
+        if (now < opens)
+            return Fail(ErrorCodes.AttendanceNotOpen,
+                $"Điểm danh chỉ mở từ {AttendanceOpensBefore.TotalMinutes:0} phút trước giờ học.");
+
         var oldStatus = booking.Status;
         booking.Status      = newStatus;
         booking.CheckedInAt = newStatus == BookingStatus.Attended ? now : null;

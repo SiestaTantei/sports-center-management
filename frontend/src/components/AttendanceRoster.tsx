@@ -5,7 +5,7 @@ import { bookingsApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
 import type { Booking, ClassSession } from '../api/types';
 import {
-  bookingStatus, dmy, dow, hm, initials,
+  ATTENDANCE_OPENS_BEFORE_MS, bookingStatus, dmy, dow, hm, initials,
 } from '../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from './ui';
 
@@ -34,8 +34,8 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
 
   const start = session ? new Date(session.startTime).getTime() : 0;
   const cancelledSession = session?.status === 'CANCELLED';
-  // Không khoá cứng theo khung giờ: HLV/lễ tân được tự do chuyển giữa "có mặt" và "vắng".
-  const canAttendance = !cancelledSession;
+  // Cổng điểm danh mở từ 30 phút trước giờ học; sau mốc đó HLV/lễ tân tự do đổi Có mặt ↔ Vắng.
+  const canAttendance = !cancelledSession && now >= start - ATTENDANCE_OPENS_BEFORE_MS;
   const beforeStart = now < start;
 
   const all = q.data?.items ?? [];
