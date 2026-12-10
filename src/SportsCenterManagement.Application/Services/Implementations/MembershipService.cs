@@ -219,11 +219,13 @@ public sealed class MembershipService(
         if (!plan.IsActive)
             return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanInactive, "Gói thành viên không còn hoạt động.");
 
-        var today    = DateOnly.FromDateTime(DateTime.UtcNow);
-        var existing = await subRepo.GetActiveByMemberIdAsync(memberId, ct);
+        // Ngày theo giờ VN — dùng UTC thì từ 0h–7h sáng bị lệch về hôm trước.
+        var today    = VietnamClock.Today;
+        // Gói còn hạn xa nhất, tính cả gói đang bảo lưu (FROZEN) — nếu không, gói mới sẽ chồng ngày lên gói bảo lưu.
+        var existing = await subRepo.GetLatestActiveAsync(memberId, today, null, ct);
 
-        // Nếu đang có gói ACTIVE còn hạn → xếp gói mới nối tiếp sau ngày kết thúc (gia hạn).
-        var startDate = existing is not null && existing.EndDate >= today
+        // Đang có gói còn hạn → xếp gói mới nối tiếp sau ngày kết thúc (gia hạn).
+        var startDate = existing is not null
             ? existing.EndDate.AddDays(1)
             : today;
         // EndDate là ngày cuối còn dùng được (tính cả ngày đó) → gói N ngày kết thúc ở start + N - 1.
@@ -402,6 +404,30 @@ public sealed class MembershipService(
         sub.UpdatedAt    = DateTimeOffset.UtcNow;
 
         subRepo.Update(sub);
+
+        // Gói gia hạn đã xếp nối đuôi sau gói này phải lùi theo số ngày bảo lưu,
+        // nếu không hai gói sẽ chồng ngày và hội viên mất phần ngày của gói sau.
+        var shifted = new List<object>();
+        if (frozenDays > 0)
+        {
+            var queued = (await subRepo.GetByMemberIdAsync(sub.MemberId, ct))
+                .Where(s => s.Id != sub.Id
+                         && s.StartDate > oldEndDate
+                         && (s.Status == SubscriptionStatus.Active
+                          || s.Status == SubscriptionStatus.PendingPayment
+                          || s.Status == SubscriptionStatus.Frozen))
+                .OrderBy(s => s.StartDate);
+            foreach (var next in queued)
+            {
+                var oldStart = next.StartDate;
+                next.StartDate = next.StartDate.AddDays(frozenDays);
+                next.EndDate   = next.EndDate.AddDays(frozenDays);
+                next.UpdatedAt = sub.UpdatedAt;
+                subRepo.Update(next);
+                shifted.Add(new { next.Id, OldStartDate = oldStart.ToString("yyyy-MM-dd"), NewStartDate = next.StartDate.ToString("yyyy-MM-dd") });
+            }
+        }
+
         await subRepo.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(
@@ -410,7 +436,7 @@ public sealed class MembershipService(
             entityType: "Subscription",
             entityId:   subscriptionId.ToString(),
             oldValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.Frozen, EndDate = oldEndDate.ToString("yyyy-MM-dd") }),
-            newValues:  JsonSerializer.Serialize(new { sub.Status, EndDate = sub.EndDate.ToString("yyyy-MM-dd"), ExtendedDays = frozenDays }),
+            newValues:  JsonSerializer.Serialize(new { sub.Status, EndDate = sub.EndDate.ToString("yyyy-MM-dd"), ExtendedDays = frozenDays, ShiftedSubscriptions = shifted }),
             ct:         ct);
 
         return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));

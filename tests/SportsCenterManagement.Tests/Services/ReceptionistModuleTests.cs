@@ -315,4 +315,69 @@ public sealed class ReceptionistModuleTests
         sub.RemainingClasses.Should().Be(8);
         session.EnrolledCount.Should().Be(5);
     }
+
+    [Fact]
+    public async Task MembershipService_UnfreezeAsync_ShiftsQueuedRenewalByFrozenDays()
+    {
+        var sut   = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var today = VietnamClock.Today;
+        var frozen = new Subscription
+        {
+            Id = 99, MemberId = 7, Status = SubscriptionStatus.Frozen,
+            StartDate = today.AddDays(-20), EndDate = today.AddDays(10), FrozenAt = today.AddDays(-5),
+        };
+        var renewal = new Subscription
+        {
+            Id = 100, MemberId = 7, Status = SubscriptionStatus.Active,
+            StartDate = today.AddDays(11), EndDate = today.AddDays(40),
+        };
+        var oldExpired = new Subscription
+        {
+            Id = 50, MemberId = 7, Status = SubscriptionStatus.Expired,
+            StartDate = today.AddDays(-60), EndDate = today.AddDays(-21),
+        };
+        _subRepo.GetByIdAsync(99L, Arg.Any<CancellationToken>()).Returns(frozen);
+        _subRepo.GetByMemberIdAsync(7, Arg.Any<CancellationToken>())
+            .Returns(new List<Subscription> { renewal, frozen, oldExpired });
+
+        var result = await sut.UnfreezeSubscriptionAsync(99, actorId: 2);
+
+        result.IsSuccess.Should().BeTrue();
+        frozen.EndDate.Should().Be(today.AddDays(15));
+        renewal.StartDate.Should().Be(today.AddDays(16), "gói gia hạn bắt đầu ngay sau ngày kết thúc mới của gói vừa mở bảo lưu");
+        renewal.EndDate.Should().Be(today.AddDays(45));
+        oldExpired.StartDate.Should().Be(today.AddDays(-60));
+    }
+
+    [Fact]
+    public async Task MembershipService_SubscribeSelf_WhenMemberHasFrozenSub_QueuesAfterFrozenEndDate()
+    {
+        var sut    = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var member = CreateMember(7);
+        var today  = VietnamClock.Today;
+        var plan   = new MembershipPlan { Id = 2, Code = "M1", Name = "Gói 30 ngày", DurationDays = 30, Price = 500_000, IsActive = true };
+        var frozen = new Subscription
+        {
+            Id = 55, MemberId = 7, PlanId = 2, Status = SubscriptionStatus.Frozen,
+            StartDate = today.AddDays(-10), EndDate = today.AddDays(20), Plan = plan, Member = member,
+        };
+
+        _userRepo.GetByIdWithProfileAsync(7, Arg.Any<CancellationToken>()).Returns(member);
+        _planRepo.GetByIdAsync(2, Arg.Any<CancellationToken>()).Returns(plan);
+        _subRepo.GetActiveByMemberIdAsync(7, Arg.Any<CancellationToken>()).Returns((Subscription?)null);
+        _subRepo.GetLatestActiveAsync(7, today, null, Arg.Any<CancellationToken>()).Returns(frozen);
+
+        Subscription? captured = null;
+        await _subRepo.AddAsync(Arg.Do<Subscription>(s =>
+        {
+            s.Id = 102; s.Plan = plan; s.Member = member; captured = s;
+        }), Arg.Any<CancellationToken>());
+        _subRepo.GetByIdAsync(102L, Arg.Any<CancellationToken>()).Returns(_ => captured);
+
+        var result = await sut.SubscribeSelfAsync(7, 2);
+
+        result.IsSuccess.Should().BeTrue();
+        captured!.StartDate.Should().Be(frozen.EndDate.AddDays(1));
+        captured.EndDate.Should().Be(frozen.EndDate.AddDays(30));
+    }
 }
