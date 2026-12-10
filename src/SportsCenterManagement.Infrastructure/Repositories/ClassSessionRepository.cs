@@ -103,6 +103,21 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
             .Distinct()
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<(int ClassId, DateTimeOffset StartTime)>> GetSessionStartsAsync(
+        IReadOnlyCollection<int> classIds,
+        DateTimeOffset fromUtc,
+        CancellationToken ct = default)
+    {
+        if (classIds.Count == 0) return [];
+        var rows = await Set
+            .Where(s => classIds.Contains(s.ClassId)
+                        && s.Status != SessionStatus.Cancelled
+                        && s.StartTime >= fromUtc)
+            .Select(s => new { s.ClassId, s.StartTime })
+            .ToListAsync(ct);
+        return rows.Select(r => (r.ClassId, r.StartTime)).ToList();
+    }
+
     public async Task<(IReadOnlyList<ClassSession> Items, int TotalCount)> GetPagedAsync(
         int? classId,
         int? sportId,

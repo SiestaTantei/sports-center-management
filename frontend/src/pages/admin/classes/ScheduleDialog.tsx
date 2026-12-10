@@ -6,7 +6,7 @@ import { errorMessage } from '../../../api/client';
 import type { BulkItemResult, BulkSessionsRequest, BulkSessionsResponse, ClassItem } from '../../../api/types';
 import { addDays, dmy, dow, hm, toDateOnly } from '../../../lib/format';
 import {
-  addMinutes, atTime, busyIn, DAY_PRESETS, describePattern, WEEK_DAYS,
+  addMinutes, atTime, busyIn, DAY_PRESETS, WEEK_DAYS,
 } from '../../../lib/scheduling';
 import { Dialog, ErrorBox, Spinner, useDebounced, useToast } from '../../../components/ui';
 import { coachOptionLabel, useCatalogRefs, useDaySessions, useInvalidateSchedule, useRankedCoaches } from './shared';
@@ -23,7 +23,7 @@ const RESULT_TEXT: Record<BulkItemResult, [string, string]> = {
 
 const RANGE_PRESETS = [4, 8, 12];
 
-/** Đọc "T2-T4-T6 18:00" (SchedulePattern) ⇒ thứ + giờ để điền sẵn. */
+/** Đọc lịch cố định "T2, T4, T6 - 18:00" (server suy ra từ buổi đã xếp) ⇒ thứ + giờ để điền sẵn. */
 function parsePattern(p?: string | null) {
   if (!p) return undefined;
   const up = p.toUpperCase();
@@ -146,14 +146,8 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
   const okCount = previewFresh ? preview.data!.ok : 0;
 
   const create = useMutation({
-    mutationFn: async () => {
-      const res = await catalogApi.bulkSessions({ ...body!, dryRun: false });
-      // Lớp chưa có mô tả lịch cố định ⇒ tự điền theo lịch vừa xếp.
-      if (mode === 'weekly' && cls && !cls.schedulePattern && res.ok > 0) {
-        await catalogApi.updateClass(cls.classId, { schedulePattern: describePattern(days, time) }).catch(() => undefined);
-      }
-      return res;
-    },
+    // Lịch cố định của lớp do server tự suy ra từ các buổi đã xếp — không cần cập nhật tay.
+    mutationFn: () => catalogApi.bulkSessions({ ...body!, dryRun: false }),
     onSuccess: (res) => {
       toast(res.skipped
         ? `Đã tạo ${res.ok} buổi · bỏ qua ${res.skipped} buổi bị trùng hoặc đã qua.`

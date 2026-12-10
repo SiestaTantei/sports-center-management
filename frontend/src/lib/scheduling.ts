@@ -53,10 +53,6 @@ export const DAY_PRESETS: { l: string; days: number[] }[] = [
   { l: 'Cuối tuần', days: [6, 0] },
 ];
 
-/** "T2, T4, T6 - 18:00" (cùng định dạng dữ liệu mẫu) — dùng điền SchedulePattern của lớp. */
-export const describePattern = (days: number[], time: string) =>
-  `${WEEK_DAYS.filter((d) => days.includes(d.v)).map((d) => d.l).join(', ')} - ${time}`;
-
 export const addMinutes = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 
 /** "2026-12-05" + "18:00" → Date giờ địa phương. */

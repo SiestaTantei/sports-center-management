@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { catalogApi } from '../../../api/endpoints';
 import { errorMessage } from '../../../api/client';
-import type { ClassItem, ClassLevel, ClassUpsertRequest } from '../../../api/types';
+import type { ClassItem, ClassLevel, ClassUpsertRequest, Room } from '../../../api/types';
 import { levelLabel } from '../../../lib/format';
 import { suggestClassCode } from '../../../lib/scheduling';
 import { Dialog, Spinner, useToast } from '../../../components/ui';
+import { QuickAddRoom } from './QuickAddRoom';
 import { coachOptionLabel, useCatalogRefs, useInvalidateSchedule, useRankedCoaches } from './shared';
 
 const LEVELS: ClassLevel[] = ['ALL', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
@@ -13,7 +14,7 @@ const DURATIONS = [45, 60, 90, 120];
 
 type Form = {
   name: string; code: string; sportId: string; coachId: string; roomId: string;
-  level: ClassLevel; capacity: string; duration: string; pattern: string; description: string;
+  level: ClassLevel; capacity: string; duration: string; description: string;
   status: 'ACTIVE' | 'INACTIVE';
 };
 
@@ -26,7 +27,6 @@ const fromClass = (c?: ClassItem): Form => ({
   level: c?.level ?? 'ALL',
   capacity: c ? String(c.defaultCapacity) : '',
   duration: c ? String(c.durationMinutes) : '60',
-  pattern: c?.schedulePattern ?? '',
   description: c?.description ?? '',
   status: c?.status ?? 'ACTIVE',
 });
@@ -73,8 +73,8 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
     if (matches.length === 1) set('coachId', String(matches[0].coach.userId));
   }, [sport?.sportId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pickRoom = (roomId: string) => {
-    const r = refs.rooms.find((x) => String(x.roomId) === roomId);
+  const pickRoom = (roomId: string, created?: Room) => {
+    const r = created ?? refs.rooms.find((x) => String(x.roomId) === roomId);
     setF((x) => {
       const cap = Number(x.capacity);
       const capacity = !r ? x.capacity : !x.capacity || cap > r.capacity ? String(r.capacity) : x.capacity;
@@ -102,7 +102,6 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
         level: f.level,
         defaultCapacity: capacity,
         durationMinutes: duration,
-        schedulePattern: f.pattern.trim() || null,
         description: f.description.trim() || null,
       };
       if (isEdit) {
@@ -196,6 +195,8 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
             <option value="">— Chưa chọn —</option>
             {refs.rooms.map((r) => <option key={r.roomId} value={r.roomId}>{r.name} · {r.capacity} chỗ</option>)}
           </select>
+          <QuickAddRoom defaultCapacity={capacity > 0 ? capacity : undefined}
+            onCreated={(r) => pickRoom(String(r.roomId), r)} />
         </div>
 
         <div className="field">
@@ -219,11 +220,13 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
           {errors.duration && <span className="field-error">{errors.duration}</span>}
         </div>
 
-        <div className="field" style={{ gridColumn: '1 / -1' }}>
-          <label className="label" htmlFor="cf-pattern">Lịch cố định (mô tả)</label>
-          <input id="cf-pattern" className="input" value={f.pattern} onChange={(e) => set('pattern', e.target.value)}
-            placeholder="Để trống — tự điền khi xếp lịch lặp lại, VD: T2, T4, T6 - 18:00" />
-        </div>
+        {isEdit && (
+          <div className="field" style={{ gridColumn: '1 / -1' }}>
+            <span className="label">Lịch cố định</span>
+            <span>{editing!.schedulePattern ?? 'Chưa xếp lịch'}</span>
+            <span className="hint">Tự cập nhật theo các buổi đã xếp — muốn đổi lịch, dùng “Xếp lịch học”.</span>
+          </div>
+        )}
 
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label className="label" htmlFor="cf-desc">Mô tả</label>

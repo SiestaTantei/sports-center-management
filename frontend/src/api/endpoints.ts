@@ -6,7 +6,7 @@ import type {
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
   MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  Payment, PaymentMethod, PaymentStatus, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
@@ -193,6 +193,8 @@ export const catalogApi = {
   mySchedule: (q: { fromDate?: string; toDate?: string }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
+  /** Tạo phòng tập (CENTER_MANAGER). */
+  createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
   updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>

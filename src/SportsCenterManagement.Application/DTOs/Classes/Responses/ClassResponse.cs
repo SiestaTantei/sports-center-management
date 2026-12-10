@@ -14,6 +14,7 @@ public sealed class ClassResponse
     public string Level { get; init; } = default!;
     public int DefaultCapacity { get; init; }
     public int DurationMinutes { get; init; }
+    /// <summary>Lịch cố định, tự suy ra từ các buổi đã xếp (VD "T2, T4, T6 - 18:00"); null nếu chưa xếp buổi nào.</summary>
     public string? SchedulePattern { get; init; }
     public string? Description { get; init; }
     public string Status { get; init; } = default!;

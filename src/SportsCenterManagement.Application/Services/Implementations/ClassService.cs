@@ -38,7 +38,7 @@ public sealed class ClassService(
             query.PageSize,
             ct);
 
-        var mapped = items.Select(ClassMapper.ToClassResponse).ToList();
+        var mapped = await ToResponsesAsync(items, ct);
         return ServiceResult<PagedResult<ClassResponse>>.Success(
             PagedResult<ClassResponse>.From(mapped, total, query.Page, query.PageSize));
     }
@@ -47,7 +47,7 @@ public sealed class ClassService(
         CancellationToken ct = default)
     {
         var classes = await classRepo.GetAllActiveAsync(ct);
-        var mapped  = classes.Select(ClassMapper.ToClassResponse).ToList();
+        var mapped  = await ToResponsesAsync(classes, ct);
         return ServiceResult<IReadOnlyList<ClassResponse>>.Success(mapped);
     }
 
@@ -57,7 +57,7 @@ public sealed class ClassService(
         var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
         return cls is null
             ? ServiceResult<ClassResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.")
-            : ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(cls));
+            : ServiceResult<ClassResponse>.Success(await ToResponseAsync(cls, ct));
     }
 
     public async Task<ServiceResult<ClassResponse>> CreateClassAsync(
@@ -115,7 +115,6 @@ public sealed class ClassService(
             Level           = level,
             DefaultCapacity = request.DefaultCapacity,
             DurationMinutes = request.DurationMinutes,
-            SchedulePattern = request.SchedulePattern?.Trim(),
             Description     = request.Description?.Trim(),
             Status          = ClassStatus.Active,
             CreatedAt       = now,
@@ -146,7 +145,7 @@ public sealed class ClassService(
             ct: ct);
 
         var loaded = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
-        return ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(loaded));
+        return ServiceResult<ClassResponse>.Success(await ToResponseAsync(loaded, ct));
     }
 
     public async Task<ServiceResult<ClassResponse>> UpdateClassAsync(
@@ -236,9 +235,6 @@ public sealed class ClassService(
         if (request.DurationMinutes.HasValue)
             cls.DurationMinutes = request.DurationMinutes.Value;
 
-        if (request.SchedulePattern is not null)
-            cls.SchedulePattern = request.SchedulePattern.Trim();
-
         if (request.Description is not null)
             cls.Description = request.Description.Trim();
 
@@ -266,7 +262,22 @@ public sealed class ClassService(
             ct: ct);
 
         var loaded = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
-        return ServiceResult<ClassResponse>.Success(ClassMapper.ToClassResponse(loaded));
+        return ServiceResult<ClassResponse>.Success(await ToResponseAsync(loaded, ct));
+    }
+
+    // Lịch cố định không nhập tay: suy ra từ các buổi đã xếp để luôn khớp với lịch thật.
+    private async Task<ClassResponse> ToResponseAsync(Class cls, CancellationToken ct) =>
+        (await ToResponsesAsync([cls], ct))[0];
+
+    private async Task<List<ClassResponse>> ToResponsesAsync(IReadOnlyList<Class> classes, CancellationToken ct)
+    {
+        var now    = DateTimeOffset.UtcNow;
+        var starts = await sessionRepo.GetSessionStartsAsync(
+            classes.Select(c => c.Id).ToList(), now - SchedulePatternBuilder.Lookback, ct);
+        var byClass = starts.ToLookup(s => s.ClassId, s => s.StartTime);
+        return classes
+            .Select(c => ClassMapper.ToClassResponse(c, SchedulePatternBuilder.Describe(byClass[c.Id], now)))
+            .ToList();
     }
 
     public async Task<ServiceResult> DeactivateClassAsync(

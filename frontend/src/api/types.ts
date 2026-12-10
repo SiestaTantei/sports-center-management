@@ -268,6 +268,7 @@ export interface ClassItem {
   level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
   defaultCapacity: number;
   durationMinutes: number;
+  /** Lịch cố định — server tự suy ra từ các buổi đã xếp (chỉ đọc). */
   schedulePattern?: string | null;
   description?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
@@ -278,6 +279,8 @@ export interface Sport { sportId: number; code: string; name: string; descriptio
 export interface SportUpsertRequest { code?: string; name?: string; description?: string | null; isActive?: boolean }
 
 export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
+
+export interface RoomCreateRequest { code: string; name: string; capacity: number; location?: string | null; status?: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE' }
 
 export type ClassLevel = ClassItem['level'];
 
@@ -291,7 +294,6 @@ export interface ClassUpsertRequest {
   level?: ClassLevel;
   defaultCapacity?: number;
   durationMinutes?: number;
-  schedulePattern?: string | null;
   description?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
 }

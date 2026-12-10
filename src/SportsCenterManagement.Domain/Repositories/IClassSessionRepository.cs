@@ -45,4 +45,8 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
 
     /// <summary>Các lớp mà học viên đã đặt chỗ (không tính lượt đã huỷ) — dùng để ghép giáo án theo lớp.</summary>
     Task<IReadOnlyList<int>> GetClassIdsForMemberAsync(long memberId, CancellationToken ct = default);
+
+    /// <summary>Giờ bắt đầu các buổi chưa huỷ của các lớp, từ <paramref name="fromUtc"/> trở đi — dùng suy ra lịch cố định.</summary>
+    Task<IReadOnlyList<(int ClassId, DateTimeOffset StartTime)>> GetSessionStartsAsync(
+        IReadOnlyCollection<int> classIds, DateTimeOffset fromUtc, CancellationToken ct = default);
 }
