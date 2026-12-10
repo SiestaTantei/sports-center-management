@@ -18,6 +18,8 @@ public sealed class ClassResponse
     public string? SchedulePattern { get; init; }
     public string? Description { get; init; }
     public string Status { get; init; } = default!;
+    /// <summary>Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn, chỉ tạm dừng.</summary>
+    public bool HasSessions { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
 }

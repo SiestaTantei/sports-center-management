@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserCog, Users } from 'lucide-react';
+import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, UserCog, Users } from 'lucide-react';
 import { catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { ClassItem, ClassSession } from '../../api/types';
@@ -23,6 +23,7 @@ export default function ClassesPage() {
   const [editing, setEditing] = useState<ClassSession>();
   const [classForm, setClassForm] = useState<{ editing?: ClassItem }>();
   const [schedule, setSchedule] = useState<{ classId?: number }>();
+  const [deleting, setDeleting] = useState<ClassItem>();
   const [weekOffset, setWeekOffset] = useState(0);
 
   const sports = useQuery({ queryKey: ['sports'], queryFn: catalogApi.sports, staleTime: 10 * 60_000 });
@@ -107,6 +108,19 @@ export default function ClassesPage() {
                         <button type="button" className="icon-btn" aria-label={`Sửa lớp ${c.name}`} title="Sửa lớp" onClick={() => setClassForm({ editing: c })}>
                           <Pencil size={16} />
                         </button>
+                        {c.status === 'INACTIVE' && (
+                          c.hasSessions ? (
+                            <span title="Lớp đã có buổi học nên chỉ tạm dừng, không xoá hẳn được (giữ lịch sử đặt chỗ, điểm danh)." style={{ marginLeft: 8, display: 'inline-block' }}>
+                              <button type="button" className="icon-btn" disabled aria-label={`Không thể xoá lớp ${c.name} vì đã có buổi học`} style={{ pointerEvents: 'none', opacity: 0.4 }}>
+                                <Trash2 size={16} />
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="icon-btn" style={{ marginLeft: 8, color: 'var(--danger)' }} aria-label={`Xoá hẳn lớp ${c.name}`} title="Xoá hẳn lớp" onClick={() => setDeleting(c)}>
+                              <Trash2 size={16} />
+                            </button>
+                          )
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -179,6 +193,7 @@ export default function ClassesPage() {
       <ChangeCoachDialog session={changingCoach} onClose={() => setChangingCoach(undefined)} />
       <EditSessionDialog session={editing} onClose={() => setEditing(undefined)} />
       <CancelSessionDialog session={cancelling} onClose={() => setCancelling(undefined)} />
+      <DeleteClassDialog cls={deleting} onClose={() => setDeleting(undefined)} />
       <AttendanceRoster session={roster} canCancel onClose={() => setRoster(undefined)} />
     </main>
   );
@@ -219,6 +234,40 @@ function CancelSessionDialog({ session, onClose }: { session?: ClassSession; onC
             <input id="cancel-reason" className="input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Bảo trì phòng tập" />
           </div>
         </>
+      )}
+    </Dialog>
+  );
+}
+
+function DeleteClassDialog({ cls, onClose }: { cls?: ClassItem; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const m = useMutation({
+    mutationFn: () => catalogApi.deleteClassPermanently(cls!.classId),
+    onSuccess: () => {
+      toast(`Đã xoá hẳn lớp ${cls!.name}.`);
+      qc.invalidateQueries({ queryKey: ['classes'] });
+      onClose();
+    },
+    onError: (e) => {
+      toast(errorMessage(e), 'error');
+      qc.invalidateQueries({ queryKey: ['classes'] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open={!!cls} onClose={onClose} title={`Xoá hẳn lớp ${cls?.code ?? ''}?`}
+      actions={<>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Không xoá</button>
+        <button type="button" className="btn btn-danger" disabled={m.isPending} onClick={() => m.mutate()}>
+          {m.isPending && <Spinner />} Xoá vĩnh viễn
+        </button>
+      </>}>
+      {cls && (
+        <div className="alert alert-warn">
+          Lớp <strong>{cls.name}</strong> ({cls.code}) chưa có buổi học nào và sẽ bị xoá vĩnh viễn, không thể khôi phục.
+          Nếu chỉ muốn ngừng tạm thời, hãy giữ lớp ở trạng thái Tạm dừng.
+        </div>
       )}
     </Dialog>
   );

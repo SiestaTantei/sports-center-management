@@ -272,6 +272,8 @@ export interface ClassItem {
   schedulePattern?: string | null;
   description?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
+  /** Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn. */
+  hasSessions?: boolean;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }

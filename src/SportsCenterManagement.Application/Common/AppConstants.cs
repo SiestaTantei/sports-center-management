@@ -37,6 +37,8 @@ public static class ErrorCodes
     public const string CapacityExceeded     = "CAPACITY_EXCEEDED";
     public const string ClassNotFound        = "CLASS_NOT_FOUND";
     public const string ClassInactive        = "CLASS_INACTIVE";
+    public const string ClassActive          = "CLASS_ACTIVE";                // 400 — phải tạm dừng trước khi xoá hẳn
+    public const string ClassHasSessions     = "CLASS_HAS_SESSIONS_CONFLICT"; // 409 — đã có buổi học, chỉ được tạm dừng
     public const string CoachInvalid         = "COACH_INVALID";
     public const string RoomConflict         = "ROOM_CONFLICT";
     public const string CoachConflict        = "COACH_CONFLICT";

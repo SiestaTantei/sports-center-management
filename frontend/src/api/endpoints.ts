@@ -197,6 +197,8 @@ export const catalogApi = {
   createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
+  /** Xoá hẳn lớp — server chỉ cho phép khi lớp đang tạm dừng và chưa có buổi học nào. */
+  deleteClassPermanently: (id: number) => api<unknown>(`/classes/${id}/permanent`, { method: 'DELETE' }),
   updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>
     api<ClassSession>(`/class-sessions/${id}`, { method: 'PUT', body }),
   /** Xếp lịch lặp lại theo tuần; dryRun = true để xem trước, không ghi DB. */
