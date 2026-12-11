@@ -22,4 +22,7 @@ public interface IMembershipService
     Task<ServiceResult<SubscriptionResponse>>                  FreezeSubscriptionAsync(long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  UnfreezeSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
     Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
+
+    // Nâng cấp gói
+    Task<ServiceResult<UpgradeSubscriptionResult>>             UpgradeSubscriptionAsync(long memberId, int newPlanId, long actorId, CancellationToken ct = default);
 }

@@ -186,4 +186,33 @@ public sealed class MembershipsController(IMembershipService membershipService) 
         var result = await membershipService.CancelSubscriptionAsync(id, CurrentUserId, ct);
         return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
+
+    // =========================================================================
+    // NÂNG CẤP GÓI (UPGRADE)
+    // =========================================================================
+
+    // POST /api/v1/memberships/subscriptions/upgrade — hội viên tự nâng cấp gói của mình
+    [HttpPost("subscriptions/upgrade")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(UpgradeSubscriptionResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpgradeMySubscription(
+        [FromBody] UpgradeSubscriptionRequest request, CancellationToken ct)
+    {
+        var result = await membershipService.UpgradeSubscriptionAsync(CurrentUserId, request.NewPlanId, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // POST /api/v1/memberships/subscriptions/{id}/upgrade — nhân viên nâng cấp gói cho hội viên
+    [HttpPost("subscriptions/{id:long}/upgrade")]
+    [Authorize(Policy = "RequireStaff")]
+    [ProducesResponseType(typeof(UpgradeSubscriptionResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpgradeSubscription(
+        long id, [FromBody] UpgradeSubscriptionRequest request, CancellationToken ct)
+    {
+        var sub = await membershipService.GetSubscriptionByIdAsync(id, ct);
+        if (!sub.IsSuccess) return ServiceError(sub.ErrorCode!, sub.ErrorMessage);
+
+        var result = await membershipService.UpgradeSubscriptionAsync(sub.Data!.MemberId, request.NewPlanId, CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
 }

@@ -153,6 +153,27 @@ export interface Subscription {
   freezeReason?: string | null;
 }
 
+export interface UpgradeSubscriptionResult {
+  subscriptionId: number;
+  memberId: number;
+  memberName: string;
+  oldPlanId: number;
+  oldPlanName: string;
+  oldMaxClasses?: number | null;
+  oldRemainingClasses?: number | null;
+  oldUsedClasses: number;
+  oldPrice: number;
+  creditAmount: number;
+  newPlanId: number;
+  newPlanName: string;
+  newMaxClasses?: number | null;
+  newPrice: number;
+  amountDue: number;
+  startDate: string;
+  endDate: string;
+  status: SubscriptionStatus;
+}
+
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD_POS' | 'ONLINE_GATEWAY';
 

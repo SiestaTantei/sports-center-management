@@ -28,6 +28,8 @@ public static class ErrorCodes
     public const string PlanInactive       = "PLAN_INACTIVE";
     public const string SubscriptionNotFound = "SUBSCRIPTION_NOT_FOUND";
     public const string NoActiveSubscription = "NO_ACTIVE_SUBSCRIPTION";
+    public const string SubscriptionUpgradeIneligible = "SUBSCRIPTION_UPGRADE_INELIGIBLE";
+    public const string SubscriptionUpgradeSamePlan = "SUBSCRIPTION_UPGRADE_SAME_PLAN";
 
     // Catalog & Schedule
     public const string SportNotFound        = "SPORT_NOT_FOUND";

@@ -9,6 +9,7 @@ import type {
   Payment, PaymentMethod, PaymentStatus, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
+  UpgradeSubscriptionResult,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
@@ -92,6 +93,8 @@ export const membershipApi = {
   updatePlan: (id: number, body: UpdateMembershipPlanRequest) =>
     api<Plan>(`/memberships/plans/${id}`, { method: 'PUT', body }),
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
+  upgradeMySubscription: (newPlanId: number) =>
+    api<UpgradeSubscriptionResult>('/memberships/subscriptions/upgrade', { method: 'POST', body: { newPlanId } }),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
     api<Paged<Subscription>>('/memberships/subscriptions', { query: { page: 1, pageSize: 20, ...q } }),
   freeze: (subscriptionId: number, body: { frozenUntil?: string; reason?: string }) =>
