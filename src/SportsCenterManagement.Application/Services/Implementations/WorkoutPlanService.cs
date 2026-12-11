@@ -8,7 +8,9 @@ using SportsCenterManagement.Domain.Repositories;
 namespace SportsCenterManagement.Application.Services.Implementations;
 
 /// <summary>Quản lý kế hoạch tập luyện của Huấn luyện viên.</summary>
-public sealed class WorkoutPlanService(IWorkoutPlanRepository planRepo) : IWorkoutPlanService
+public sealed class WorkoutPlanService(
+    IWorkoutPlanRepository planRepo,
+    IClassSessionRepository sessionRepo) : IWorkoutPlanService
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
@@ -44,13 +46,18 @@ public sealed class WorkoutPlanService(IWorkoutPlanRepository planRepo) : IWorko
         UpdatedAt = p.UpdatedAt,
     };
 
-    public async Task<ServiceResult<WorkoutPlanResponse>> CreateAsync(
+    public async Task<ServiceResult<IReadOnlyList<WorkoutPlanResponse>>> CreateAsync(
         CreateWorkoutPlanRequest request, long coachId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Title))
-            return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.ValidationError, "Tiêu đề kế hoạch không được để trống.");
-        if (request.MemberId is null && request.ClassId is null)
-            return ServiceResult<WorkoutPlanResponse>.Failure(
+            return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(ErrorCodes.ValidationError, "Tiêu đề kế hoạch không được để trống.");
+
+        var memberIds = (request.MemberIds ?? [])
+            .Concat(request.MemberId is { } single ? [single] : [])
+            .Distinct()
+            .ToList();
+        if (memberIds.Count == 0 && request.ClassId is null)
+            return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
                 ErrorCodes.ValidationError, "Cần chọn học viên hoặc lớp cho kế hoạch.");
 
         var status = string.IsNullOrWhiteSpace(request.Status)
@@ -58,26 +65,52 @@ public sealed class WorkoutPlanService(IWorkoutPlanRepository planRepo) : IWorko
             : request.Status.Trim().ToUpperInvariant();
         if (status is not WorkoutPlanStatus.Draft and not WorkoutPlanStatus.Active and
             not WorkoutPlanStatus.Completed and not WorkoutPlanStatus.Archived)
-            return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.ValidationError, "Trạng thái kế hoạch không hợp lệ.");
+            return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(ErrorCodes.ValidationError, "Trạng thái kế hoạch không hợp lệ.");
+
+        // HLV chỉ được giao kế hoạch cho lớp mình dạy và học viên trong lớp/buổi mình dạy.
+        if (request.ClassId is { } classId)
+        {
+            var myClasses = await sessionRepo.GetCoachClassesAsync(coachId, ct);
+            if (myClasses.All(c => c.ClassId != classId))
+                return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                    ErrorCodes.Forbidden, "Bạn không phụ trách lớp này.");
+        }
+        if (memberIds.Count > 0)
+        {
+            var allowed = request.ClassId is { } cid
+                ? await sessionRepo.GetCoachClassMemberIdsAsync(coachId, cid, ct)
+                : await sessionRepo.GetCoachMemberIdsAsync(coachId, ct);
+            if (memberIds.Any(id => !allowed.Contains(id)))
+                return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                    ErrorCodes.Forbidden,
+                    request.ClassId is null
+                        ? "Có học viên không thuộc lớp bạn phụ trách."
+                        : "Có học viên không thuộc lớp đã chọn.");
+        }
 
         var now = DateTimeOffset.UtcNow;
-        var plan = new WorkoutPlan
+        var exercisesJson = SerializeExercises(request.Exercises);
+        WorkoutPlan NewPlan(long? memberId) => new()
         {
             CoachId = coachId,
-            MemberId = request.MemberId,
+            MemberId = memberId,
             ClassId = request.ClassId,
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),
-            Exercises = SerializeExercises(request.Exercises),
+            Exercises = exercisesJson,
             StartDate = request.StartDate,
             EndDate = request.EndDate,
             Status = status,
             CreatedAt = now,
             UpdatedAt = now,
         };
-        await planRepo.AddAsync(plan, ct);
+
+        var plans = memberIds.Count == 0
+            ? [NewPlan(null)]
+            : memberIds.Select(id => NewPlan(id)).ToList();
+        foreach (var plan in plans) await planRepo.AddAsync(plan, ct);
         await planRepo.SaveChangesAsync(ct);
-        return ServiceResult<WorkoutPlanResponse>.Success(ToResponse(plan));
+        return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Success(plans.Select(ToResponse).ToList());
     }
 
     public async Task<ServiceResult<IReadOnlyList<WorkoutPlanResponse>>> GetMineAsync(

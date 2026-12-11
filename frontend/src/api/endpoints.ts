@@ -140,7 +140,8 @@ export const coachApi = {
 
   workoutPlans: {
     mine: () => api<WorkoutPlanResponse[]>('/coach/workout-plans'),
-    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse>('/coach/workout-plans', { method: 'POST', body }),
+    /** Trả về các kế hoạch đã tạo (1 cho cả lớp, hoặc 1 cho mỗi học viên được chọn). */
+    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse[]>('/coach/workout-plans', { method: 'POST', body }),
     get: (id: number) => api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`),
     update: (id: number, body: UpdateWorkoutPlanRequest) =>
       api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`, { method: 'PUT', body }),
@@ -190,7 +191,7 @@ export const catalogApi = {
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
   sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions', { query: { page: 1, pageSize: 100, ...q } }),
-  mySchedule: (q: { fromDate?: string; toDate?: string }) =>
+  mySchedule: (q: { fromDate?: string; toDate?: string; classId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
   /** Tạo phòng tập (CENTER_MANAGER). */

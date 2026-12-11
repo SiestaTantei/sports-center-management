@@ -97,15 +97,20 @@ public sealed class CoachController(
     // KẾ HOẠCH TẬP LUYỆN
     // =========================================================================
 
+    /// <summary>
+    /// Tạo kế hoạch tập: không chọn học viên => 1 kế hoạch cho cả lớp;
+    /// chọn 1 hay nhiều học viên => mỗi người 1 kế hoạch riêng. Trả về các kế hoạch đã tạo.
+    /// </summary>
     [HttpPost("workout-plans")]
     [Authorize(Policy = "RequireCoach")]
-    [ProducesResponseType(typeof(WorkoutPlanResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(IReadOnlyList<WorkoutPlanResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateWorkoutPlan([FromBody] CreateWorkoutPlanRequest request, CancellationToken ct)
     {
         var result = await workoutPlanService.CreateAsync(request, CurrentUserId, ct);
         return result.IsSuccess
-            ? CreatedResult("GetWorkoutPlanById", new { id = result.Data!.PlanId }, result.Data!)
+            ? StatusCode(StatusCodes.Status201Created, ApiResponse<IReadOnlyList<WorkoutPlanResponse>>.Ok(result.Data!))
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

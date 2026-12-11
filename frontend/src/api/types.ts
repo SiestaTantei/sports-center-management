@@ -395,8 +395,10 @@ export interface WorkoutPlanResponse {
   updatedAt: string;
 }
 
+/** Không có học viên => 1 kế hoạch cả lớp; có học viên => mỗi người 1 kế hoạch riêng. */
 export interface CreateWorkoutPlanRequest {
   memberId?: number | null;
+  memberIds?: number[] | null;
   classId?: number | null;
   title: string;
   description?: string | null;
