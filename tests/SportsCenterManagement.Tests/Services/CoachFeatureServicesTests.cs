@@ -124,6 +124,60 @@ public sealed class CoachFeatureServicesTests
     }
 
     [Fact]
+    public async Task GetVisibleToMember_HidesArchivedAndDraft()
+    {
+        _planRepo.GetByMemberAsync(MemberId, Arg.Any<CancellationToken>()).Returns([
+            new WorkoutPlan { Id = 1, CoachId = CoachId, MemberId = MemberId, Title = "A", Status = WorkoutPlanStatus.Active },
+            new WorkoutPlan { Id = 2, CoachId = CoachId, MemberId = MemberId, Title = "B", Status = WorkoutPlanStatus.Archived },
+            new WorkoutPlan { Id = 3, CoachId = CoachId, MemberId = MemberId, Title = "C", Status = WorkoutPlanStatus.Draft },
+            new WorkoutPlan { Id = 4, CoachId = CoachId, MemberId = MemberId, Title = "D", Status = WorkoutPlanStatus.Completed },
+        ]);
+
+        var result = await NewPlanService().GetVisibleToMemberAsync(MemberId);
+
+        result.Data!.Select(p => p.PlanId).Should().BeEquivalentTo(new long[] { 1, 4 });
+    }
+
+    [Fact]
+    public async Task DeleteWorkoutPlan_Archived_Removes()
+    {
+        var plan = new WorkoutPlan { Id = 1, CoachId = CoachId, Title = "X", Status = WorkoutPlanStatus.Archived };
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(plan);
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        _planRepo.Received(1).Remove(plan);
+        await _planRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(WorkoutPlanStatus.Active)]
+    [InlineData(WorkoutPlanStatus.Draft)]
+    public async Task DeleteWorkoutPlan_NotArchived_ReturnsValidationError(string status)
+    {
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId, Title = "X", Status = status });
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        _planRepo.DidNotReceive().Remove(Arg.Any<WorkoutPlan>());
+    }
+
+    [Fact]
+    public async Task DeleteWorkoutPlan_OfAnotherCoach_ReturnsForbidden()
+    {
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId + 1, Title = "X", Status = WorkoutPlanStatus.Archived });
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        _planRepo.DidNotReceive().Remove(Arg.Any<WorkoutPlan>());
+    }
+
+    [Fact]
     public async Task GetWorkoutPlan_OfAnotherCoach_ReturnsForbidden()
     {
         _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())

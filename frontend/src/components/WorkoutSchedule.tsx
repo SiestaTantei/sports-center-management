@@ -52,10 +52,10 @@ export function sessionLabel(date?: string | null, time?: string | null): string
   return [`${dowLong(d)} · ${dmy(date)}`, formatTime(time)].filter(Boolean).join(' · ');
 }
 
-/** Mô tả ngắn "3×12 · 15 phút". */
+/** Mô tả ngắn "3 hiệp × 12 lần · 15 phút" (phút = thời gian của cả bài). */
 export function exerciseMeta(e: WorkoutPlanExercise): string {
   return [
-    e.sets && e.reps ? `${e.sets}×${e.reps}` : e.sets ? `${e.sets} hiệp` : e.reps ? `${e.reps} lần` : null,
+    e.sets && e.reps ? `${e.sets} hiệp × ${e.reps} lần` : e.sets ? `${e.sets} hiệp` : e.reps ? `${e.reps} lần` : null,
     e.durationMinutes ? `${e.durationMinutes} phút` : null,
   ].filter(Boolean).join(' · ');
 }

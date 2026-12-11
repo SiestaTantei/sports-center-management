@@ -146,6 +146,8 @@ export const coachApi = {
     update: (id: number, body: UpdateWorkoutPlanRequest) =>
       api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`, { method: 'PUT', body }),
     byMember: (memberId: number) => api<WorkoutPlanResponse[]>(`/coach/members/${memberId}/workout-plans`),
+    /** Xoá hẳn — server chỉ cho phép với kế hoạch đã lưu trữ. */
+    remove: (id: number) => api<unknown>(`/coach/workout-plans/${id}`, { method: 'DELETE' }),
   },
 
   sessionResults: {

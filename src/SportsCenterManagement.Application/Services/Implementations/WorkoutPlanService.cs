@@ -167,4 +167,29 @@ public sealed class WorkoutPlanService(
         var plans = await planRepo.GetByMemberAsync(memberId, ct);
         return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Success(plans.Select(ToResponse).ToList());
     }
+
+    public async Task<ServiceResult<IReadOnlyList<WorkoutPlanResponse>>> GetVisibleToMemberAsync(
+        long memberId, CancellationToken ct = default)
+    {
+        var plans = await planRepo.GetByMemberAsync(memberId, ct);
+        return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Success(plans
+            .Where(p => p.Status is not WorkoutPlanStatus.Archived and not WorkoutPlanStatus.Draft)
+            .Select(ToResponse)
+            .ToList());
+    }
+
+    public async Task<ServiceResult> DeleteAsync(long planId, long coachId, CancellationToken ct = default)
+    {
+        var plan = await planRepo.GetByIdAsync(planId, ct);
+        if (plan is null)
+            return ServiceResult.Failure("WORKOUT_PLAN_NOT_FOUND", "Không tìm thấy kế hoạch tập.");
+        if (plan.CoachId != coachId)
+            return ServiceResult.Failure(ErrorCodes.Forbidden, "Bạn không có quyền xoá kế hoạch này.");
+        if (plan.Status != WorkoutPlanStatus.Archived)
+            return ServiceResult.Failure(ErrorCodes.ValidationError, "Chỉ xoá được kế hoạch đã lưu trữ. Hãy lưu trữ trước.");
+
+        planRepo.Remove(plan);
+        await planRepo.SaveChangesAsync(ct);
+        return ServiceResult.Success();
+    }
 }

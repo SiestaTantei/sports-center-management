@@ -146,6 +146,19 @@ public sealed class CoachController(
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    /// <summary>Xoá hẳn kế hoạch tập của mình. Chỉ cho kế hoạch đã lưu trữ.</summary>
+    [HttpDelete("workout-plans/{id:long}")]
+    [Authorize(Policy = "RequireCoach")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteWorkoutPlan(long id, CancellationToken ct)
+    {
+        var result = await workoutPlanService.DeleteAsync(id, CurrentUserId, ct);
+        return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     [HttpGet("members/{memberId:long}/workout-plans")]
     [Authorize(Policy = "RequireStaffOrCoach")]
     [ProducesResponseType(typeof(IReadOnlyList<WorkoutPlanResponse>), StatusCodes.Status200OK)]
@@ -282,7 +295,8 @@ public sealed class CoachController(
     [ProducesResponseType(typeof(IReadOnlyList<WorkoutPlanResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyAssignedWorkoutPlans(CancellationToken ct)
     {
-        var result = await workoutPlanService.GetByMemberAsync(CurrentUserId, ct);
+        // Học viên chỉ thấy kế hoạch đang áp dụng / đã hoàn thành; nháp và đã lưu trữ bị ẩn.
+        var result = await workoutPlanService.GetVisibleToMemberAsync(CurrentUserId, ct);
         return OkResult(result.Data!);
     }
 

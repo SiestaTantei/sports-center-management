@@ -463,21 +463,21 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
 
                   <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                     {s.exercises.map((ex, ei) => (
-                      <div key={ei} className="card" style={{ padding: 12, display: 'grid', gap: 8, gridTemplateColumns: '1.5fr .7fr .7fr .9fr auto', alignItems: 'end' }}>
+                      <div key={ei} className="card" style={{ padding: 12, display: 'grid', gap: 8, gridTemplateColumns: '1.4fr .8fr .9fr 1fr auto', alignItems: 'end' }}>
                         <div className="field">
                           <label className="label" style={{ fontSize: 12 }}>Tên bài</label>
                           <input className="input" value={ex.name} onChange={(ev) => patchExercise(s.id, ei, { name: ev.target.value })} placeholder="Squat" />
                         </div>
                         <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Hiệp</label>
+                          <label className="label" style={{ fontSize: 12 }}>Số hiệp</label>
                           <input className="input" type="number" min={0} value={ex.sets} onChange={(ev) => patchExercise(s.id, ei, { sets: ev.target.value })} />
                         </div>
                         <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Lần</label>
+                          <label className="label" style={{ fontSize: 12 }}>Lần mỗi hiệp</label>
                           <input className="input" type="number" min={0} value={ex.reps} onChange={(ev) => patchExercise(s.id, ei, { reps: ev.target.value })} />
                         </div>
                         <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Phút</label>
+                          <label className="label" style={{ fontSize: 12 }}>Thời gian (phút)</label>
                           <input className="input" type="number" min={0} value={ex.minutes} onChange={(ev) => patchExercise(s.id, ei, { minutes: ev.target.value })} />
                         </div>
                         <button type="button" className="icon-btn" aria-label="Xoá bài tập" disabled={s.exercises.length === 1}
