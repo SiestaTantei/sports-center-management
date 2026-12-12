@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Copy, Plus, Search, StickyNote, Trash2 } from 'lucide-react';
-import { catalogApi, coachApi } from '../api/endpoints';
+import { CalendarPlus, Copy, Plus, Search, Sparkles, StickyNote, Trash2 } from 'lucide-react';
+import { aiApi, catalogApi, coachApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
-import type { CreateWorkoutPlanRequest, WorkoutPlanExercise } from '../api/types';
+import type { AiExercise, AiWorkoutRecommendationResponse, CreateWorkoutPlanRequest, WorkoutPlanExercise } from '../api/types';
 import { addDays, dmy, hm, parseDateOnly, toDateOnly } from '../lib/format';
 import { Dialog, Spinner, useToast } from './ui';
 import { DAY_LABELS, dayCodeOfDate } from './WorkoutSchedule';
@@ -30,12 +30,29 @@ interface SessionDraft {
   fromSchedule: boolean;
 }
 
-const emptyExercise = (): ExerciseDraft => ({ name: '', sets: '', reps: '', minutes: '' });
-const hasExercise = (s: SessionDraft) => s.exercises.some((e) => e.name.trim());
+const emptyExercise = (): ExerciseDraft => ({ name: '', sets: '', reps: '', minutes: '' });const hasExercise = (s: SessionDraft) => s.exercises.some((e) => e.name.trim());
 const sessionKey = (s: Pick<SessionDraft, 'date' | 'startTime'>) => `${s.date}|${s.startTime}`;
 const DEFAULT_TIME = '18:00';
 const DEFAULT_WEEKS = 4;
 const MAX_RANGE_DAYS = 90;
+
+const AI_DAY_ORDER = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+function groupAiByDay(exercises: AiExercise[]): Array<[string, AiExercise[]]> {
+  const map = new Map<string, AiExercise[]>();
+  for (const e of exercises) {
+    const k = e.dayOfWeek || 'OTHER';
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(e);
+  }
+  return [...map.entries()].sort((a, b) => AI_DAY_ORDER.indexOf(a[0]) - AI_DAY_ORDER.indexOf(b[0]));
+}
+function aiMeta(e: AiExercise): string {
+  const parts: string[] = [];
+  if (e.sets) parts.push(`${e.sets} hiệp`);
+  if (e.reps) parts.push(`${e.reps} lần`);
+  if (e.durationMinutes) parts.push(`${e.durationMinutes} phút`);
+  return parts.join(' · ') || '—';
+}
 
 /**
  * Tạo kế hoạch tập:
@@ -65,6 +82,15 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(toDateOnly(addDays(new Date(), DEFAULT_WEEKS * 7 - 1)));
   const [sessions, setSessions] = useState<SessionDraft[]>([]);
+
+  // AI gợi ý (theo từng học viên): mục tiêu/trình độ/hướng + đánh giá & yêu cầu của HLV.
+  const [aiMemberId, setAiMemberId] = useState<number | ''>('');
+  const [aiGoal, setAiGoal] = useState('');
+  const [aiLevel, setAiLevel] = useState('');
+  const [aiFocus, setAiFocus] = useState('MIXED');
+  const [aiDays, setAiDays] = useState(3);
+  const [aiNotes, setAiNotes] = useState('');
+  const [aiResult, setAiResult] = useState<AiWorkoutRecommendationResponse>();
 
   const classesQ = useQuery({ queryKey: ['coach-my-classes'], queryFn: coachApi.myClasses });
   const classes = classesQ.data ?? [];
@@ -175,6 +201,49 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
+
+  const recommend = useMutation({
+    mutationFn: () => aiApi.recommendForMember({
+      memberId: Number(aiMemberId),
+      daysPerWeek: aiDays,
+      focus: aiFocus,
+      goal: aiGoal || undefined,
+      level: aiLevel || undefined,
+      notes: aiNotes.trim() || undefined,
+    }),
+    onSuccess: (r) => { setAiResult(r); toast('AI đã gợi ý kế hoạch. Xem lại rồi bấm “Áp dụng vào buổi tập”.'); },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  /** Đổ bài tập AI gợi ý vào các buổi: khớp theo thứ; buổi không khớp thứ thì chia đều theo thứ tự. */
+  function applyAiPlan() {
+    if (!aiResult) return;
+    const byDay = new Map<string, AiExercise[]>();
+    for (const e of aiResult.exercises) {
+      const k = e.dayOfWeek || 'OTHER';
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k)!.push(e);
+    }
+    const dayPlans = [...byDay.values()];
+    if (dayPlans.length === 0) { toast('Gợi ý AI rỗng, thử lại.', 'error'); return; }
+    let idx = 0;
+    setSessions((xs) => xs.map((s) => {
+      const code = dayCodeOfDate(s.date);
+      const plan = byDay.get(code ?? '') ?? dayPlans[idx++ % dayPlans.length];
+      return {
+        ...s,
+        exercises: plan.map((e) => ({
+          name: e.exerciseName,
+          sets: e.sets != null ? String(e.sets) : '',
+          reps: e.reps != null ? String(e.reps) : '',
+          minutes: e.durationMinutes != null ? String(e.durationMinutes) : '',
+        })),
+      };
+    }));
+    if (!title.trim()) setTitle(`Kế hoạch AI — ${aiResult.memberName}`);
+    if (!description.trim()) setDescription(`${aiResult.summary} ${aiResult.rationale}`.trim());
+    toast('Đã áp dụng gợi ý AI vào các buổi. HLV chỉnh lại rồi bấm Tạo.');
+  }
 
   const validSessions = useMemo(() => sessions.filter((s) => s.date && hasExercise(s)), [sessions]);
   const emptySessionCount = sessions.length - validSessions.length;
@@ -369,6 +438,115 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                     Đã chọn {selectedInClass.length} học viên{selectedInClass.length > 1 ? ' — mỗi người nhận 1 kế hoạch riêng, sửa riêng được.' : '.'}
                   </span>
                 )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* AI gợi ý theo từng học viên */}
+        {classIdNum != null && (
+          <div className="card stack" style={{ ['--gap' as string]: '10px' }}>
+            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+              <span className="label" style={{ margin: 0 }}><Sparkles size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /> AI gợi ý kế hoạch (theo học viên)</span>
+              <span className="small muted">Dựa trên mục tiêu, trình độ, lịch sử tập + đánh giá/yêu cầu của HLV</span>
+            </div>
+            <div className="grid-auto" style={{ ['--min' as string]: '150px' }}>
+              <div className="field">
+                <label className="label" style={{ fontSize: 12 }}>Học viên</label>
+                <select className="select" value={aiMemberId} onChange={(e) => setAiMemberId(e.target.value ? Number(e.target.value) : '')}>
+                  <option value="">— Chọn học viên —</option>
+                  {classMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" style={{ fontSize: 12 }}>Mục tiêu</label>
+                <select className="select" value={aiGoal} onChange={(e) => setAiGoal(e.target.value)}>
+                  <option value="">Theo hồ sơ</option>
+                  <option value="WEIGHT_LOSS">Giảm cân</option>
+                  <option value="MUSCLE_GAIN">Tăng cơ</option>
+                  <option value="STRENGTH">Sức mạnh</option>
+                  <option value="ENDURANCE">Sức bền</option>
+                  <option value="FLEXIBILITY">Dẻo dai</option>
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" style={{ fontSize: 12 }}>Trình độ</label>
+                <select className="select" value={aiLevel} onChange={(e) => setAiLevel(e.target.value)}>
+                  <option value="">Theo hồ sơ</option>
+                  <option value="BEGINNER">Mới bắt đầu</option>
+                  <option value="INTERMEDIATE">Trung cấp</option>
+                  <option value="ADVANCED">Nâng cao</option>
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" style={{ fontSize: 12 }}>Trọng tâm</label>
+                <select className="select" value={aiFocus} onChange={(e) => setAiFocus(e.target.value)}>
+                  <option value="MIXED">Tổng hợp</option>
+                  <option value="STRENGTH">Sức mạnh</option>
+                  <option value="CARDIO">Cardio</option>
+                  <option value="FLEXIBILITY">Dẻo dai</option>
+                  <option value="BALANCE">Thăng bằng</option>
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" style={{ fontSize: 12 }}>Số buổi/tuần</label>
+                <select className="select" value={aiDays} onChange={(e) => setAiDays(Number(e.target.value))}>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} buổi</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label className="label" style={{ fontSize: 12 }}>Đánh giá &amp; yêu cầu của HLV</label>
+              <textarea className="input" style={{ height: 'auto', minHeight: 52, paddingTop: 10, paddingBottom: 10 }}
+                value={aiNotes} onChange={(e) => setAiNotes(e.target.value)}
+                placeholder="VD: vai yếu tránh động tác nặng vai; muốn tăng cardio nhẹ nhàng; ưu tiên giảm mỡ bụng…" />
+            </div>
+            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+              <span className="small muted">{aiMemberId ? 'AI sẽ tạo kế hoạch mẫu cho học viên đã chọn.' : 'Chọn học viên để gợi ý.'}</span>
+              <button type="button" className="btn btn-primary" disabled={!aiMemberId || recommend.isPending} onClick={() => recommend.mutate()}>
+                {recommend.isPending ? <Spinner label="AI đang tạo" /> : <Sparkles size={16} aria-hidden="true" />} AI gợi ý
+              </button>
+            </div>
+
+            {aiResult && (
+              <div className="stack" style={{ ['--gap' as string]: '8px', borderTop: '1px solid var(--line-soft)', paddingTop: 10 }}>
+                <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+                  <span className="strong">{aiResult.memberName} · {aiResult.recommendedDaysPerWeek} buổi/tuần · {aiResult.level}</span>
+                  <button type="button" className="btn btn-secondary" onClick={applyAiPlan}>Áp dụng vào buổi tập</button>
+                </div>
+                <span className="small muted">{aiResult.summary}</span>
+
+                {aiResult.enrolledClasses && aiResult.enrolledClasses.length > 0 && (
+                  <div className="stack" style={{ ['--gap' as string]: '4px' }}>
+                    <span className="small muted">Lớp học viên đã đăng ký (bấm để chọn lớp nếu bạn phụ trách):</span>
+                    <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
+                      {aiResult.enrolledClasses.map((ec) => {
+                        const coached = classes.some((c) => c.classId === ec.classId);
+                        return (
+                          <button key={ec.classId} type="button" className="chip" disabled={!coached}
+                            title={coached ? 'Chọn lớp này' : 'Bạn không phụ trách lớp này'}
+                            onClick={() => { if (coached) { pickClass(String(ec.classId)); toast(`Đã chọn lớp ${ec.className}`); } }}>
+                            {ec.code} · {ec.className}{ec.level ? ` (${ec.level})` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+                  {groupAiByDay(aiResult.exercises).map(([day, list]) => (
+                    <div key={day} className="stack" style={{ ['--gap' as string]: '2px' }}>
+                      <span className="eyebrow" style={{ margin: 0 }}>{DAY_LABELS[day as keyof typeof DAY_LABELS] ?? day}</span>
+                      {list.map((e, i) => (
+                        <div key={i} className="row-between small" style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--surface-2)' }}>
+                          <span className="strong">{e.exerciseName}</span>
+                          <span className="muted">{aiMeta(e)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

@@ -25,7 +25,7 @@ public sealed class GeminiAiClient(
         if (!IsConfigured)
             return null;
 
-        var model = string.IsNullOrWhiteSpace(options.Model) ? "gemini-3.8-flash" : options.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(options.Model) ? "gemini-3.5-flash-lite" : options.Model.Trim();
         var url = $"{BaseUrl}/{model}:generateContent?key={Uri.EscapeDataString(options.ApiKey!)}";
 
         var payload = new GeminiRequest
@@ -40,13 +40,17 @@ public sealed class GeminiAiClient(
             GenerationConfig = new GeminiGenerationConfig
             {
                 Temperature = 0.4,
-                MaxOutputTokens = 2048,
+                MaxOutputTokens = 1024,
             },
         };
 
+        // Giới hạn thời gian để không treo lâu: quá 15s thì bỏ, dùng engine luật dự phòng.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+
         try
         {
-            using var res = await http.PostAsJsonAsync(url, payload, ct);
+            using var res = await http.PostAsJsonAsync(url, payload, timeout.Token);
             if (!res.IsSuccessStatusCode)
             {
                 var err = await res.Content.ReadAsStringAsync(ct);
@@ -54,7 +58,7 @@ public sealed class GeminiAiClient(
                 return null;
             }
 
-            var json = await res.Content.ReadFromJsonAsync<GeminiResponse>(ct);
+            var json = await res.Content.ReadFromJsonAsync<GeminiResponse>(timeout.Token);
             return json?.Candidates?.FirstOrDefault()?.Content?.Parts?.FirstOrDefault()?.Text;
         }
         catch (Exception ex)

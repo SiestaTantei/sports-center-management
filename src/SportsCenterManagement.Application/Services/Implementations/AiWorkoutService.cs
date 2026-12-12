@@ -17,6 +17,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 public sealed class AiWorkoutService(
     IUserRepository userRepo,
     ISessionResultRepository resultRepo,
+    IClassSessionRepository sessionRepo,
+    IClassRepository classRepo,
     IGeminiAiClient gemini) : IAiWorkoutService
 {
     private const string Disclaimer =
@@ -54,6 +56,7 @@ public sealed class AiWorkoutService(
         var avgPerformance = scored.Count > 0 ? scored.Average(r => r.PerformanceScore!.Value) : (double?)null;
 
         var (exercises, summary, rationale) = await BuildPlanAsync(goal, level, focus, days, avgPerformance, request.Notes, ct);
+        var enrolled = await LoadEnrolledClassesAsync(memberId, ct);
 
         return ServiceResult<AiWorkoutRecommendationResponse>.Success(new AiWorkoutRecommendationResponse
         {
@@ -66,8 +69,30 @@ public sealed class AiWorkoutService(
             Summary = summary,
             Rationale = rationale,
             Disclaimer = Disclaimer,
+            EnrolledClasses = enrolled,
             GeneratedAt = DateTimeOffset.UtcNow,
         });
+    }
+
+    /// <summary>Lấy danh sách lớp hội viên đã đăng ký để HLV tham khảo/auto-fill.</summary>
+    private async Task<List<AiEnrolledClassDto>> LoadEnrolledClassesAsync(long memberId, CancellationToken ct)
+    {
+        var ids = await sessionRepo.GetClassIdsForMemberAsync(memberId, ct);
+        var result = new List<AiEnrolledClassDto>();
+        foreach (var id in ids.Distinct().Take(12))
+        {
+            var c = await classRepo.GetByIdWithDetailsAsync(id, ct);
+            if (c is null) continue;
+            result.Add(new AiEnrolledClassDto
+            {
+                ClassId = c.Id,
+                ClassName = c.Name,
+                Code = c.Code,
+                Sport = c.Sport?.Name,
+                Level = c.Level,
+            });
+        }
+        return result;
     }
 
     // ── Lõi sinh kế hoạch (rule-based) ──────────────────────────────────────

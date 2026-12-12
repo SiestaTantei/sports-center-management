@@ -635,6 +635,14 @@ export interface AiExercise {
   note?: string | null;
 }
 
+export interface AiEnrolledClass {
+  classId: number;
+  className: string;
+  code: string;
+  sport?: string | null;
+  level?: string | null;
+}
+
 export interface AiWorkoutRecommendationResponse {
   memberId: number;
   memberName: string;
@@ -645,6 +653,7 @@ export interface AiWorkoutRecommendationResponse {
   summary: string;
   rationale: string;
   disclaimer: string;
+  enrolledClasses?: AiEnrolledClass[];
   generatedAt: string;
 }
 

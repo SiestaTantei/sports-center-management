@@ -47,7 +47,8 @@ public sealed class AiAssistantService(
 
         var finalAnswer = a.Answer;
         var usedGemini = false;
-        if (gemini.IsConfigured)
+        // WORKOUT đã sinh kế hoạch (có thể qua Gemini 1 lần) — không gọi LLM lần 2 để tránh chậm.
+        if (gemini.IsConfigured && a.Intent != "WORKOUT")
         {
             try
             {
@@ -436,20 +437,21 @@ public sealed class AiAssistantService(
         var todayStart = VietnamClock.StartOfDay(today);
         var rangeEnd = todayStart.AddDays(8);
         var myBookings = await bookingRepo.GetMemberBookingsForDateRangeAsync(memberId, todayStart, rangeEnd, ct);
-        sb.AppendLine(myBookings.Count == 0
+        var bookingsForPrompt = myBookings.Take(10).ToList();
+        sb.AppendLine(bookingsForPrompt.Count == 0
             ? "Buổi tập sắp tới của hội viên: không có."
-            : "Buổi tập sắp tới của hội viên:\n" + string.Join("\n", myBookings.Select(b =>
+            : "Buổi tập sắp tới của hội viên:\n" + string.Join("\n", bookingsForPrompt.Select(b =>
             {
                 var t = b.Session.StartTime.ToOffset(VietnamClock.Offset);
                 return $"- {t:HH:mm dd/MM} {b.Session.Class?.Name} ({b.Session.Room?.Name ?? "?"})";
             })));
 
         var (sessions, _) = await sessionRepo.GetPagedAsync(
-            null, null, null, null, todayStart, rangeEnd, SessionStatus.Scheduled, 1, 80, ct);
+            null, null, null, null, todayStart, rangeEnd, SessionStatus.Scheduled, 1, 30, ct);
         var bookedIds = myBookings.Select(b => b.SessionId).ToHashSet();
         var open = sessions
             .Where(s => s.EnrolledCount < s.MaxCapacity && !bookedIds.Contains(s.Id))
-            .OrderBy(s => s.StartTime).Take(20).ToList();
+            .OrderBy(s => s.StartTime).Take(10).ToList();
         sb.AppendLine(open.Count == 0
             ? "Lớp còn chỗ để đăng ký tuần này: không có."
             : "Lớp còn chỗ để đăng ký tuần này:\n" + string.Join("\n", open.Select(s =>

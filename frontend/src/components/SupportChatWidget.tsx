@@ -95,8 +95,10 @@ export default function SupportChatWidget() {
   const send = (text: string) => {
     const m = text.trim();
     if (!m || loading) return;
-    // Gửi kèm lịch sử hội thoại (tối đa 10 lượt) để AI hiểu câu nối tiếp.
-    const history = messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'ai', content: x.text })).slice(-10);
+    // Gửi kèm lịch sử hội thoại gần đây (6 lượt, cắt ngắn) để AI hiểu câu nối tiếp mà không phình prompt.
+    const history = messages
+      .slice(-6)
+      .map((x) => ({ role: x.role === 'user' ? 'user' : 'ai', content: x.text.slice(0, 400) }));
     setMessages((ms) => [...ms, { id: uid(), role: 'user', text: m }]);
     setInput('');
     setLoading(true);

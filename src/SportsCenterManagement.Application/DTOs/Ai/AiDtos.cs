@@ -37,7 +37,17 @@ public sealed class AiExerciseDto
     public string? Note { get; init; }
 }
 
-/// <summary>Kết quả gợi ý kế hoạch tập luyện từ AI (trước khi HLV xem xét & lưu thành kế hoạch thật).</summary>
+/// <summary>Lớp mà học viên đã đăng ký (dùng để HLV tham khảo/auto-fill).</summary>
+public sealed class AiEnrolledClassDto
+{
+    public int ClassId { get; init; }
+    public string ClassName { get; init; } = default!;
+    public string Code { get; init; } = default!;
+    public string? Sport { get; init; }
+    public string? Level { get; init; }
+}
+
+/// <summary>Kết quả gợi ý kế hoạch tập luyện từ AI (trước khi HLV xem xét &amp; lưu thành kế hoạch thật).</summary>
 public sealed class AiWorkoutRecommendationResponse
 {
     public long MemberId { get; init; }
@@ -49,6 +59,8 @@ public sealed class AiWorkoutRecommendationResponse
     public string Summary { get; init; } = default!;
     public string Rationale { get; init; } = default!;
     public string Disclaimer { get; init; } = default!;
+    /// <summary>Các lớp hội viên đã đăng ký — để HLV tham khảo và auto-fill, HLV tự quyết.</summary>
+    public List<AiEnrolledClassDto> EnrolledClasses { get; init; } = [];
     public DateTimeOffset GeneratedAt { get; init; }
 }
 
