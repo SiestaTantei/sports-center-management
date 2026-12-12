@@ -635,4 +635,64 @@ public sealed class ClassServiceTests
         await _sessionRepo.DidNotReceive().HasRoomConflictAsync(
             Arg.Any<int>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Xoá hẳn lớp học mẫu (chỉ lớp tạm dừng & chưa có buổi học)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private Class ArrangeClassForDelete(string status, bool hasSessions)
+    {
+        var cls = CreateActiveClass();
+        cls.Status = status;
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(cls);
+        _sessionRepo.GetClassIdsWithSessionsAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(hasSessions ? new List<int> { 1 } : new List<int>());
+        return cls;
+    }
+
+    [Fact]
+    public async Task DeleteClassPermanentlyAsync_WhenInactiveWithoutSessions_RemovesAndAudits()
+    {
+        var cls = ArrangeClassForDelete(ClassStatus.Inactive, hasSessions: false);
+
+        var result = await _sut.DeleteClassPermanentlyAsync(1, actorId: 7);
+
+        result.IsSuccess.Should().BeTrue();
+        _classRepo.Received(1).Remove(cls);
+        await _classRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _auditLogRepo.Received(1).LogAsync(7, "DELETE_CLASS", "Class", "1",
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteClassPermanentlyAsync_WhenClassIsActive_ReturnsClassActiveAndKeepsClass()
+    {
+        ArrangeClassForDelete(ClassStatus.Active, hasSessions: false);
+
+        var result = await _sut.DeleteClassPermanentlyAsync(1, actorId: 7);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ClassActive);
+        _classRepo.DidNotReceive().Remove(Arg.Any<Class>());
+    }
+
+    [Fact]
+    public async Task DeleteClassPermanentlyAsync_WhenClassHasSessions_ReturnsConflictAndKeepsClass()
+    {
+        ArrangeClassForDelete(ClassStatus.Inactive, hasSessions: true);
+
+        var result = await _sut.DeleteClassPermanentlyAsync(1, actorId: 7);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ClassHasSessions);
+        _classRepo.DidNotReceive().Remove(Arg.Any<Class>());
+    }
+
+    [Fact]
+    public async Task DeleteClassPermanentlyAsync_WhenClassNotFound_ReturnsNotFound()
+    {
+        _classRepo.GetByIdWithDetailsAsync(99, Arg.Any<CancellationToken>()).Returns((Class?)null);
+
+        var result = await _sut.DeleteClassPermanentlyAsync(99, actorId: 7);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ClassNotFound);
+    }
 }

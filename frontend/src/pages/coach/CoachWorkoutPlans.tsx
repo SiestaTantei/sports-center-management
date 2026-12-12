@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dumbbell, Plus } from 'lucide-react';
+import { Dumbbell, Plus, Trash2 } from 'lucide-react';
 import { coachApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { WorkoutPlanResponse, WorkoutPlanStatus } from '../../api/types';
 import { dmy } from '../../lib/format';
-import { Empty, ErrorBox, SkeletonRows, StatusBadge, useToast } from '../../components/ui';
+import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { CreateWorkoutPlanDialog } from '../../components/WorkoutPlanDialog';
 import { exerciseMeta, groupExercisesByDay } from '../../components/WorkoutSchedule';
 
@@ -70,6 +70,18 @@ function PlanCard({ plan, memberNames, classNames }: {
     onError: (e) => toast(errorMessage(e), 'error'),
   });
 
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => coachApi.workoutPlans.remove(plan.planId),
+    onSuccess: () => {
+      toast('Đã xoá kế hoạch.');
+      qc.invalidateQueries({ queryKey: ['coach-plans'] });
+      if (plan.memberId != null) qc.invalidateQueries({ queryKey: ['coach-member-plans', plan.memberId] });
+      setConfirmDelete(false);
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
   const target = plan.memberId != null
     ? (memberNames.get(plan.memberId) ?? `Học viên #${plan.memberId}`)
     : plan.classId != null
@@ -97,6 +109,12 @@ function PlanCard({ plan, memberNames, classNames }: {
           {plan.status !== 'ARCHIVED' && (
             <button type="button" className="btn btn-sm btn-ghost" disabled={setStatus.isPending} onClick={() => setStatus.mutate('ARCHIVED')}>Lưu trữ</button>
           )}
+          {plan.status === 'ARCHIVED' && (
+            <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }}
+              disabled={remove.isPending} onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={15} aria-hidden="true" /> Xoá
+            </button>
+          )}
         </div>
       </div>
 
@@ -118,6 +136,19 @@ function PlanCard({ plan, memberNames, classNames }: {
           ))}
         </div>
       )}
+
+      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Xoá kế hoạch "${plan.title}"?`}
+        actions={<>
+          <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Không xoá</button>
+          <button type="button" className="btn btn-danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {remove.isPending && <Spinner />} Xoá vĩnh viễn
+          </button>
+        </>}>
+        <div className="alert alert-warn">
+          Kế hoạch của <strong>{target}</strong> sẽ bị xoá vĩnh viễn, không thể khôi phục.
+          Nếu chỉ muốn ẩn khỏi học viên, giữ ở trạng thái Lưu trữ là đủ.
+        </div>
+      </Dialog>
     </section>
   );
 }

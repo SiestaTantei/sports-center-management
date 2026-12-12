@@ -275,9 +275,56 @@ public sealed class ClassService(
         var starts = await sessionRepo.GetSessionStartsAsync(
             classes.Select(c => c.Id).ToList(), now - SchedulePatternBuilder.Lookback, ct);
         var byClass = starts.ToLookup(s => s.ClassId, s => s.StartTime);
+        var withSessions = (await sessionRepo.GetClassIdsWithSessionsAsync(
+            classes.Select(c => c.Id).ToList(), ct)).ToHashSet();
         return classes
-            .Select(c => ClassMapper.ToClassResponse(c, SchedulePatternBuilder.Describe(byClass[c.Id], now)))
+            .Select(c => ClassMapper.ToClassResponse(
+                c, SchedulePatternBuilder.Describe(byClass[c.Id], now), withSessions.Contains(c.Id)))
             .ToList();
+    }
+
+    /// <summary>
+    /// Xoá hẳn lớp học mẫu — chỉ cho phép khi lớp đang tạm dừng VÀ chưa từng có buổi học nào
+    /// (lớp tạo nhầm). Lớp đã có buổi học giữ lại để không mất lịch sử đặt chỗ / điểm danh.
+    /// </summary>
+    public async Task<ServiceResult> DeleteClassPermanentlyAsync(
+        int classId, long actorId, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        if (cls is null)
+            return ServiceResult.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        if (cls.Status != ClassStatus.Inactive)
+            return ServiceResult.Failure(ErrorCodes.ClassActive,
+                "Chỉ xoá được lớp đang tạm dừng. Hãy tạm dừng lớp trước.");
+
+        if ((await sessionRepo.GetClassIdsWithSessionsAsync([classId], ct)).Count > 0)
+            return ServiceResult.Failure(ErrorCodes.ClassHasSessions,
+                "Lớp đã có buổi học nên không thể xoá hẳn (để giữ lịch sử đặt chỗ, điểm danh). Lớp vẫn ở trạng thái tạm dừng.");
+
+        var snapshot = JsonSerializer.Serialize(new { cls.Code, cls.Name, cls.SportId, cls.Status });
+        classRepo.Remove(cls);
+        try
+        {
+            await classRepo.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (HasSqlState(ex, "23503"))
+        {
+            // Có buổi học vừa được xếp giữa lúc kiểm tra và lúc xoá — FK RESTRICT chặn lại.
+            return ServiceResult.Failure(ErrorCodes.ClassHasSessions,
+                "Lớp vừa được xếp buổi học nên không thể xoá hẳn.");
+        }
+
+        await auditLogRepo.LogAsync(
+            actorId:    actorId,
+            action:     "DELETE_CLASS",
+            entityType: "Class",
+            entityId:   classId.ToString(),
+            oldValues:  snapshot,
+            newValues:  null,
+            ct:         ct);
+
+        return ServiceResult.Success();
     }
 
     public async Task<ServiceResult> DeactivateClassAsync(
@@ -883,6 +930,14 @@ public sealed class ClassService(
             _ => ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.ScheduleConflict, "Lịch buổi học bị trùng khung giờ phòng tập hoặc huấn luyện viên (23P01)."),
         };
+
+    private static bool HasSqlState(Exception ex, string state)
+    {
+        for (var curr = ex; curr is not null; curr = curr.InnerException)
+            if (curr.GetType().GetProperty("SqlState")?.GetValue(curr) as string == state)
+                return true;
+        return false;
+    }
 
     private static bool TryExtractExclusionConflict(Exception ex, out string? constraintName)
     {

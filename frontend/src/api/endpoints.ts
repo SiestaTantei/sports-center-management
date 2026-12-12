@@ -145,11 +145,14 @@ export const coachApi = {
 
   workoutPlans: {
     mine: () => api<WorkoutPlanResponse[]>('/coach/workout-plans'),
-    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse>('/coach/workout-plans', { method: 'POST', body }),
+    /** Trả về các kế hoạch đã tạo (1 cho cả lớp, hoặc 1 cho mỗi học viên được chọn). */
+    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse[]>('/coach/workout-plans', { method: 'POST', body }),
     get: (id: number) => api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`),
     update: (id: number, body: UpdateWorkoutPlanRequest) =>
       api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`, { method: 'PUT', body }),
     byMember: (memberId: number) => api<WorkoutPlanResponse[]>(`/coach/members/${memberId}/workout-plans`),
+    /** Xoá hẳn — server chỉ cho phép với kế hoạch đã lưu trữ. */
+    remove: (id: number) => api<unknown>(`/coach/workout-plans/${id}`, { method: 'DELETE' }),
   },
 
   sessionResults: {
@@ -195,13 +198,15 @@ export const catalogApi = {
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
   sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions', { query: { page: 1, pageSize: 100, ...q } }),
-  mySchedule: (q: { fromDate?: string; toDate?: string }) =>
+  mySchedule: (q: { fromDate?: string; toDate?: string; classId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
   /** Tạo phòng tập (CENTER_MANAGER). */
   createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
+  /** Xoá hẳn lớp — server chỉ cho phép khi lớp đang tạm dừng và chưa có buổi học nào. */
+  deleteClassPermanently: (id: number) => api<unknown>(`/classes/${id}/permanent`, { method: 'DELETE' }),
   updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>
     api<ClassSession>(`/class-sessions/${id}`, { method: 'PUT', body }),
   /** Xếp lịch lặp lại theo tuần; dryRun = true để xem trước, không ghi DB. */

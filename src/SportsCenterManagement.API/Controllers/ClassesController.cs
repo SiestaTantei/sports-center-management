@@ -86,6 +86,23 @@ public sealed class ClassesController(IClassService classService) : BaseApiContr
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    /// <summary>
+    /// Xoá hẳn lớp học mẫu (CENTER_MANAGER) — chỉ khi lớp đang tạm dừng và chưa có buổi học nào.
+    /// </summary>
+    [HttpDelete("{id:int}/permanent")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteClassPermanently(int id, CancellationToken ct)
+    {
+        var result = await classService.DeleteClassPermanentlyAsync(id, CurrentUserId, ct);
+        return result.IsSuccess
+            ? OkResult(new { classId = id }, "Đã xoá hẳn lớp học mẫu.")
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     // =========================================================================
     // CLASS SESSIONS (XẾP LỊCH & LỊCH HỌC)
     // =========================================================================

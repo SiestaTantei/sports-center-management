@@ -20,11 +20,22 @@ public sealed class WorkoutPlanExerciseDto
     public string? Notes { get; init; }
 }
 
-/// <summary>Tạo kế hoạch tập luyện (cho học viên hoặc cho lớp).</summary>
+/// <summary>
+/// Tạo kế hoạch tập luyện.
+/// <list type="bullet">
+/// <item>Chỉ <c>ClassId</c> (không học viên): 1 kế hoạch chung cho cả lớp, gồm cả học viên vào lớp sau.</item>
+/// <item>Có học viên (<c>MemberIds</c> và/hoặc <c>MemberId</c>): mỗi học viên 1 kế hoạch riêng;
+/// <c>ClassId</c> (nếu có) chỉ ghi nhận lớp gốc, không làm kế hoạch hiện cho cả lớp.</item>
+/// </list>
+/// </summary>
 public sealed class CreateWorkoutPlanRequest
 {
-    public long? MemberId { get; init; }               // null => kế hoạch theo lớp
-    public int? ClassId { get; init; }                  // null => kế hoạch cá nhân
+    /// <summary>Một học viên (giữ cho tương thích). Gộp chung với <see cref="MemberIds"/>.</summary>
+    public long? MemberId { get; init; }
+    /// <summary>Danh sách học viên nhận kế hoạch; mỗi người một bản riêng.</summary>
+    public List<long>? MemberIds { get; init; }
+    /// <summary>Lớp HLV dạy. Không có học viên => kế hoạch cả lớp.</summary>
+    public int? ClassId { get; init; }
     [Required]
     public string Title { get; init; } = default!;
     public string? Description { get; init; }

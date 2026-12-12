@@ -293,6 +293,8 @@ export interface ClassItem {
   schedulePattern?: string | null;
   description?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
+  /** Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn. */
+  hasSessions?: boolean;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
@@ -414,8 +416,10 @@ export interface WorkoutPlanResponse {
   updatedAt: string;
 }
 
+/** Không có học viên => 1 kế hoạch cả lớp; có học viên => mỗi người 1 kế hoạch riêng. */
 export interface CreateWorkoutPlanRequest {
   memberId?: number | null;
+  memberIds?: number[] | null;
   classId?: number | null;
   title: string;
   description?: string | null;

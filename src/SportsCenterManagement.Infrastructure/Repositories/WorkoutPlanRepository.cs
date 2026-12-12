@@ -29,7 +29,9 @@ public sealed class WorkoutPlanRepository(SportsCenterDbContext db)
         var ids = classIds.ToArray();
 
         query = ids.Length > 0
-            ? query.Where(x => x.MemberId == memberId || (x.ClassId != null && ids.Contains(x.ClassId.Value)))
+            // Kế hoạch cả lớp = có ClassId nhưng không gắn học viên. Kế hoạch cá nhân có ghi ClassId
+            // (lớp gốc) vẫn chỉ hiện cho đúng học viên đó.
+            ? query.Where(x => x.MemberId == memberId || (x.MemberId == null && x.ClassId != null && ids.Contains(x.ClassId.Value)))
             : query.Where(x => x.MemberId == memberId);
 
         return await query
