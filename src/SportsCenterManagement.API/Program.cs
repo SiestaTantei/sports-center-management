@@ -14,7 +14,7 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddRbacAuthorization();
 builder.Services.AddSwaggerWithJwt();
 
-builder.Services.AddApplicationServices();
+builder.Services.AddApplicationServices(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddBackgroundJobs();
 

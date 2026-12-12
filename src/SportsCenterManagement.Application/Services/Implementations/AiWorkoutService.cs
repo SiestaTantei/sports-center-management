@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Ai;
 using SportsCenterManagement.Application.Services.Interfaces;
@@ -15,7 +16,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 /// </summary>
 public sealed class AiWorkoutService(
     IUserRepository userRepo,
-    ISessionResultRepository resultRepo) : IAiWorkoutService
+    ISessionResultRepository resultRepo,
+    IGeminiAiClient gemini) : IAiWorkoutService
 {
     private const string Disclaimer =
         "Gợi ý do AI tạo ra chỉ mang tính tham khảo, không thay thế tư vấn của chuyên gia y tế. " +
@@ -51,7 +53,7 @@ public sealed class AiWorkoutService(
         var scored = history.Where(r => r.PerformanceScore.HasValue).ToList();
         var avgPerformance = scored.Count > 0 ? scored.Average(r => r.PerformanceScore!.Value) : (double?)null;
 
-        var (exercises, summary, rationale) = BuildPlan(goal, level, focus, days, avgPerformance, request.Notes);
+        var (exercises, summary, rationale) = await BuildPlanAsync(goal, level, focus, days, avgPerformance, request.Notes, ct);
 
         return ServiceResult<AiWorkoutRecommendationResponse>.Success(new AiWorkoutRecommendationResponse
         {
@@ -80,6 +82,83 @@ public sealed class AiWorkoutService(
         ["MON", "TUE", "WED", "THU", "FRI", "SAT"],
         ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
     ];
+
+    private async Task<(List<AiExerciseDto> Exercises, string Summary, string Rationale)> BuildPlanAsync(
+        string goal, string level, string focus, int days, double? avgPerformance, string? notes, CancellationToken ct)
+    {
+        // Ưu tiên gọi Gemini nếu đã cấu hình; lỗi/không có key ⇒ rơi về engine luật bên dưới.
+        if (gemini.IsConfigured)
+        {
+            try
+            {
+                var prompt = BuildGeminiPrompt(goal, level, focus, days, avgPerformance, notes);
+                var text = await gemini.GenerateTextAsync(prompt, ct);
+                var parsed = ParseGeminiPlan(text);
+                if (parsed is { Count: > 0 })
+                {
+                    var levelLabel = LevelLabel(level);
+                    var goalLabel = GoalText(goal);
+                    return (parsed,
+                        $"Kế hoạch {days} buổi/tuần do AI (Gemini) tạo cho mục tiêu {goalLabel} (trình độ {levelLabel}, hướng {FocusLabel(focus)}).",
+                        "Kế hoạch được sinh bởi mô hình AI Gemini dựa trên mục tiêu, trình độ, số buổi/tuần và lịch sử tập luyện. " +
+                        "HLV nên xem lại và điều chỉnh trước khi áp dụng.");
+                }
+            }
+            catch
+            {
+                // Bỏ qua, dùng engine luật.
+            }
+        }
+
+        return BuildPlan(goal, level, focus, days, avgPerformance, notes);
+    }
+
+    private static string BuildGeminiPrompt(
+        string goal, string level, string focus, int days, double? avgPerformance, string? notes)
+    {
+        var history = avgPerformance is { } ap ? $"{ap:0.0}/5 (điểm hiệu suất gần đây)" : "chưa có dữ liệu";
+        var note = string.IsNullOrWhiteSpace(notes) ? "(không)" : notes!.Trim();
+        return
+$@"Bạn là huấn luyện viên thể hình chuyên nghiệp. Tạo kế hoạch tập luyện {days} buổi/tuần bằng TIẾNG VIỆT.
+Mục tiêu: {goal}
+Trình độ: {level}
+Trọng tâm: {focus}
+Lịch sử tập: {history}
+Ghi chú: {note}
+
+CHỈ trả về một MẢNG JSON hợp lệ (không kèm chữ nào khác) theo đúng cấu trúc mỗi phần tử:
+{{""dayOfWeek"":""MON"",""startTime"":""18:00"",""exerciseName"":""Tên bài tập"",""sets"":3,""reps"":12,""durationMinutes"":null,""note"":""hướng dẫn ngắn""}}
+Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; bài cardio dùng durationMinutes, bài sức mạnh dùng sets/reps; mỗi buổi 3-5 bài.";
+    }
+
+    private static List<AiExerciseDto>? ParseGeminiPlan(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var json = text.Trim();
+        // Bỏ khối markdown ```json ... ``` nếu model lỡ bọc.
+        var fence = json.IndexOf('[');
+        var end = json.LastIndexOf(']');
+        if (fence < 0 || end <= fence) return null;
+        json = json[fence..(end + 1)];
+        try
+        {
+            return JsonSerializer.Deserialize<List<AiExerciseDto>>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+            });
+        }
+        catch { return null; }
+    }
+
+    private static string GoalText(string goal) => goal switch
+    {
+        "WEIGHT_LOSS" => "giảm cân / đốt mỡ",
+        "MUSCLE_GAIN" => "tăng cơ",
+        "STRENGTH" => "tăng sức mạnh",
+        "ENDURANCE" => "tăng sức bền",
+        "FLEXIBILITY" => "tăng độ dẻo dai",
+        _ => "thể lực tổng hợp",
+    };
 
     private static (List<AiExerciseDto> Exercises, string Summary, string Rationale) BuildPlan(
         string goal, string level, string focus, int days, double? avgPerformance, string? notes)

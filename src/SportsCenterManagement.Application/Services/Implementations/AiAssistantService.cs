@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Ai;
 using SportsCenterManagement.Application.Services.Interfaces;
@@ -15,7 +16,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 /// </summary>
 public sealed class AiAssistantService(
     ISubscriptionRepository subRepo,
-    IClassBookingRepository bookingRepo) : IAiAssistantService
+    IClassBookingRepository bookingRepo,
+    IGeminiAiClient gemini) : IAiAssistantService
 {
     public async Task<ServiceResult<AiAssistantResponse>> AskAsync(
         long userId, string roleCode, AiAssistantRequest request, CancellationToken ct = default)
@@ -37,16 +39,43 @@ public sealed class AiAssistantService(
             _                              => UnknownAnswer(),
         };
 
+        string finalAnswer = answer;
+        if (gemini.IsConfigured)
+        {
+            try
+            {
+                var groundingJson = grounding is not null ? JsonSerializer.Serialize(grounding) : answer;
+                var llm = await gemini.GenerateTextAsync(
+                    BuildAssistantPrompt(message, groundingJson), ct);
+                if (!string.IsNullOrWhiteSpace(llm)) finalAnswer = llm.Trim();
+            }
+            catch { /* giữ câu trả lời theo luật */ }
+        }
+
         return ServiceResult<AiAssistantResponse>.Success(new AiAssistantResponse
         {
-            Answer = answer,
+            Answer = finalAnswer,
             Intent = intent,
-            AnsweredBy = canEscalate ? "AI_SUGGESTED_SUPPORT" : "AI",
+            AnsweredBy = gemini.IsConfigured ? "GEMINI" : (canEscalate ? "AI_SUGGESTED_SUPPORT" : "AI"),
             CanEscalate = canEscalate,
             GroundingData = grounding,
             GeneratedAt = DateTimeOffset.UtcNow,
         });
     }
+
+    private static string BuildAssistantPrompt(string userQuestion, string groundingContext) =>
+$@"Bạn là trợ lý AI của trung tâm thể thao Nexus Sports. Trả lời câu hỏi của hội viên bằng TIẾNG VIỆT.
+
+Ngữ cảnh hội viên:
+{groundingContext}
+
+Câu hỏi: {userQuestion}
+
+Quy tắc:
+- Chỉ trả lời dựa trên ngữ cảnh ở trên và kiến thức chung về thể thao.
+- Nếu không chắc hoặc yêu cầu hoàn tiền/khiếu nại, hãy gợi ý liên hệ nhân viên trực tiếp.
+- Trả lời ngắn gọn, thân thiện, không bịa thông tin.
+";
 
     // ── Phát hiện ý định ──────────────────────────────────────────────────
 
