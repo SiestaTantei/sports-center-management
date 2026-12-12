@@ -663,7 +663,16 @@ export interface AiAssistantResponse {
   answeredBy: string;
   canEscalate: boolean;
   groundingData?: unknown;
+  actions?: AiAction[];
   generatedAt: string;
+}
+
+export interface AiAction {
+  label: string;
+  kind: 'NAVIGATE' | 'REGISTER_CLASS';
+  sessionId?: number | null;
+  url?: string | null;
+  tone?: string | null;
 }
 
 export interface SupportTicket {

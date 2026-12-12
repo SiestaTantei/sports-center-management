@@ -25,7 +25,7 @@ public sealed class GeminiAiClient(
         if (!IsConfigured)
             return null;
 
-        var model = string.IsNullOrWhiteSpace(options.Model) ? "gemini-1.5-flash" : options.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(options.Model) ? "gemini-3.8-flash" : options.Model.Trim();
         var url = $"{BaseUrl}/{model}:generateContent?key={Uri.EscapeDataString(options.ApiKey!)}";
 
         var payload = new GeminiRequest

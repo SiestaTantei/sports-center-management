@@ -2,6 +2,7 @@ using System.Text.Json;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Ai;
 using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Domain.Entities;
 using SportsCenterManagement.Domain.Repositories;
 
 namespace SportsCenterManagement.Application.Services.Implementations;
@@ -10,15 +11,19 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 /// Flow 6 — Trợ lý AI cho hội viên.
 ///
 /// Phát hiện ý định từ câu hỏi tự nhiên và trả lời dựa trên dữ liệu thực của hội viên
-/// (gói tập đang dùng, lượt đặt chỗ sắp tới). Nếu không giải quyết được ⇒ đánh dấu
-/// CanEscalate để UI gợi ý gửi yêu cầu hỗ trợ cho nhân sự.
-/// Có thể nối với LLM thật sau này mà không đổi API.
+/// (gói tập đang dùng, lượt đặt chỗ sắp tới, lớp còn chỗ). Kèm "card hành động" bấm được
+/// (đăng ký lớp / xem lịch / gia hạn). Câu hỏi mở được LLM (Gemini) trả lời dựa trên ngữ cảnh thật.
 /// </summary>
 public sealed class AiAssistantService(
     ISubscriptionRepository subRepo,
     IClassBookingRepository bookingRepo,
+    IClassSessionRepository sessionRepo,
+    IAiWorkoutService workoutService,
     IGeminiAiClient gemini) : IAiAssistantService
 {
+    private sealed record Reply(
+        string Intent, string Answer, object? Grounding, bool CanEscalate, List<AiActionDto> Actions);
+
     public async Task<ServiceResult<AiAssistantResponse>> AskAsync(
         long userId, string roleCode, AiAssistantRequest request, CancellationToken ct = default)
     {
@@ -29,25 +34,29 @@ public sealed class AiAssistantService(
         var message = request.Message.Trim();
         var lower = message.ToLowerInvariant();
 
-        var (intent, answer, grounding, canEscalate) = lower switch
+        var a = lower switch
         {
-            var _ when IsMembership(lower) => await MembershipAnswer(userId, ct),
-            var _ when IsSchedule(lower)   => await ScheduleAnswer(userId, ct),
-            var _ when IsWorkout(lower)    => WorkoutAnswer(),
-            var _ when IsCenter(lower)     => CenterAnswer(),
-            var _ when IsEscalate(lower)   => EscalateAnswer(),
-            _                              => UnknownAnswer(),
+            var _ when IsMembership(lower)       => await MembershipAnswer(userId, ct),
+            var _ when IsAvailableClasses(lower) => await AvailableClassesAnswer(userId, ct),
+            var _ when IsSchedule(lower)         => await ScheduleAnswer(userId, ct),
+            var _ when IsWorkout(lower)          => await WorkoutAnswerAsync(userId, ct),
+            var _ when IsCenter(lower)           => CenterAnswer(),
+            var _ when IsEscalate(lower)         => EscalateAnswer(),
+            _                                    => UnknownAnswer(),
         };
 
-        string finalAnswer = answer;
+        var finalAnswer = a.Answer;
+        var usedGemini = false;
         if (gemini.IsConfigured)
         {
             try
             {
-                var groundingJson = grounding is not null ? JsonSerializer.Serialize(grounding) : answer;
-                var llm = await gemini.GenerateTextAsync(
-                    BuildAssistantPrompt(message, groundingJson), ct);
-                if (!string.IsNullOrWhiteSpace(llm)) finalAnswer = llm.Trim();
+                // Cho LLM toàn bộ ngữ cảnh thật + lịch sử hội thoại + gợi ý chính xác để trả lời tự do,
+                // hiểu câu nối tiếp ("giảm cường độ", "đổi sang tăng cơ"...) mà không bịa.
+                var facts = await BuildContextSummaryAsync(userId, ct);
+                var prompt = BuildUniversalPrompt(message, facts, a.Answer, request.History);
+                var llm = await gemini.GenerateTextAsync(prompt, ct);
+                if (!string.IsNullOrWhiteSpace(llm)) { finalAnswer = llm.Trim(); usedGemini = true; }
             }
             catch { /* giữ câu trả lời theo luật */ }
         }
@@ -55,37 +64,76 @@ public sealed class AiAssistantService(
         return ServiceResult<AiAssistantResponse>.Success(new AiAssistantResponse
         {
             Answer = finalAnswer,
-            Intent = intent,
-            AnsweredBy = gemini.IsConfigured ? "GEMINI" : (canEscalate ? "AI_SUGGESTED_SUPPORT" : "AI"),
-            CanEscalate = canEscalate,
-            GroundingData = grounding,
+            Intent = a.Intent,
+            AnsweredBy = usedGemini ? "GEMINI" : (a.CanEscalate ? "AI_SUGGESTED_SUPPORT" : "AI"),
+            CanEscalate = a.CanEscalate,
+            GroundingData = a.Grounding,
+            Actions = a.Actions,
             GeneratedAt = DateTimeOffset.UtcNow,
         });
     }
 
-    private static string BuildAssistantPrompt(string userQuestion, string groundingContext) =>
-$@"Bạn là trợ lý AI của trung tâm thể thao Nexus Sports. Trả lời câu hỏi của hội viên bằng TIẾNG VIỆT.
+    private static string BuildUniversalPrompt(
+        string question, string facts, string suggestedAnswer, IReadOnlyList<AiChatTurn>? history)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Bạn là trợ lý AI của trung tâm thể thao Nexus Sports. Trả lời bằng TIẾNG VIỆT, thân thiện, ngắn gọn.");
+        sb.AppendLine("DỮ LIỆU THỰC CỦA HỘI VIÊN (nguồn sự thật — không bịa số liệu khác):");
+        sb.AppendLine(facts);
+        sb.AppendLine();
+        if (history is { Count: > 0 })
+        {
+            sb.AppendLine("HỘI THOẠI TRƯỚC ĐÓ:");
+            foreach (var t in history.TakeLast(10))
+                sb.AppendLine($"{(t.Role == "user" ? "Hội viên" : "Trợ lý")}: {t.Content}");
+            sb.AppendLine();
+        }
+        if (!string.IsNullOrWhiteSpace(suggestedAnswer))
+        {
+            sb.AppendLine("GỢI Ý NỘI DUNG CHÍNH XÁC (tham khảo, được phép dùng/đổi cách diễn đạt nhưng GIỮ NGUYÊN số liệu):");
+            sb.AppendLine(suggestedAnswer);
+            sb.AppendLine();
+        }
+        sb.AppendLine($"CÂU HỎI MỚI: {question}");
+        sb.AppendLine();
+        sb.AppendLine("Quy tắc:");
+        sb.AppendLine("- Ưu tiên dùng đúng số liệu trong DỮ LIỆU THỰC; không bịa.");
+        sb.AppendLine("- Nếu người dùng muốn ĐIỀU CHỈNH (tăng/giảm cường độ, đổi mục tiêu, tăng/giảm số buổi, đổi giờ/buổi tập...) thì cập nhật lại cho phù hợp, giữ kế hoạch hợp lý và an toàn.");
+        sb.AppendLine("- Nếu là câu nối tiếp, dựa vào HỘI THOẠI TRƯỚC ĐÓ để hiểu ý (vd vừa gợi ý kế hoạch rồi nói \"giảm cường độ\" nghĩa là làm nhẹ kế hoạch đó).");
+        sb.AppendLine("- Nếu có sẵn KẾ HOẠCH TẬP, giữ cấu trúc theo ngày/buổi và chỉ chỉnh khi được yêu cầu.");
+        sb.AppendLine("- Không trả lời ngoài chủ đề thể thao/dịch vụ trung tâm; nếu thiếu thông tin hãy hỏi lại.");
+        return sb.ToString();
+    }
 
-Ngữ cảnh hội viên:
-{groundingContext}
+    // ── Tiện ích tạo action ──────────────────────────────────────────────
 
-Câu hỏi: {userQuestion}
+    private static AiActionDto Nav(string label, string url, string tone = "secondary") =>
+        new() { Label = label, Kind = "NAVIGATE", Url = url, Tone = tone };
 
-Quy tắc:
-- Chỉ trả lời dựa trên ngữ cảnh ở trên và kiến thức chung về thể thao.
-- Nếu không chắc hoặc yêu cầu hoàn tiền/khiếu nại, hãy gợi ý liên hệ nhân viên trực tiếp.
-- Trả lời ngắn gọn, thân thiện, không bịa thông tin.
-";
+    private static AiActionDto Register(string label, long sessionId) =>
+        new() { Label = label, Kind = "REGISTER_CLASS", SessionId = sessionId, Tone = "primary" };
 
     // ── Phát hiện ý định ──────────────────────────────────────────────────
 
     private static bool IsMembership(string s) =>
         s.Contains("gói") || s.Contains("membership") || s.Contains("hạn") ||
-        s.Contains("lượt tập") || s.Contains("remaining") || s.Contains("thành viên");
+        s.Contains("lượt tập") || s.Contains("remaining") || s.Contains("thành viên") || s.Contains("gia hạn");
 
     private static bool IsSchedule(string s) =>
-        s.Contains("lịch") || s.Contains("buổi") || s.Contains("lớp") ||
-        s.Contains("session") || s.Contains("giờ học") || s.Contains("sắp tới");
+        s.Contains("lịch tập") || s.Contains("buổi tập") || s.Contains("lịch của tôi") ||
+        s.Contains("tôi có buổi") || s.Contains("tôi học") || s.Contains("đã đặt") ||
+        s.Contains("lịch hôm nay") || s.Contains("lịch tuần") || s.Contains("lịch cá nhân") ||
+        s.Contains("session") || s.Contains("giờ học") || s.Contains("sắp tới") ||
+        s.Contains("lịch") || s.Contains("buổi") || s.Contains("ca học") || s.Contains("ca tập");
+
+    /// <summary>Hỏi về LỚP/KHÓA có thể đăng ký (còn chỗ) — khác với lịch tập của chính hội viên.</summary>
+    private static bool IsAvailableClasses(string s) =>
+        s.Contains("đăng ký") || s.Contains("đăng kí") || s.Contains("còn chỗ") ||
+        s.Contains("còn trống") || s.Contains("lớp nào") || s.Contains("khóa nào") ||
+        s.Contains("khoá nào") || s.Contains("mở lớp") || s.Contains("lớp trống") ||
+        s.Contains("các khóa") || s.Contains("các lớp") || s.Contains("khóa học") ||
+        s.Contains("khoá học") || s.Contains("lịch lớp") || s.Contains("danh sách lớp") ||
+        s.Contains("lớp còn") || s.Contains("có lớp") || s.Contains("lớp mới");
 
     private static bool IsWorkout(string s) =>
         s.Contains("bài tập") || s.Contains("gợi ý") || s.Contains("đề xuất") ||
@@ -101,45 +149,104 @@ Quy tắc:
 
     // ── Câu trả lời ───────────────────────────────────────────────────────
 
-    private static (string Intent, string Answer, object? Grounding, bool CanEscalate) UnknownAnswer() =>
-        ("UNKNOWN",
+    private static Reply UnknownAnswer() =>
+        new("UNKNOWN",
             "Tôi chưa hiểu rõ câu hỏi. Bạn có thể hỏi tôi về: gói tập/hạn sử dụng, lịch tập sắp tới, " +
-            "gợi ý bài tập, hoặc thông tin trung tâm. Nếu cần nhân viên trực tiếp, hãy nhấn \"Gửi yêu cầu hỗ trợ\".",
-            null, true);
+            "lớp có thể đăng ký, gợi ý bài tập, hoặc thông tin trung tâm.",
+            null, true,
+            [Nav("Xem lịch lớp", "/app/schedule"), Nav("Xem gói tập", "/app/plans")]);
 
-    private static (string Intent, string Answer, object? Grounding, bool CanEscalate) EscalateAnswer() =>
-        ("ESCALATE",
-            "Tôi sẽ chuyển yêu cầu này của bạn sang nhân viên trung tâm xử lý trực tiếp. " +
-            "Vui lòng mô tả thêm chi tiết để nhân viên hỗ trợ nhanh nhất.",
-            null, true);
+    private static Reply EscalateAnswer() =>
+        new("ESCALATE",
+            "Mình sẽ chuyển yêu cầu này sang nhân viên trung tâm xử lý trực tiếp. " +
+            "Bạn có thể để lại nội dung chi tiết ở trang hỗ trợ để nhân viên phản hồi nhanh nhất.",
+            null, true,
+            [Nav("Liên hệ nhân viên", "/app/notifications", "primary")]);
 
-    private static (string Intent, string Answer, object? Grounding, bool CanEscalate) WorkoutAnswer() =>
-        ("WORKOUT",
-            "Bạn có thể dùng tính năng \"Gợi ý kế hoạch tập\" trên trang của HLV (hoặc yêu cầu HLV " +
-            "tùy chỉnh kế hoạch cá nhân cho bạn). Nếu muốn, tôi có thể hướng dẫn bạn đi đến mục đó.",
-            null, false);
+    private static Reply CenterAnswer() =>
+        new("CENTER",
+            "Trung tâm Nexus Sports hỗ trợ: đăng ký gói tập, đặt lớp, điểm danh QR, HLV cá nhân và hỗ trợ hội viên. " +
+            "Bạn muốn xem gói tập hay lớp đang mở?",
+            null, false,
+            [Nav("Xem gói tập", "/app/plans", "primary"), Nav("Xem lịch lớp", "/app/schedule")]);
 
-    private static (string Intent, string Answer, object? Grounding, bool CanEscalate) CenterAnswer() =>
-        ("CENTER",
-            "Trung tâm Nexus Sports hỗ trợ: đăng ký gói tập, đặt lớp, điểm danh, làm gói cá nhân và hỗ trợ hội viên. " +
-            "Bạn cần biết thêm chi tiết dịch vụ nào?",
-            null, false);
-
-    private async Task<(string Intent, string Answer, object? Grounding, bool CanEscalate)> MembershipAnswer(
-        long memberId, CancellationToken ct)
+    private async Task<Reply> WorkoutAnswerAsync(long memberId, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.Date);
+        // Flow 6 dùng lại Flow 5: tạo kế hoạch tập thật cho hội viên thay vì đá sang trang HLV.
+        var rec = await workoutService.RecommendForSelfAsync(
+            memberId, new AiWorkoutRecommendationRequest { DaysPerWeek = 3 }, ct);
+
+        if (!rec.IsSuccess || rec.Data is null)
+            return new("WORKOUT",
+                "Tôi chưa tạo được gợi ý bài tập lúc này. Bạn thử lại sau, hoặc cho tôi biết mục tiêu " +
+                "(ví dụ: giảm cân, tăng cơ) để gợi ý phù hợp hơn.",
+                null, false, [Nav("Xem lịch lớp", "/app/schedule")]);
+
+        var r = rec.Data;
+        string DayLabel(string d) => d switch
+        {
+            "MON" => "Thứ 2", "TUE" => "Thứ 3", "WED" => "Thứ 4", "THU" => "Thứ 5",
+            "FRI" => "Thứ 6", "SAT" => "Thứ 7", "SUN" => "Chủ nhật", _ => d,
+        };
+        static string Meta(AiExerciseDto e)
+        {
+            var parts = new List<string>();
+            if (e.Sets is > 0) parts.Add($"{e.Sets} hiệp");
+            if (e.Reps is > 0) parts.Add($"{e.Reps} lần");
+            if (e.DurationMinutes is > 0) parts.Add($"{e.DurationMinutes} phút");
+            return parts.Count > 0 ? string.Join(" × ", parts) : "";
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Đây là gợi ý {r.RecommendedDaysPerWeek} buổi/tuần cho bạn " +
+                      $"(mục tiêu: {GoalText(r.Goal)}, trình độ: {LevelText(r.Level)}):");
+        foreach (var g in r.Exercises.GroupBy(e => e.DayOfWeek))
+        {
+            sb.AppendLine().AppendLine($"• {DayLabel(g.Key)}:");
+            foreach (var e in g)
+            {
+                var meta = Meta(e);
+                var note = string.IsNullOrWhiteSpace(e.Note) ? "" : $" ({e.Note})";
+                sb.AppendLine($"   - {e.ExerciseName}{(meta.Length > 0 ? $" — {meta}" : "")}{note}");
+            }
+        }
+        sb.AppendLine().Append("Muốn đổi mục tiêu hoặc số buổi/tuần thì cứ nói với tôi nhé.");
+
+        return new("WORKOUT", sb.ToString().TrimEnd(), null, false,
+            [Nav("Xem tiến độ tập", "/app/progress", "primary"), Nav("Xem lịch lớp", "/app/schedule")]);
+    }
+
+    private static string GoalText(string goal) => goal switch
+    {
+        "WEIGHT_LOSS" => "giảm cân",
+        "MUSCLE_GAIN" => "tăng cơ",
+        "STRENGTH" => "tăng sức mạnh",
+        "ENDURANCE" => "tăng sức bền",
+        "FLEXIBILITY" => "dẻo dai",
+        _ => "thể lực tổng hợp",
+    };
+
+    private static string LevelText(string level) => level switch
+    {
+        "INTERMEDIATE" => "trung cấp",
+        "ADVANCED" => "nâng cao",
+        _ => "mới bắt đầu",
+    };
+
+    private async Task<Reply> MembershipAnswer(long memberId, CancellationToken ct)
+    {
+        var today = VietnamClock.Today;
         var subs = (await subRepo.GetByMemberIdAsync(memberId, ct))
-            .Where(s => s.Status == "ACTIVE" && s.EndDate >= today)
+            .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate >= today)
             .OrderByDescending(s => s.EndDate)
             .ToList();
 
         if (subs.Count == 0)
         {
-            var noActive = new { HasActive = false };
-            return ("MEMBERSHIP",
+            return new("MEMBERSHIP",
                 "Bạn hiện chưa có gói tập đang hoạt động. Bạn có thể chọn gói và thanh toán bằng QR trên trang \"Gói tập\".",
-                noActive, false);
+                new { HasActive = false }, false,
+                [Nav("Chọn gói tập", "/app/plans", "primary")]);
         }
 
         var sub = subs[0];
@@ -158,46 +265,126 @@ Quy tắc:
         };
 
         var clsLabel = plan?.MaxClasses is null ? "không giới hạn" : $"còn {sub.RemainingClasses} lượt";
-        return ("MEMBERSHIP",
+        var actions = new List<AiActionDto> { Nav("Gia hạn gói", "/app/plans", "primary") };
+        if (daysLeft <= 7) actions.Add(Nav("Lịch sử thanh toán", "/app/payments"));
+        else actions.Add(Nav("Xem lịch lớp", "/app/schedule"));
+
+        return new("MEMBERSHIP",
             $"Gói tập hiện tại của bạn là <b>{plan?.Name}</b> (mã {plan?.Code}), hiệu lực từ " +
             $"{sub.StartDate:dd/MM/yyyy} đến {sub.EndDate:dd/MM/yyyy} — còn lại {daysLeft} ngày. " +
             $"{clsLabel}. Gói này đang <b>hoạt động</b>.",
-            data, false);
+            data, false, actions);
     }
 
-    private async Task<(string Intent, string Answer, object? Grounding, bool CanEscalate)> ScheduleAnswer(
-        long memberId, CancellationToken ct)
+    private async Task<Reply> AvailableClassesAnswer(long memberId, CancellationToken ct)
     {
-        var now = DateTimeOffset.UtcNow;
-        var until = now.AddDays(7);
+        var todayStart = VietnamClock.StartOfDay(VietnamClock.Today);
+        var rangeEnd = todayStart.AddDays(8);
+        var (sessions, _) = await sessionRepo.GetPagedAsync(
+            null, null, null, null, todayStart, rangeEnd, SessionStatus.Scheduled, 1, 200, ct);
 
-        var (bookings, _) = await bookingRepo.GetPagedAsync(memberId, null, null, "BOOKED", 1, 5, ct);
-        var upcoming = bookings
-            .Where(b => b.Session.StartTime >= now && b.Session.StartTime <= until)
-            .OrderBy(b => b.Session.StartTime)
-            .Take(5)
+        var bookedIds = (await bookingRepo.GetMemberBookingsForDateRangeAsync(memberId, todayStart, rangeEnd, ct))
+            .Select(b => b.SessionId).ToHashSet();
+
+        var open = sessions
+            .Where(s => s.Status == SessionStatus.Scheduled &&
+                        s.EnrolledCount < s.MaxCapacity && !bookedIds.Contains(s.Id))
+            .OrderBy(s => s.StartTime)
             .ToList();
-
-        if (upcoming.Count == 0)
-        {
-            return ("SCHEDULE",
-                "Bạn hiện không có lượt đặt chỗ nào trong 7 ngày tới. Hãy chọn lớp và đặt chỗ trên trang \"Lịch lớp\".",
-                new { Upcoming = 0 }, false);
-        }
-
-        var lines = upcoming.Select(b =>
-        {
-            var s = b.Session;
-            var className = s.Class?.Name ?? "Lớp tập";
-            var room = s.Room?.Name ?? "—";
-            var coach = s.Coach?.FullName ?? "—";
-            return $"- {className}: {s.StartTime:dd/MM/yyyy HH:mm}, phòng {room}, HLV {coach}";
-        });
 
         var data = new
         {
-            Upcoming = upcoming.Count,
-            Items = upcoming.Select(b => new
+            Kind = "AVAILABLE",
+            Count = open.Count,
+            Items = open.Select(s => new
+            {
+                ClassName = s.Class?.Name,
+                StartTime = s.StartTime,
+                Room = s.Room?.Name,
+                Coach = s.Coach?.FullName,
+                SlotsLeft = s.MaxCapacity - s.EnrolledCount,
+            }),
+        };
+
+        if (open.Count == 0)
+            return new("AVAILABLE_CLASSES",
+                "Hiện chưa có buổi nào còn chỗ để đăng ký trong 7 ngày tới. Bạn thử xem lại sau hoặc liên hệ lễ tân nhé.",
+                data, false, [Nav("Xem lịch lớp", "/app/schedule", "primary")]);
+
+        // Nút "Đăng ký" cho tối đa 5 buổi gần nhất + nút xem lịch.
+        var actions = open.Take(5).Select(s =>
+        {
+            var t = s.StartTime.ToOffset(VietnamClock.Offset);
+            return Register($"Đăng ký {t:HH:mm dd/MM} · {s.Class?.Name ?? "Lớp"}", s.Id);
+        }).ToList();
+        actions.Add(Nav("Xem lịch lớp", "/app/schedule"));
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Có {open.Count} buổi còn chỗ đăng ký trong 7 ngày tới:");
+        foreach (var g in open.GroupBy(s => DateOnly.FromDateTime(s.StartTime.ToOffset(VietnamClock.Offset).DateTime)))
+        {
+            sb.AppendLine().AppendLine($"• {g.Key:dd/MM} ({DayName(g.Key)}):");
+            foreach (var s in g)
+            {
+                var t = s.StartTime.ToOffset(VietnamClock.Offset);
+                sb.AppendLine(
+                    $"   - {t:HH:mm} · {s.Class?.Name ?? "Lớp tập"}" +
+                    (s.Room is not null ? $", phòng {s.Room.Name}" : "") +
+                    (s.Coach is not null ? $", HLV {s.Coach.FullName}" : "") +
+                    $" — còn {s.MaxCapacity - s.EnrolledCount} chỗ");
+            }
+        }
+        sb.AppendLine().Append("Bấm \"Đăng ký\" bên dưới để đặt chỗ nhanh.");
+
+        return new("AVAILABLE_CLASSES", sb.ToString().TrimEnd(), data, false, actions);
+    }
+
+    private static string DayName(DateOnly d) => d.DayOfWeek switch
+    {
+        DayOfWeek.Monday => "Thứ 2",
+        DayOfWeek.Tuesday => "Thứ 3",
+        DayOfWeek.Wednesday => "Thứ 4",
+        DayOfWeek.Thursday => "Thứ 5",
+        DayOfWeek.Friday => "Thứ 6",
+        DayOfWeek.Saturday => "Thứ 7",
+        _ => "Chủ nhật",
+    };
+
+    private async Task<Reply> ScheduleAnswer(long memberId, CancellationToken ct)
+    {
+        // Lấy TẤT CẢ buổi từ đầu HÔM NAY đến hết 7 ngày tới (giờ VN) — kể cả buổi đã bắt đầu trong ngày.
+        var todayStart = VietnamClock.StartOfDay(VietnamClock.Today);
+        var rangeEnd = todayStart.AddDays(8);
+        var bookings = await bookingRepo.GetMemberBookingsForDateRangeAsync(memberId, todayStart, rangeEnd, ct);
+
+        var today = VietnamClock.Today;
+        DateOnly DayOf(ClassBooking b) =>
+            DateOnly.FromDateTime(b.Session.StartTime.ToOffset(VietnamClock.Offset).DateTime);
+
+        var todaySessions = bookings.Where(b => DayOf(b) == today).ToList();
+        var upcomingSessions = bookings.Where(b => DayOf(b) > today).ToList();
+
+        string Line(ClassBooking b)
+        {
+            var s = b.Session;
+            var t = s.StartTime.ToOffset(VietnamClock.Offset);
+            return $"- {t:HH:mm dd/MM} · {s.Class?.Name ?? "Lớp tập"}" +
+                   (s.Room is not null ? $", phòng {s.Room.Name}" : "") +
+                   (s.Coach is not null ? $", HLV {s.Coach.FullName}" : "");
+        }
+
+        var data = new
+        {
+            TodayCount = todaySessions.Count,
+            UpcomingCount = upcomingSessions.Count,
+            Today = todaySessions.Select(b => new
+            {
+                ClassName = b.Session.Class?.Name,
+                StartTime = b.Session.StartTime,
+                Room = b.Session.Room?.Name,
+                Coach = b.Session.Coach?.FullName,
+            }),
+            Items = upcomingSessions.Select(b => new
             {
                 ClassName = b.Session.Class?.Name,
                 StartTime = b.Session.StartTime,
@@ -206,9 +393,72 @@ Quy tắc:
             }),
         };
 
-        return ("SCHEDULE",
-            $"Bạn có {upcoming.Count} lượt tập sắp tới trong 7 ngày:\n" + string.Join("\n", lines) +
-            "\n\nNếu muốn hủy hoặc thay đổi, hãy liên hệ lễ tân tại quầy.",
-            data, false);
+        var actions = new List<AiActionDto> { Nav("Xem lịch lớp", "/app/schedule", "primary") };
+
+        if (bookings.Count == 0)
+            return new("SCHEDULE",
+                "Bạn không có buổi tập nào từ hôm nay đến 7 ngày tới. Hãy đặt chỗ để bắt đầu nhé.",
+                data, false, [Nav("Xem lớp có thể đăng ký", "/app/schedule", "primary")]);
+
+        var sb = new System.Text.StringBuilder();
+        if (todaySessions.Count > 0)
+            sb.AppendLine($"Hôm nay bạn có {todaySessions.Count} buổi:").AppendLine(string.Join("\n", todaySessions.Select(Line)));
+        else
+            sb.AppendLine("Hôm nay bạn không có buổi tập nào.");
+
+        if (upcomingSessions.Count > 0)
+            sb.AppendLine().AppendLine($"Sắp tới ({upcomingSessions.Count} buổi):").AppendLine(string.Join("\n", upcomingSessions.Select(Line)));
+
+        sb.AppendLine().Append("Cần hủy/đổi lịch thì liên hệ lễ tân tại quầy nhé.");
+
+        return new("SCHEDULE", sb.ToString().TrimEnd(), data, false, actions);
+    }
+
+    /// <summary>Dựng tóm tắt ngữ cảnh thật để LLM trả lời câu hỏi đa dạng mà không bịa.</summary>
+    private async Task<string> BuildContextSummaryAsync(long memberId, CancellationToken ct)
+    {
+        var sb = new System.Text.StringBuilder();
+        var today = VietnamClock.Today;
+
+        var subs = (await subRepo.GetByMemberIdAsync(memberId, ct))
+            .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate >= today)
+            .OrderByDescending(s => s.EndDate).ToList();
+        if (subs.Count > 0)
+        {
+            var s0 = subs[0];
+            var daysLeft = s0.EndDate.DayNumber - today.DayNumber + 1;
+            sb.AppendLine($"Gói tập: {s0.Plan?.Name} (mã {s0.Plan?.Code}), {s0.StartDate:dd/MM/yyyy}–{s0.EndDate:dd/MM/yyyy}, " +
+                          $"còn {daysLeft} ngày, " +
+                          (s0.Plan?.MaxClasses is null ? "không giới hạn buổi" : $"còn {s0.RemainingClasses} lượt"));
+        }
+        else sb.AppendLine("Gói tập: chưa có gói đang hoạt động.");
+
+        var todayStart = VietnamClock.StartOfDay(today);
+        var rangeEnd = todayStart.AddDays(8);
+        var myBookings = await bookingRepo.GetMemberBookingsForDateRangeAsync(memberId, todayStart, rangeEnd, ct);
+        sb.AppendLine(myBookings.Count == 0
+            ? "Buổi tập sắp tới của hội viên: không có."
+            : "Buổi tập sắp tới của hội viên:\n" + string.Join("\n", myBookings.Select(b =>
+            {
+                var t = b.Session.StartTime.ToOffset(VietnamClock.Offset);
+                return $"- {t:HH:mm dd/MM} {b.Session.Class?.Name} ({b.Session.Room?.Name ?? "?"})";
+            })));
+
+        var (sessions, _) = await sessionRepo.GetPagedAsync(
+            null, null, null, null, todayStart, rangeEnd, SessionStatus.Scheduled, 1, 80, ct);
+        var bookedIds = myBookings.Select(b => b.SessionId).ToHashSet();
+        var open = sessions
+            .Where(s => s.EnrolledCount < s.MaxCapacity && !bookedIds.Contains(s.Id))
+            .OrderBy(s => s.StartTime).Take(20).ToList();
+        sb.AppendLine(open.Count == 0
+            ? "Lớp còn chỗ để đăng ký tuần này: không có."
+            : "Lớp còn chỗ để đăng ký tuần này:\n" + string.Join("\n", open.Select(s =>
+            {
+                var t = s.StartTime.ToOffset(VietnamClock.Offset);
+                return $"- {t:HH:mm dd/MM} {s.Class?.Name} ({s.Class?.Sport?.Name}) còn {s.MaxCapacity - s.EnrolledCount} chỗ";
+            })));
+
+        sb.Append("Trung tâm Nexus Sports: có gói tập, lớp nhóm, HLV cá nhân, điểm danh QR; đặt/hủy lớp qua trang \"Lịch lớp\" hoặc lễ tân.");
+        return sb.ToString();
     }
 }

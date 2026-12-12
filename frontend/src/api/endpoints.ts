@@ -291,7 +291,7 @@ export const aiApi = {
   /** Flow 5 — Hội viên tự xin gợi ý. */
   recommendForSelf: (q: { daysPerWeek?: number; focus?: string; goal?: string; level?: string } = {}) =>
     api<AiWorkoutRecommendationResponse>('/ai/me/workout-recommendation', { query: q }),
-  /** Flow 6 — Hỏi trợ lý AI. */
-  ask: (message: string) =>
-    api<AiAssistantResponse>('/ai/assistant', { method: 'POST', body: { message } }),
+  /** Flow 6 — Hỏi trợ lý AI (kèm lịch sử hội thoại để hiểu câu nối tiếp). */
+  ask: (message: string, history?: { role: string; content: string }[]) =>
+    api<AiAssistantResponse>('/ai/assistant', { method: 'POST', body: { message, history } }),
 };

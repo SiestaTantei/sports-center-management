@@ -52,11 +52,22 @@ public sealed class AiWorkoutRecommendationResponse
     public DateTimeOffset GeneratedAt { get; init; }
 }
 
+/// <summary>Một lượt hội thoại trước đó (dùng làm ngữ cảnh cho AI).</summary>
+public sealed class AiChatTurn
+{
+    /// <summary>user | ai</summary>
+    public string Role { get; init; } = "user";
+    public string Content { get; init; } = default!;
+}
+
 /// <summary>Yêu cầu hỏi trợ lý AI.</summary>
 public sealed class AiAssistantRequest
 {
     [Required]
     public string Message { get; init; } = default!;
+
+    /// <summary>Lịch sử hội thoại gần đây (tối đa vài lượt) để AI hiểu câu nối tiếp như "giảm cường độ".</summary>
+    public IReadOnlyList<AiChatTurn>? History { get; init; }
 }
 
 /// <summary>Câu trả lời từ trợ lý AI.</summary>
@@ -67,5 +78,19 @@ public sealed class AiAssistantResponse
     public string AnsweredBy { get; init; } = "AI";        // AI | AI_SUGGESTED_SUPPORT
     public bool CanEscalate { get; init; }
     public object? GroundingData { get; init; }
+    /// <summary>Nút hành động bấm được kèm theo câu trả lời (đăng ký lớp / xem lịch / gia hạn…).</summary>
+    public IReadOnlyList<AiActionDto> Actions { get; init; } = [];
     public DateTimeOffset GeneratedAt { get; init; }
+}
+
+/// <summary>Một hành động gợi ý kèm câu trả lời AI.</summary>
+public sealed class AiActionDto
+{
+    public string Label { get; init; } = default!;
+    /// <summary>NAVIGATE (đi tới <see cref="Url"/>) hoặc REGISTER_CLASS (đăng ký buổi <see cref="SessionId"/>).</summary>
+    public string Kind { get; init; } = "NAVIGATE";
+    public long? SessionId { get; init; }
+    public string? Url { get; init; }
+    /// <summary>primary | secondary — gợi ý kiểu hiển thị nút.</summary>
+    public string? Tone { get; init; }
 }

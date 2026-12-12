@@ -7,7 +7,7 @@ public static class AiOptions
     public class GeminiOptions
     {
         public string? ApiKey { get; set; }
-        public string Model { get; set; } = "gemini-1.5-flash";
+        public string Model { get; set; } = "gemini-3.8-flash";
         public bool Enabled { get; set; }
     }
 

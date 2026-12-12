@@ -10,7 +10,6 @@ import MemberPayments from './pages/member/MemberPayments';
 import MemberNotifications from './pages/member/MemberNotifications';
 import MemberProgress from './pages/member/MemberProgress';
 import MemberCoaches from './pages/member/MemberCoaches';
-import MemberAiAssistant from './pages/member/MemberAiAssistant';
 import InvoicePage from './pages/shared/InvoicePage';
 import ProfilePage from './pages/shared/ProfilePage';
 import CounterPage from './pages/desk/CounterPage';
@@ -57,7 +56,6 @@ export const router = createBrowserRouter([
       { path: 'notifications', element: <MemberNotifications /> },
       { path: 'progress', element: <MemberProgress /> },
       { path: 'coaches', element: <MemberCoaches /> },
-      { path: 'ai', element: <MemberAiAssistant /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
     ],

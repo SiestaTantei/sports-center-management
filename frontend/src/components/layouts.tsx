@@ -10,6 +10,7 @@ import { authStore, homeFor, useAuth } from '../auth/authStore';
 import { authApi, notificationsApi } from '../api/endpoints';
 import type { RoleCode } from '../api/types';
 import { BrandMark } from './ui';
+import SupportChatWidget from './SupportChatWidget';
 import { initials } from '../lib/format';
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
@@ -124,7 +125,6 @@ const MEMBER_NAV: ShellConfig = {
     ] },
     { title: 'Tài khoản', items: [
       { to: '/app/payments', label: 'Thanh toán', icon: CreditCard },
-      { to: '/app/ai', label: 'Trợ lý AI', icon: LifeBuoy },
       { to: '/app/notifications', label: 'Thông báo', icon: Bell },
       { to: '/app/profile', label: 'Tài khoản', icon: UserRound },
     ] },
@@ -356,5 +356,10 @@ export function StaffLayout() {
 }
 
 export function MemberLayout() {
-  return <AppShell config={MEMBER_NAV} roleLabel={ROLE_LABEL.MEMBER} homeTo="/app" tabs={MEMBER_TABS} />;
+  return (
+    <>
+      <AppShell config={MEMBER_NAV} roleLabel={ROLE_LABEL.MEMBER} homeTo="/app" tabs={MEMBER_TABS} />
+      <SupportChatWidget />
+    </>
+  );
 }
