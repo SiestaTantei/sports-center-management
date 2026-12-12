@@ -3,7 +3,6 @@ using SportsCenterManagement.Application.Services.Implementations;
 using SportsCenterManagement.Application.Services.Interfaces;
 
 namespace SportsCenterManagement.API.Extensions;
-
 public static class ApplicationServiceExtensions
 {
     /// <summary>Đăng ký Application layer services (Business logic) vào DI container.</summary>
@@ -37,6 +36,10 @@ public static class ApplicationServiceExtensions
         // Receptionist Module — điểm danh & yêu cầu hỗ trợ
         services.AddScoped<ICheckinService,        CheckinService>();
         services.AddScoped<ISupportRequestService, SupportRequestService>();
+
+        // Flow 5 & 6 — AI workout recommendation & AI assistant (optional)
+        services.AddScoped<IAiWorkoutService,   AiWorkoutService>();
+        services.AddScoped<IAiAssistantService, AiAssistantService>();
 
         return services;
     }

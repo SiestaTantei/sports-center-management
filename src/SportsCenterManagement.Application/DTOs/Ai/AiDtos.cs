@@ -1,0 +1,71 @@
+using System.ComponentModel.DataAnnotations;
+using SportsCenterManagement.Application.DTOs.Coach;
+
+namespace SportsCenterManagement.Application.DTOs.Ai;
+
+/// <summary>Yêu cầu gợi ý kế hoạch tập luyện bằng AI (dùng cho HLV hoặc chính hội viên).</summary>
+public sealed class AiWorkoutRecommendationRequest
+{
+    /// <summary>ID hội viên cần được gợi ý. Khi gọi dưới bề mặt chính mình (me) thì bỏ trống.</summary>
+    public long? MemberId { get; init; }
+
+    /// <summary>Ghi đè mục tiêu tập luyện (nếu muốn thử giả định khác).</summary>
+    public string? Goal { get; init; }
+
+    /// <summary>Ghi đè trình độ (nếu muốn thử giả định khác).</summary>
+    public string? Level { get; init; }
+
+    [Range(1, 7)]
+    public int DaysPerWeek { get; init; } = 3;
+
+    /// <summary>Tập trung: STRENGTH | CARDIO | FLEXIBILITY | BALANCE | MIXED.</summary>
+    [RegularExpression("^(STRENGTH|CARDIO|FLEXIBILITY|BALANCE|MIXED)$")]
+    public string? Focus { get; init; }
+
+    public string? Notes { get; init; }
+}
+
+/// <summary>Một bài tập được AI đề xuất.</summary>
+public sealed class AiExerciseDto
+{
+    public string DayOfWeek { get; init; } = default!;   // MON | TUE | ...
+    public TimeOnly? StartTime { get; init; }
+    public string ExerciseName { get; init; } = default!;
+    public int? Sets { get; init; }
+    public int? Reps { get; init; }
+    public int? DurationMinutes { get; init; }
+    public string? Note { get; init; }
+}
+
+/// <summary>Kết quả gợi ý kế hoạch tập luyện từ AI (trước khi HLV xem xét & lưu thành kế hoạch thật).</summary>
+public sealed class AiWorkoutRecommendationResponse
+{
+    public long MemberId { get; init; }
+    public string MemberName { get; init; } = default!;
+    public string Goal { get; init; } = default!;
+    public string Level { get; init; } = default!;
+    public int RecommendedDaysPerWeek { get; init; }
+    public List<AiExerciseDto> Exercises { get; init; } = [];
+    public string Summary { get; init; } = default!;
+    public string Rationale { get; init; } = default!;
+    public string Disclaimer { get; init; } = default!;
+    public DateTimeOffset GeneratedAt { get; init; }
+}
+
+/// <summary>Yêu cầu hỏi trợ lý AI.</summary>
+public sealed class AiAssistantRequest
+{
+    [Required]
+    public string Message { get; init; } = default!;
+}
+
+/// <summary>Câu trả lời từ trợ lý AI.</summary>
+public sealed class AiAssistantResponse
+{
+    public string Answer { get; init; } = default!;
+    public string Intent { get; init; } = default!;        // MEMBERSHIP | SCHEDULE | WORKOUT | CENTER | ESCALATE | UNKNOWN
+    public string AnsweredBy { get; init; } = "AI";        // AI | AI_SUGGESTED_SUPPORT
+    public bool CanEscalate { get; init; }
+    public object? GroundingData { get; init; }
+    public DateTimeOffset GeneratedAt { get; init; }
+}

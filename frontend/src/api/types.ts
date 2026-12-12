@@ -620,6 +620,48 @@ export type SupportStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
 export type SupportPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 export type SupportCategory = 'MEMBERSHIP' | 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'COACH' | 'OTHER';
 
+/* ── Flow 5 & 6 — AI ─────────────────────────────────────────────────── */
+export interface AiExercise {
+  dayOfWeek: string;
+  startTime?: string | null;
+  exerciseName: string;
+  sets?: number | null;
+  reps?: number | null;
+  durationMinutes?: number | null;
+  note?: string | null;
+}
+
+export interface AiWorkoutRecommendationResponse {
+  memberId: number;
+  memberName: string;
+  goal: string;
+  level: string;
+  recommendedDaysPerWeek: number;
+  exercises: AiExercise[];
+  summary: string;
+  rationale: string;
+  disclaimer: string;
+  generatedAt: string;
+}
+
+export interface AiWorkoutRecommendationRequest {
+  memberId?: number | null;
+  goal?: string | null;
+  level?: string | null;
+  daysPerWeek?: number;
+  focus?: string | null;
+  notes?: string | null;
+}
+
+export interface AiAssistantResponse {
+  answer: string;
+  intent: string;
+  answeredBy: string;
+  canEscalate: boolean;
+  groundingData?: unknown;
+  generatedAt: string;
+}
+
 export interface SupportTicket {
   id: number;
   ticketCode: string;

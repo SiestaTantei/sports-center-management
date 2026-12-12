@@ -10,6 +10,8 @@ import type {
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpgradeSubscriptionResult,
+  AiWorkoutRecommendationResponse,
+  AiAssistantResponse,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
@@ -274,4 +276,17 @@ export const adminUsersApi = {
 export const auditLogsApi = {
   list: (q: { keyword?: string; action?: string; entityType?: string; page?: number; pageSize?: number }) =>
     api<Paged<AuditLogItem>>('/audit-logs', { query: { page: 1, pageSize: 25, ...q } }),
+};
+
+/* ── Flow 5 & 6 — AI ─────────────────────────────────────────────────── */
+export const aiApi = {
+  /** Flow 5 — HLV/quản lý xin gợi ý kế hoạch tập cho một hội viên. */
+  recommendForMember: (body: { memberId: number; daysPerWeek?: number; focus?: string; goal?: string; level?: string; notes?: string }) =>
+    api<AiWorkoutRecommendationResponse>('/ai/workout-recommendation', { method: 'POST', body }),
+  /** Flow 5 — Hội viên tự xin gợi ý. */
+  recommendForSelf: (q: { daysPerWeek?: number; focus?: string; goal?: string; level?: string } = {}) =>
+    api<AiWorkoutRecommendationResponse>('/ai/me/workout-recommendation', { query: q }),
+  /** Flow 6 — Hỏi trợ lý AI. */
+  ask: (message: string) =>
+    api<AiAssistantResponse>('/ai/assistant', { method: 'POST', body: { message } }),
 };

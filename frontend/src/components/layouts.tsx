@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3, Bell, CalendarCheck2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, CreditCard, Dumbbell, FileText, Home,
-  LayoutGrid, LifeBuoy, LogOut, Menu, Package, QrCode, Receipt, ShieldCheck, TrendingUp, Trophy, UserRound, Users,
+  LayoutGrid, LifeBuoy, LogOut, Menu, Package, QrCode, Receipt, ShieldCheck, Sparkles, TrendingUp, Trophy, UserRound, Users,
   Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { authStore, homeFor, useAuth } from '../auth/authStore';
@@ -100,6 +100,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, ShellConfig> = {
         { to: '/coach/roster', label: 'Lớp & học viên', icon: Users },
         { to: '/coach/teaching', label: 'Điểm danh & kết quả', icon: ClipboardList },
         { to: '/coach/workout-plans', label: 'Kế hoạch tập', icon: Dumbbell },
+        { to: '/coach/ai', label: 'AI gợi ý tập', icon: Sparkles },
       ] },
       { title: 'Khác', items: [
         { to: '/coach/notifications', label: 'Thông báo', icon: Bell },
@@ -123,6 +124,7 @@ const MEMBER_NAV: ShellConfig = {
     ] },
     { title: 'Tài khoản', items: [
       { to: '/app/payments', label: 'Thanh toán', icon: CreditCard },
+      { to: '/app/ai', label: 'Trợ lý AI', icon: LifeBuoy },
       { to: '/app/notifications', label: 'Thông báo', icon: Bell },
       { to: '/app/profile', label: 'Tài khoản', icon: UserRound },
     ] },
