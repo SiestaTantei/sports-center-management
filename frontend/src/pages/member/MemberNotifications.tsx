@@ -69,9 +69,18 @@ export default function MemberNotifications() {
   );
 }
 
-function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number) => void }) {
+// Thông báo đặt/huỷ lớp tạo trước bản sửa backend lưu link "/app/progress" —
+// chuyển sang Lịch lớp (nơi có "Buổi sắp tới của bạn") cho đúng ngữ cảnh.
+const BOOKING_TITLES = new Set(['Đặt lớp thành công', 'Đã huỷ đặt lớp']);
+function notifLink(n: NotificationResponse): string | null {
   // Chỉ mở link nội bộ khu hội viên (HLV có thể gửi link tuỳ ý, không phải trang nào cũng tồn tại).
-  const link = n.relatedUrl?.startsWith('/app/') ? n.relatedUrl : null;
+  if (!n.relatedUrl?.startsWith('/app/')) return null;
+  if (n.relatedUrl === '/app/progress' && BOOKING_TITLES.has(n.title)) return '/app/schedule';
+  return n.relatedUrl;
+}
+
+function NotifItem({ n, onRead }: { n: NotificationResponse; onRead: (id: number) => void }) {
+  const link = notifLink(n);
   return (
     <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${n.isRead ? 'var(--line-soft)' : '#e41e3f'}`, background: n.isRead ? '#fff' : '#fff0f3', ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
