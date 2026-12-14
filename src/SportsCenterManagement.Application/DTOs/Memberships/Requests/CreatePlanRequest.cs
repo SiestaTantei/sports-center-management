@@ -25,4 +25,8 @@ public sealed class CreatePlanRequest
     [Required]
     [Range(0, 99999999)]
     public decimal Price { get; init; }
+
+    /// <summary>Quyền lợi hiển thị trên thẻ gói (tối đa 6 dòng, mỗi dòng ≤ 100 ký tự). Null/rỗng = không có.</summary>
+    [MaxLength(PlanBenefits.MaxItems)]
+    public List<string>? Benefits { get; init; }
 }

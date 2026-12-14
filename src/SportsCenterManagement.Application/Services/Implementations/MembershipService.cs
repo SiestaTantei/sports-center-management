@@ -71,6 +71,10 @@ public sealed class MembershipService(
             return ServiceResult<MembershipPlanResponse>.Failure(
                 ErrorCodes.Conflict, $"Mã gói '{request.Code}' đã tồn tại.");
 
+        var (benefits, benefitsError) = PlanBenefits.Normalize(request.Benefits);
+        if (benefitsError is not null)
+            return ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.ValidationError, benefitsError);
+
         var now  = DateTimeOffset.UtcNow;
         var plan = new MembershipPlan
         {
@@ -80,7 +84,7 @@ public sealed class MembershipService(
             DurationDays = request.DurationDays,
             MaxClasses   = request.MaxClasses,
             Price        = request.Price,
-            Benefits     = "[]",
+            Benefits     = benefits!,
             IsActive     = true,
             CreatedAt    = now,
             UpdatedAt    = now,
@@ -119,6 +123,14 @@ public sealed class MembershipService(
 
         if (request.IsActive.HasValue)
             plan.IsActive = request.IsActive.Value;
+
+        if (request.Benefits is not null)
+        {
+            var (benefits, benefitsError) = PlanBenefits.Normalize(request.Benefits);
+            if (benefitsError is not null)
+                return ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.ValidationError, benefitsError);
+            plan.Benefits = benefits!;
+        }
 
         plan.UpdatedAt = DateTimeOffset.UtcNow;
         planRepo.Update(plan);

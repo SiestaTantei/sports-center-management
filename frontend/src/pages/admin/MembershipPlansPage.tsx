@@ -4,7 +4,7 @@ import { Ban, CalendarDays, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { membershipApi } from '../../api/endpoints';
 import type { CreateMembershipPlanRequest, Plan, UpdateMembershipPlanRequest } from '../../api/types';
-import { vnd } from '../../lib/format';
+import { parseBenefits, vnd } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useToast } from '../../components/ui';
 import { Pager } from '../../components/Pager';
 
@@ -17,6 +17,8 @@ type PlanForm = {
   durationDays: string;
   maxClasses: string;
   price: string;
+  /** Mỗi dòng một quyền lợi. */
+  benefits: string;
 };
 type PlanErrors = Partial<Record<keyof PlanForm, string>>;
 
@@ -27,7 +29,12 @@ const emptyForm: PlanForm = {
   durationDays: '30',
   maxClasses: '',
   price: '',
+  benefits: '',
 };
+
+const MAX_BENEFITS = 6;
+const MAX_BENEFIT_LENGTH = 100;
+const benefitLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 
 function formFromPlan(plan?: Plan): PlanForm {
   if (!plan) return { ...emptyForm };
@@ -38,6 +45,7 @@ function formFromPlan(plan?: Plan): PlanForm {
     durationDays: String(plan.durationDays),
     maxClasses: plan.maxClasses == null ? '' : String(plan.maxClasses),
     price: String(plan.price),
+    benefits: parseBenefits(plan.benefits).join('\n'),
   };
 }
 
@@ -74,6 +82,7 @@ export default function MembershipPlansPage() {
           durationDays,
           maxClasses: maxClasses ?? 0,
           price,
+          benefits: benefitLines(form.benefits),
         };
         return membershipApi.updatePlan(plan.planId, body);
       }
@@ -84,6 +93,7 @@ export default function MembershipPlansPage() {
         durationDays,
         maxClasses,
         price,
+        benefits: benefitLines(form.benefits),
       };
       return membershipApi.createPlan(body);
     },
@@ -239,6 +249,9 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
     if (!form.name.trim()) next.name = 'Nhập tên gói.';
     else if (form.name.trim().length > 120) next.name = 'Tên gói tối đa 120 ký tự.';
     if (form.description.length > 500) next.description = 'Mô tả tối đa 500 ký tự.';
+    const lines = benefitLines(form.benefits);
+    if (lines.length > MAX_BENEFITS) next.benefits = `Tối đa ${MAX_BENEFITS} quyền lợi (đang có ${lines.length}).`;
+    else if (lines.some((l) => l.length > MAX_BENEFIT_LENGTH)) next.benefits = `Mỗi quyền lợi tối đa ${MAX_BENEFIT_LENGTH} ký tự.`;
     const duration = Number(form.durationDays);
     if (!Number.isInteger(duration) || duration < 1 || duration > 3650) next.durationDays = 'Thời hạn từ 1 đến 3650 ngày.';
     const price = Number(form.price);
@@ -299,6 +312,17 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
           <textarea id="mp-description" className="input textarea" maxLength={500} value={form.description}
             onChange={(event) => set('description', event.target.value)} />
           {errors.description && <span className="field-error">{errors.description}</span>}
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label className="label" htmlFor="mp-benefits">Quyền lợi hiển thị cho hội viên</label>
+          <textarea id="mp-benefits" className="input textarea" rows={4} value={form.benefits}
+            placeholder={'Mỗi dòng một quyền lợi, ví dụ:\nTham gia tất cả bộ môn của trung tâm\nKhăn tập miễn phí mỗi buổi'}
+            aria-describedby="mp-benefits-hint" onChange={(event) => set('benefits', event.target.value)} />
+          {errors.benefits && <span className="field-error">{errors.benefits}</span>}
+          <span id="mp-benefits-hint" className="hint">
+            Mỗi dòng một quyền lợi, tối đa {MAX_BENEFITS} dòng. Chỉ ghi những gì trung tâm thực sự cung cấp.
+            Để trống thì thẻ gói sẽ hiện phần Mô tả.
+          </span>
         </div>
       </form>
     </Dialog>

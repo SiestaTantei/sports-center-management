@@ -125,6 +125,8 @@ export interface CreateMembershipPlanRequest {
   durationDays: number;
   maxClasses?: number | null;
   price: number;
+  /** Quyền lợi hiển thị trên thẻ gói (≤ 6 dòng, mỗi dòng ≤ 100 ký tự). */
+  benefits?: string[];
 }
 
 export interface UpdateMembershipPlanRequest {
@@ -134,6 +136,8 @@ export interface UpdateMembershipPlanRequest {
   maxClasses?: number;
   price?: number;
   isActive?: boolean;
+  /** Bỏ trống = giữ nguyên; mảng (kể cả rỗng) = thay toàn bộ. */
+  benefits?: string[];
 }
 
 export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
