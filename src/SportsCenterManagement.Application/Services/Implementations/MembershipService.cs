@@ -14,7 +14,8 @@ public sealed class MembershipService(
     ISubscriptionRepository   subRepo,
     IPaymentRepository        paymentRepo,
     IUserRepository           userRepo,
-    IAuditLogRepository       auditLogRepo) : IMembershipService
+    IAuditLogRepository       auditLogRepo,
+    IUnitOfWork?              unitOfWork = null) : IMembershipService
 {
     // -------------------------------------------------------------------------
     // Plans — public list
@@ -137,6 +138,40 @@ public sealed class MembershipService(
         await planRepo.SaveChangesAsync(ct);
 
         return ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
+    }
+
+    // -------------------------------------------------------------------------
+    // Plans — permanent delete (only when no subscription history references it)
+    // -------------------------------------------------------------------------
+    public async Task<ServiceResult> DeletePlanAsync(
+        int planId, long actorId, CancellationToken ct = default)
+    {
+        await using var tx = unitOfWork is null ? null : await unitOfWork.BeginTransactionAsync(ct);
+        var plan = unitOfWork is null
+            ? await planRepo.GetByIdAsync(planId, ct)
+            : await planRepo.GetByIdForUpdateAsync(planId, ct);
+
+        if (plan is null)
+            return ServiceResult.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
+
+        if (await planRepo.HasSubscriptionsAsync(planId, ct))
+            return ServiceResult.Failure(
+                ErrorCodes.Conflict,
+                "Không thể xóa gói vì đã có lịch sử đăng ký hội viên.");
+
+        planRepo.Remove(plan);
+        await auditLogRepo.LogAsync(
+            actorId,
+            action: "MEMBERSHIP_PLAN_DELETE",
+            entityType: "MembershipPlan",
+            entityId: plan.Id.ToString(),
+            oldValues: JsonSerializer.Serialize(new { plan.Code, plan.Name }),
+            ct: ct);
+
+        if (tx is not null)
+            await tx.CommitAsync(ct);
+
+        return ServiceResult.Success();
     }
 
     // -------------------------------------------------------------------------

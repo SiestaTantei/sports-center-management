@@ -21,4 +21,7 @@ public sealed class MembershipPlanRepository(SportsCenterDbContext db)
 
     public async Task<MembershipPlan?> GetByCodeAsync(string code, CancellationToken ct = default) =>
         await Set.FirstOrDefaultAsync(p => p.Code == code, ct);
+
+    public Task<bool> HasSubscriptionsAsync(int planId, CancellationToken ct = default) =>
+        Db.Subscriptions.AnyAsync(s => s.PlanId == planId, ct);
 }

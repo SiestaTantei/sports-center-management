@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CalendarDays, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Ban, CalendarDays, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { membershipApi } from '../../api/endpoints';
 import type { CreateMembershipPlanRequest, Plan, UpdateMembershipPlanRequest } from '../../api/types';
@@ -59,6 +59,7 @@ export default function MembershipPlansPage() {
   const [editing, setEditing] = useState<Plan>();
   const [formOpen, setFormOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<Plan>();
+  const [deleteTarget, setDeleteTarget] = useState<Plan>();
 
   const plans = useQuery({
     queryKey: ['admin-membership-plans', status, page],
@@ -112,6 +113,18 @@ export default function MembershipPlansPage() {
     onSuccess: (plan) => {
       toast(plan.isActive ? 'Đã mở bán gói ' + plan.name + '.' : 'Đã ngừng bán gói ' + plan.name + '.');
       setStatusTarget(undefined);
+      qc.invalidateQueries({ queryKey: ['admin-membership-plans'] });
+      qc.invalidateQueries({ queryKey: ['plans'] });
+    },
+    onError: (error) => toast(errorMessage(error), 'error'),
+  });
+
+  const deletePlan = useMutation({
+    mutationFn: (plan: Plan) => membershipApi.deletePlan(plan.planId),
+    onSuccess: (_, plan) => {
+      toast('Đã xóa vĩnh viễn gói ' + plan.name + '.');
+      setDeleteTarget(undefined);
+      setPage(1);
       qc.invalidateQueries({ queryKey: ['admin-membership-plans'] });
       qc.invalidateQueries({ queryKey: ['plans'] });
     },
@@ -196,6 +209,10 @@ export default function MembershipPlansPage() {
                                 <RotateCcw size={16} aria-hidden="true" />
                               </button>
                             )}
+                            <button type="button" className="icon-btn" title="Xóa vĩnh viễn" aria-label={'Xóa gói ' + plan.name}
+                              disabled={deletePlan.isPending} onClick={() => setDeleteTarget(plan)}>
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -226,6 +243,18 @@ export default function MembershipPlansPage() {
           </button>
         </>}>
         <p>Gói sẽ không còn xuất hiện trong danh sách đăng ký mới. Các đăng ký đã có vẫn được giữ nguyên.</p>
+      </Dialog>
+
+      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(undefined)}
+        title={'Xóa vĩnh viễn gói ' + (deleteTarget?.name ?? '') + '?'}
+        actions={<>
+          <button type="button" className="btn btn-ghost" onClick={() => setDeleteTarget(undefined)}>Huỷ</button>
+          <button type="button" className="btn btn-danger" disabled={deletePlan.isPending}
+            onClick={() => deleteTarget && deletePlan.mutate(deleteTarget)}>
+            {deletePlan.isPending && <Spinner />} Xóa vĩnh viễn
+          </button>
+        </>}>
+        <p>Gói sẽ bị xóa khỏi hệ thống và không thể khôi phục. Gói đã có đăng ký hội viên sẽ không được xóa để giữ lịch sử.</p>
       </Dialog>
     </main>
   );

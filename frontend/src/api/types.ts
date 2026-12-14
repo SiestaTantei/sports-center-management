@@ -196,6 +196,8 @@ export interface Payment {
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
   gatewayRef?: string | null;
+  recordedBy?: number | null;
+  recordedByName?: string | null;
   paidAt?: string | null;
   note?: string | null;
   invoiceId?: number | null;

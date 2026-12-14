@@ -103,7 +103,7 @@ export default function PaymentsPage() {
             <>
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Thời gian</th><th>Mã</th><th>Hội viên</th><th>Gói</th><th>Phương thức</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
+                  <thead><tr><th>Thời gian</th><th>Mã</th><th>Hội viên</th><th>Gói</th><th>Phương thức</th><th>Người thu tại quầy</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
                   <tbody>
                     {q.data.items.map((p) => (
                       <tr key={p.paymentId}>
@@ -112,6 +112,7 @@ export default function PaymentsPage() {
                         <td>{p.memberName}</td>
                         <td>{p.planName}</td>
                         <td className="nowrap">{methodLabel[p.paymentMethod]}{p.gatewayRef && <div className="small muted">{p.gatewayRef}</div>}</td>
+                        <td>{p.recordedByName ?? '—'}</td>
                         <td className="num strong">{vnd(p.amount)}</td>
                         <td><StatusBadge map={paymentStatus} value={p.status} /></td>
                         <td className="right nowrap">

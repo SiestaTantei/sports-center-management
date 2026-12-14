@@ -124,7 +124,7 @@ public sealed class PaymentService(
     {
         var (items, total) = await paymentRepo.GetPagedAsync(memberId, null, null, null, null, page, pageSize, ct);
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
-            PagedResult<PaymentResponse>.From(items.Select(PaymentMapper.ToResponse).ToList(), total, page, pageSize));
+            PagedResult<PaymentResponse>.From(items.Select(payment => PaymentMapper.ToResponse(payment)).ToList(), total, page, pageSize));
     }
 
     // =========================================================================
@@ -229,8 +229,25 @@ public sealed class PaymentService(
         var (items, total) = await paymentRepo.GetPagedAsync(
             query.MemberId, query.Status, query.PaymentMethod, from, to, query.Page, query.PageSize, ct);
 
+        var recorderIds = items
+            .Where(payment => payment.RecordedBy.HasValue)
+            .Select(payment => payment.RecordedBy!.Value)
+            .Distinct()
+            .ToArray();
+        var recorderNames = recorderIds.Length == 0
+            ? new Dictionary<long, string>()
+            : (await userRepo.GetByIdsAsync(recorderIds, ct)).ToDictionary(user => user.Id, user => user.FullName);
+
+        var responses = items.Select(payment =>
+        {
+            string? recorderName = null;
+            if (payment.RecordedBy.HasValue)
+                recorderNames.TryGetValue(payment.RecordedBy.Value, out recorderName);
+            return PaymentMapper.ToResponse(payment, recorderName);
+        }).ToList();
+
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
-            PagedResult<PaymentResponse>.From(items.Select(PaymentMapper.ToResponse).ToList(), total, query.Page, query.PageSize));
+            PagedResult<PaymentResponse>.From(responses, total, query.Page, query.PageSize));
     }
 
     // =========================================================================

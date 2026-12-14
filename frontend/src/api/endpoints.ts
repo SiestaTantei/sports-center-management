@@ -94,6 +94,8 @@ export const membershipApi = {
     api<Plan>('/memberships/plans', { method: 'POST', body }),
   updatePlan: (id: number, body: UpdateMembershipPlanRequest) =>
     api<Plan>(`/memberships/plans/${id}`, { method: 'PUT', body }),
+  deletePlan: (id: number) =>
+    api<void>(`/memberships/plans/${id}`, { method: 'DELETE' }),
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
   upgradeMySubscription: (newPlanId: number) =>
     api<UpgradeSubscriptionResult>('/memberships/subscriptions/upgrade', { method: 'POST', body: { newPlanId } }),
