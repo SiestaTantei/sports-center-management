@@ -25,6 +25,12 @@ public sealed class BookingService(
     IUserRepository         userRepo,
     IAuditLogRepository     auditLogRepo) : IBookingService
 {
+    /// <summary>Mở điểm danh trước giờ học bao lâu.</summary>
+    private static readonly TimeSpan AttendanceOpensBefore = TimeSpan.FromMinutes(30);
+
+    /// <summary>Sau khi buổi học kết thúc bao lâu thì khoá sổ điểm danh.</summary>
+    private static readonly TimeSpan AttendanceClosesAfter = TimeSpan.FromHours(24);
+
     // =========================================================================
     // ĐẶT CHỖ
     // =========================================================================
@@ -258,8 +264,9 @@ public sealed class BookingService(
         SetAttendanceAsync(bookingId, BookingStatus.NoShow, actorId, actorRole, ct);
 
     /// <summary>
-    /// BOOKED/ATTENDED/NO_SHOW → ATTENDED | NO_SHOW. HLV (và lễ tân/quản lý) được tự do chuyển
-    /// qua lại giữa "có mặt" và "vắng" bất kể thời gian để tiện điểm danh / sửa nhầm.
+    /// BOOKED/ATTENDED/NO_SHOW → ATTENDED | NO_SHOW, trong khung điểm danh:
+    /// có mặt từ 30 phút trước giờ học, vắng chỉ sau khi buổi học bắt đầu, khoá sổ 24 giờ sau khi kết thúc.
+    /// Trong khung được sửa qua lại "có mặt" ↔ "vắng" khi điểm danh nhầm.
     /// Lượt đã trừ lúc đặt chỗ — vắng mặt không được hoàn lượt.
     /// </summary>
     private async Task<ServiceResult<BookingResponse>> SetAttendanceAsync(
@@ -284,7 +291,20 @@ public sealed class BookingService(
         if (booking.Status == newStatus)
             return ServiceResult<BookingResponse>.Success(BookingMapper.ToResponse(booking));   // idempotent
 
-        var now = DateTimeOffset.UtcNow;
+        var now   = DateTimeOffset.UtcNow;
+        var opens = newStatus == BookingStatus.Attended
+            ? booking.Session.StartTime - AttendanceOpensBefore
+            : booking.Session.StartTime;                         // chỉ đánh vắng khi buổi học đã bắt đầu
+        var closes = booking.Session.EndTime + AttendanceClosesAfter;
+
+        if (now < opens)
+            return Fail(ErrorCodes.AttendanceNotOpen, newStatus == BookingStatus.Attended
+                ? $"Chỉ điểm danh được từ {AttendanceOpensBefore.TotalMinutes:0} phút trước giờ học."
+                : "Chỉ đánh dấu vắng sau khi buổi học đã bắt đầu.");
+        if (now > closes)
+            return Fail(ErrorCodes.AttendanceNotOpen,
+                $"Đã khoá sổ điểm danh ({AttendanceClosesAfter.TotalHours:0} giờ sau khi buổi học kết thúc).");
+
         var oldStatus = booking.Status;
         booking.Status      = newStatus;
         booking.CheckedInAt = newStatus == BookingStatus.Attended ? now : null;

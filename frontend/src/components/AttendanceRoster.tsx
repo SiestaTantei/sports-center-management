@@ -1,15 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, Clock, MapPin, UserCheck, UserX, Users } from 'lucide-react';
 import { bookingsApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
 import type { Booking, ClassSession } from '../api/types';
 import {
-  bookingStatus, dmy, dow, hm, initials,
+  attendanceWindow, bookingStatus, dmy, dow, hm, initials,
 } from '../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from './ui';
 
 type Action = 'checkin' | 'noshow' | 'cancel';
+
+/** Giờ hiện tại, tự cập nhật mỗi 30s để nút điểm danh mở/khoá đúng lúc khi dialog đang mở. */
+function useNow(active: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
 
 /**
  * Danh sách học viên của 1 buổi + điểm danh (có mặt / vắng).
@@ -22,7 +34,7 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const now = Date.now();
+  const now = useNow(!!session);
   const [confirmCancel, setConfirmCancel] = useState<number>();
   const key = ['session-roster', session?.sessionId];
 
@@ -34,8 +46,12 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
 
   const start = session ? new Date(session.startTime).getTime() : 0;
   const cancelledSession = session?.status === 'CANCELLED';
-  // Không khoá cứng theo khung giờ: HLV/lễ tân được tự do chuyển giữa "có mặt" và "vắng".
-  const canAttendance = !cancelledSession;
+  // Khung điểm danh khớp backend; trong khung được sửa qua lại có mặt ↔ vắng.
+  const win = session ? attendanceWindow(session.startTime, session.endTime, now) : null;
+  const closed = !!win?.closed;
+  const canCheckIn = !cancelledSession && !!win?.canCheckIn;
+  const canNoShow = !cancelledSession && !!win?.canNoShow;
+  const canAttendance = canCheckIn || canNoShow;
   const beforeStart = now < start;
 
   const all = q.data?.items ?? [];
@@ -79,14 +95,24 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
   const windowNote = useMemo(() => {
     if (!session) return null;
     if (cancelledSession) return <div className="alert alert-danger">Buổi học đã bị huỷ, không thể điểm danh.</div>;
+    if (closed) return <div className="alert alert-info">Đã khoá sổ điểm danh (24 giờ sau khi buổi học kết thúc).</div>;
+    if (!canCheckIn) {
+      return (
+        <div className="alert alert-info">
+          <Clock size={18} aria-hidden="true" style={{ flex: 'none', marginTop: 1 }} />
+          <span>Điểm danh mở lúc <strong>{hm(win!.opensAt)}</strong> {dmy(session.startTime)} (30 phút trước giờ học).</span>
+        </div>
+      );
+    }
+    if (!canNoShow) return <p className="hint" style={{ margin: 0 }}>Chỉ đánh dấu vắng được sau khi buổi học bắt đầu ({hm(session.startTime)}).</p>;
     return null;
-  }, [session, cancelledSession]);
+  }, [session, cancelledSession, closed, canCheckIn, canNoShow, win]);
 
   return (
     <Dialog open={!!session} wide onClose={() => { setConfirmCancel(undefined); onClose(); }}
       title={session ? `Điểm danh · ${session.className}` : 'Điểm danh'}
       actions={<>
-        {canAttendance && pending.length > 0 && (
+        {canCheckIn && pending.length > 0 && (
           <button type="button" className="btn btn-ghost" disabled={checkAll.isPending || act.isPending} onClick={() => checkAll.mutate()}>
             {checkAll.isPending ? <Spinner /> : <CheckCheck size={18} aria-hidden="true" />} Tất cả có mặt ({pending.length})
           </button>
@@ -145,11 +171,12 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
                       ) : null}
                       {canAttendance && (
                         <div className="segmented" role="group" aria-label={`Điểm danh ${b.memberName}`}>
-                          <button type="button" aria-pressed={b.status === 'ATTENDED'} disabled={busy}
+                          <button type="button" aria-pressed={b.status === 'ATTENDED'} disabled={!canCheckIn || busy}
                             onClick={() => act.mutate({ id: b.bookingId, action: 'checkin' })}>
                             <UserCheck size={15} aria-hidden="true" style={{ verticalAlign: -3 }} /> Có mặt
                           </button>
-                          <button type="button" aria-pressed={b.status === 'NO_SHOW'} disabled={busy}
+                          <button type="button" aria-pressed={b.status === 'NO_SHOW'} disabled={!canNoShow || busy}
+                            title={!canNoShow ? 'Chỉ đánh vắng sau khi buổi học bắt đầu' : undefined}
                             onClick={() => act.mutate({ id: b.bookingId, action: 'noshow' })}>
                             <UserX size={15} aria-hidden="true" style={{ verticalAlign: -3 }} /> Vắng
                           </button>
