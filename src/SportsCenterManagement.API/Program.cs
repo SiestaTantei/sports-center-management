@@ -1,5 +1,7 @@
 using SportsCenterManagement.API.Extensions;
 using SportsCenterManagement.API.Middlewares;
+using SportsCenterManagement.API.Realtime;
+using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Infrastructure.Extensions;
 using SportsCenterManagement.Infrastructure.Persistence;
 
@@ -17,6 +19,10 @@ builder.Services.AddSwaggerWithJwt();
 builder.Services.AddApplicationServices(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddBackgroundJobs();
+
+// ── Realtime (SignalR): mọi thay đổi dữ liệu được đẩy tới trình duyệt ─────────
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
 
 builder.Services.AddCors(options =>
     options.AddPolicy("Frontend", policy => policy
@@ -58,4 +64,5 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 app.MapGet("/", () => Results.Redirect("/swagger"));
 
 app.MapControllers();
+app.MapHub<RealtimeHub>(RealtimeHub.Path);
 app.Run();

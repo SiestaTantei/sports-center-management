@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { ApiError } from './api/client';
 import { ToastProvider } from './components/ui';
+import { RealtimeBridge } from './lib/realtime';
 import { router } from './router';
 import './styles/global.css';
 
@@ -22,6 +23,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
+        <RealtimeBridge />
         <RouterProvider router={router} />
       </ToastProvider>
     </QueryClientProvider>

@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': { target, changeOrigin: true },
         '/mock-gateway': { target, changeOrigin: true },
+        // SignalR (WebSocket) — realtime cho mọi trang.
+        '/hubs': { target, changeOrigin: true, ws: true },
       },
     },
   };
