@@ -7,12 +7,14 @@ public sealed class PaymentOptions
 
     public const string GatewayMock   = "Mock";
     public const string GatewayVietQr = "VietQr";
+    public const string GatewayPayOs  = "PayOS";
 
     /// <summary>
     /// Cổng thanh toán đang dùng:
     ///   "Mock"   — QR mở trang cổng giả lập, bấm nút là PAID (demo, không có tiền thật).
     ///   "VietQr" — QR chuyển khoản ngân hàng THẬT (đã điền sẵn số tiền + nội dung);
     ///              lễ tân đối chiếu sao kê rồi xác nhận qua POST /payments/counter.
+    ///   "PayOS"  — cổng payOS (tiền thật): tự xác nhận qua webhook + hỏi trạng thái khi khách đang chờ.
     /// </summary>
     public string Gateway { get; init; } = GatewayMock;
 
@@ -26,13 +28,71 @@ public sealed class PaymentOptions
 
     public VietQrOptions VietQr { get; init; } = new();
 
+    public PayOsOptions PayOs { get; init; } = new();
+
     public bool IsVietQr => string.Equals(Gateway, GatewayVietQr, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsPayOs => string.Equals(Gateway, GatewayPayOs, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Thời gian giữ đơn chờ thực tế. VietQR cần lâu hơn vì lễ tân phải đối chiếu sao kê
     /// mới xác nhận — nếu quá ngắn, đơn bị huỷ trước khi kịp xác nhận.
     /// </summary>
-    public int EffectivePendingTimeoutMinutes => IsVietQr ? VietQr.PendingTimeoutMinutes : PendingTimeoutMinutes;
+    public int EffectivePendingTimeoutMinutes =>
+        IsVietQr ? VietQr.PendingTimeoutMinutes
+        : IsPayOs ? PayOs.PendingTimeoutMinutes
+        : PendingTimeoutMinutes;
+}
+
+/// <summary>
+/// Kênh thanh toán payOS (https://my.payos.vn). KHÔNG commit 3 khoá vào git —
+/// đặt bằng dotnet user-secrets: Payment:PayOs:ClientId / ApiKey / ChecksumKey.
+/// </summary>
+public sealed class PayOsOptions
+{
+    public string BaseUrl { get; init; } = "https://api-merchant.payos.vn";
+
+    public string ClientId { get; init; } = string.Empty;
+
+    public string ApiKey { get; init; } = string.Empty;
+
+    /// <summary>Khoá ký HMAC-SHA256 cho link thanh toán và webhook.</summary>
+    public string ChecksumKey { get; init; } = string.Empty;
+
+    /// <summary>Trang payOS chuyển về sau khi thanh toán xong trên trình duyệt.</summary>
+    public string ReturnUrl { get; init; } = "http://localhost:5173/app/plans";
+
+    /// <summary>Trang payOS chuyển về khi khách bấm huỷ trên trang thanh toán.</summary>
+    public string CancelUrl { get; init; } = "http://localhost:5173/app/plans";
+
+    /// <summary>Giữ đơn (và link payOS) bao lâu trước khi tự huỷ.</summary>
+    public int PendingTimeoutMinutes { get; init; } = 15;
+}
+
+/// <summary>
+/// orderCode của payOS phải là số nguyên và không được trùng trên toàn tài khoản payOS.
+/// Ghép Id payment với 6 số cuối của Unix time ⇒ mỗi lần tạo link là một mã mới
+/// (mở lại đơn cũ vẫn tạo được link), và luôn suy ngược ra Id payment khi nhận webhook.
+/// </summary>
+public static class PayOsOrderCode
+{
+    private const long Factor = 1_000_000;
+
+    public static long Create(long paymentId, DateTimeOffset now) =>
+        paymentId * Factor + now.ToUnixTimeSeconds() % Factor;
+
+    public static long ToPaymentId(long orderCode) => orderCode / Factor;
+
+    /// <summary>Giá trị lưu ở payments.gateway_ref khi đơn đang chờ: "PAYOS-{orderCode}".</summary>
+    public static string ToGatewayRef(long orderCode) => $"PAYOS-{orderCode}";
+
+    public static bool TryParseGatewayRef(string? gatewayRef, out long orderCode)
+    {
+        orderCode = 0;
+        return gatewayRef is not null
+            && gatewayRef.StartsWith("PAYOS-", StringComparison.Ordinal)
+            && long.TryParse(gatewayRef.AsSpan(6), out orderCode);
+    }
 }
 
 public sealed class MockGatewayOptions

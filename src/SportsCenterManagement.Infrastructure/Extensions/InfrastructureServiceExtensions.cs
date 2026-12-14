@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Domain.Repositories;
@@ -71,12 +72,21 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IPasswordHasher,     BcryptPasswordHasher>();
         services.AddScoped<IGoogleAuthService,  GoogleAuthService>();
 
-        // ── Payment gateway — chọn bằng Payment:Gateway ("Mock" | "VietQr") ──
+        // ── Payment gateway — chọn bằng Payment:Gateway ("Mock" | "VietQr" | "PayOS") ──
         var paymentOptions = configuration.GetSection(PaymentOptions.SectionName).Get<PaymentOptions>()
             ?? new PaymentOptions();
         services.AddSingleton(paymentOptions);
 
-        if (paymentOptions.IsVietQr)
+        if (paymentOptions.IsPayOs)
+        {
+            PayOsPaymentGateway.EnsureConfigured(paymentOptions.PayOs);     // thiếu khoá ⇒ dừng ngay khi khởi động
+            // HttpClient sống cùng singleton (không tạo mới mỗi request ⇒ không cạn socket).
+            services.AddSingleton<IPaymentGateway>(sp => new PayOsPaymentGateway(
+                new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+                paymentOptions,
+                sp.GetRequiredService<ILogger<PayOsPaymentGateway>>()));
+        }
+        else if (paymentOptions.IsVietQr)
         {
             VietQrPaymentGateway.EnsureConfigured(paymentOptions.VietQr);   // sai cấu hình ⇒ dừng ngay khi khởi động
             services.AddSingleton<IPaymentGateway, VietQrPaymentGateway>();

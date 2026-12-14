@@ -46,6 +46,9 @@ public interface IPaymentService
     Task<ServiceResult<PaymentResponse>> HandleGatewayCallbackAsync(
         GatewayCallbackRequest request, CancellationToken ct = default);
 
+    /// <summary>Webhook payOS (body JSON nguyên bản). Success(true) = đã kích hoạt đơn.</summary>
+    Task<ServiceResult<bool>> HandlePayOsWebhookAsync(System.Text.Json.JsonElement body, CancellationToken ct = default);
+
     /// <summary>Dữ liệu public cho trang cổng giả lập.</summary>
     Task<ServiceResult<GatewayPaymentResponse>> GetGatewayPaymentAsync(
         string paymentCode, CancellationToken ct = default);

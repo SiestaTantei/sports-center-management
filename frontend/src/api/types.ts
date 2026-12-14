@@ -208,7 +208,7 @@ export interface Checkout {
   status: PaymentStatus;
   expectedStartDate: string;
   expectedEndDate: string;
-  gateway: 'Mock' | 'VietQr' | string;
+  gateway: 'Mock' | 'VietQr' | 'PayOS' | string;
   payUrl?: string | null;
   qrCodeDataUrl: string;
   bankTransfer?: {

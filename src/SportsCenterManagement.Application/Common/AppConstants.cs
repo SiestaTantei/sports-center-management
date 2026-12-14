@@ -77,6 +77,7 @@ public static class ErrorCodes
     public const string GatewaySignatureInvalid    = "GATEWAY_SIGNATURE_INVALID";    // 400 — callback giả mạo
     public const string InvoiceNotFound            = "INVOICE_NOT_FOUND";
     public const string GatewaySimulationDisabled  = "GATEWAY_SIMULATION_DISABLED";  // 400 — đang dùng VietQR thật
+    public const string GatewayError               = "GATEWAY_ERROR";                // 400 — cổng (payOS) từ chối / không phản hồi
 
     // Generic
     public const string Forbidden          = "FORBIDDEN";
