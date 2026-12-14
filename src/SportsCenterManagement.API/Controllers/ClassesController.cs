@@ -74,6 +74,17 @@ public sealed class ClassesController(IClassService classService) : BaseApiContr
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    /// <summary>Xem trước: đổi phòng mặc định của lớp thì những buổi sắp tới nào chuyển được (CENTER_MANAGER).</summary>
+    [HttpGet("{id:int}/room-move-preview")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(ApiResponse<RoomMoveResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewRoomMove(
+        int id, [FromQuery] int roomId, [FromQuery] DateOnly? fromDate, CancellationToken ct)
+    {
+        var result = await classService.PreviewRoomMoveAsync(id, roomId, fromDate, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     /// <summary>Ngừng hoạt động lớp học mẫu (CENTER_MANAGER).</summary>
     [HttpDelete("{id:int}")]
     [Authorize(Policy = "RequireCenterManager")]

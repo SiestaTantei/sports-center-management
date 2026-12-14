@@ -1,7 +1,7 @@
 import { api } from './client';
 import type {
   AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
-  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
+  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass, RoomMoveResponse,
   CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
@@ -207,6 +207,9 @@ export const catalogApi = {
   createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
+  /** Xem trước: đổi phòng mặc định thì buổi sắp tới nào chuyển được (CENTER_MANAGER). */
+  roomMovePreview: (id: number, roomId: number, fromDate: string) =>
+    api<RoomMoveResponse>(`/classes/${id}/room-move-preview`, { query: { roomId, fromDate } }),
   /** Xoá hẳn lớp — server chỉ cho phép khi lớp đang tạm dừng và chưa có buổi học nào. */
   deleteClassPermanently: (id: number) => api<unknown>(`/classes/${id}/permanent`, { method: 'DELETE' }),
   updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>

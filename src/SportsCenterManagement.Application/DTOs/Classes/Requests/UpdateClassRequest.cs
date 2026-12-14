@@ -13,6 +13,12 @@ public sealed class UpdateClassRequest
     [Range(0, int.MaxValue, ErrorMessage = "Phòng tập mặc định không hợp lệ.")]
     public int? DefaultRoomId { get; init; }
 
+    /// <summary>
+    /// Khi đổi phòng mặc định: các buổi SCHEDULED từ ngày này (giờ VN, mặc định hôm nay) được chuyển
+    /// sang phòng mới; buổi trùng phòng / vượt sức chứa được bỏ qua và trả về trong <c>RoomMove</c>.
+    /// </summary>
+    public DateOnly? MoveSessionsFrom { get; init; }
+
     [MaxLength(150, ErrorMessage = "Tên lớp học tối đa 150 ký tự.")]
     public string? Name { get; init; }
 

@@ -620,6 +620,116 @@ public sealed class ClassServiceTests
     }
 
     [Fact]
+    public async Task BulkCreateSessionsAsync_RoomDifferentFromClassDefault_IsRejected()
+    {
+        ArrangeBulkDefaults();
+        var request = new BulkCreateSessionsRequest
+        {
+            ClassId = 1, RoomId = 11, FromDate = new DateOnly(2030, 1, 7), ToDate = new DateOnly(2030, 1, 13),
+            DaysOfWeek = [1, 3, 5], StartTime = new TimeOnly(18, 0), DryRun = true,
+        };
+
+        var result = await _sut.BulkCreateSessionsAsync(request, actorId: 1);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _roomRepo.DidNotReceive().GetByIdAsync(11, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BulkCreateSessionsAsync_SameRoomAsClassDefault_IsAccepted()
+    {
+        ArrangeBulkDefaults();
+        var request = new BulkCreateSessionsRequest
+        {
+            ClassId = 1, RoomId = 10, FromDate = new DateOnly(2030, 1, 7), ToDate = new DateOnly(2030, 1, 13),
+            DaysOfWeek = [1, 3, 5], StartTime = new TimeOnly(18, 0), DryRun = true,
+        };
+
+        var result = await _sut.BulkCreateSessionsAsync(request, actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.Ok.Should().Be(3);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Đổi phòng mặc định của lớp ⇒ chuyển các buổi sắp tới
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private ClassSession UpcomingSession(long id, int daysAhead, int enrolled = 0, int roomId = 10) => new()
+    {
+        Id = id, ClassId = 1, RoomId = roomId, CoachId = 4, MaxCapacity = 20, EnrolledCount = enrolled,
+        Status = SessionStatus.Scheduled,
+        StartTime = DateTimeOffset.UtcNow.AddDays(daysAhead),
+        EndTime   = DateTimeOffset.UtcNow.AddDays(daysAhead).AddHours(1),
+        Room = CreateRoom(roomId),
+    };
+
+    [Fact]
+    public async Task UpdateClassAsync_ChangeDefaultRoom_MovesFreeSessions_SkipsConflictAndOverCapacity()
+    {
+        var cls = CreateActiveClass();
+        cls.DefaultRoomId = 10;
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(cls);
+        var newRoom = CreateRoom(id: 11, capacity: 12);
+        newRoom.Name = "Hồ bơi 2";
+        _roomRepo.GetByIdAsync(11, Arg.Any<CancellationToken>()).Returns(newRoom);
+
+        var free     = UpcomingSession(101, 1, enrolled: 2);
+        var conflict = UpcomingSession(102, 2);
+        var crowded  = UpcomingSession(103, 3, enrolled: 15);
+        _sessionRepo.GetUpcomingScheduledByClassAsync(1, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new List<ClassSession> { free, conflict, crowded });
+        _sessionRepo.HasRoomConflictAsync(11, conflict.StartTime, conflict.EndTime, 102, Arg.Any<CancellationToken>())
+            .Returns(true);
+        _bookingRepo.GetBookedMemberIdsAsync(101, Arg.Any<CancellationToken>()).Returns(new List<long> { 70, 71 });
+
+        var result = await _sut.UpdateClassAsync(1, new UpdateClassRequest { DefaultRoomId = 11, DefaultCapacity = 10 }, actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.RoomMove!.Moved.Should().Be(1);
+        result.Data.RoomMove.Skipped.Should().Be(2);
+        result.Data.RoomMove.Items.Select(i => i.Result).Should().Equal("MOVE", "ROOM_CONFLICT", "OVER_CAPACITY");
+        free.RoomId.Should().Be(11);
+        free.MaxCapacity.Should().Be(12);          // buổi đang 20 chỗ ⇒ co lại theo phòng mới
+        conflict.RoomId.Should().Be(10);
+        crowded.RoomId.Should().Be(10);
+        await _notifRepo.Received(2).AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateClassAsync_SameRoom_DoesNotTouchSessions()
+    {
+        var cls = CreateActiveClass();
+        cls.DefaultRoomId = 10;
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(cls);
+        _roomRepo.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(CreateRoom());
+
+        var result = await _sut.UpdateClassAsync(1, new UpdateClassRequest { DefaultRoomId = 10 }, actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.RoomMove.Should().BeNull();
+        await _sessionRepo.DidNotReceive().GetUpcomingScheduledByClassAsync(
+            Arg.Any<int>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateClassAsync_MoveFromPastDate_ReturnsValidationError()
+    {
+        var cls = CreateActiveClass();
+        cls.DefaultRoomId = 10;
+        _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>()).Returns(cls);
+        _roomRepo.GetByIdAsync(11, Arg.Any<CancellationToken>()).Returns(CreateRoom(id: 11));
+
+        var result = await _sut.UpdateClassAsync(1, new UpdateClassRequest
+        {
+            DefaultRoomId = 11, MoveSessionsFrom = VietnamClock.Today.AddDays(-1),
+        }, actorId: 1);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _classRepo.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task BulkCreateSessionsAsync_TooManyOccurrences_ReturnsValidationError()
     {
         ArrangeBulkDefaults();

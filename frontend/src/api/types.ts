@@ -303,6 +303,8 @@ export interface ClassItem {
   status: 'ACTIVE' | 'INACTIVE';
   /** Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn. */
   hasSessions?: boolean;
+  /** Chỉ có trong response khi vừa đổi phòng mặc định. */
+  roomMove?: RoomMoveResponse | null;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
@@ -327,6 +329,31 @@ export interface ClassUpsertRequest {
   durationMinutes?: number;
   description?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
+  /** Khi đổi phòng mặc định: chuyển các buổi sắp tới từ ngày này (yyyy-MM-dd, mặc định hôm nay). */
+  moveSessionsFrom?: string;
+}
+
+export type RoomMoveResult = 'MOVE' | 'ROOM_CONFLICT' | 'OVER_CAPACITY';
+
+export interface RoomMoveItem {
+  sessionId: number;
+  startTime: string;
+  endTime: string;
+  result: RoomMoveResult;
+  message?: string | null;
+  enrolledCount: number;
+}
+
+/** Chuyển các buổi sắp tới của lớp sang phòng mặc định mới (xem trước / đã áp dụng). */
+export interface RoomMoveResponse {
+  dryRun: boolean;
+  roomId: number;
+  roomName: string;
+  fromDate: string;
+  total: number;
+  moved: number;
+  skipped: number;
+  items: RoomMoveItem[];
 }
 
 export interface BulkSessionsRequest {
