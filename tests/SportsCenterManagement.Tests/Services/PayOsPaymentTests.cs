@@ -100,6 +100,14 @@ public sealed class PayOsPaymentTests
         return JsonDocument.Parse(body.ToJsonString()).RootElement;
     }
 
+    /// <summary>Đơn đã được hệ thống tạo link payOS (gateway_ref đã lưu) — giống luồng checkout thật.</summary>
+    private long IssuedOrderCode()
+    {
+        var orderCode = PayOsOrderCode.Create(PaymentId, DateTimeOffset.UtcNow);
+        _payment.GatewayRef = PayOsOrderCode.ToGatewayRef(orderCode);
+        return orderCode;
+    }
+
     private static JsonObject PaidData(long orderCode, long amount)
     {
         var d = DocsSampleData();
@@ -169,7 +177,7 @@ public sealed class PayOsPaymentTests
     [Fact]
     public async Task Webhook_PaidFullAmount_ActivatesSubscriptionAndIssuesInvoice()
     {
-        var orderCode = PayOsOrderCode.Create(PaymentId, DateTimeOffset.UtcNow);
+        var orderCode = IssuedOrderCode();
 
         var result = await CreateService().HandlePayOsWebhookAsync(SignedWebhook(PaidData(orderCode, 500_000)));
 
@@ -185,7 +193,7 @@ public sealed class PayOsPaymentTests
     [Fact]
     public async Task Webhook_SentTwice_IsIdempotent()
     {
-        var body = SignedWebhook(PaidData(PayOsOrderCode.Create(PaymentId, DateTimeOffset.UtcNow), 500_000));
+        var body = SignedWebhook(PaidData(IssuedOrderCode(), 500_000));
         var svc = CreateService();
 
         await svc.HandlePayOsWebhookAsync(body);
@@ -199,12 +207,29 @@ public sealed class PayOsPaymentTests
     public async Task Webhook_AmountTooLow_DoesNotActivate_AndIsAudited()
     {
         var result = await CreateService().HandlePayOsWebhookAsync(
-            SignedWebhook(PaidData(PayOsOrderCode.Create(PaymentId, DateTimeOffset.UtcNow), 100_000)));
+            SignedWebhook(PaidData(IssuedOrderCode(), 100_000)));
 
         result.IsSuccess.Should().BeTrue();
         result.Data.Should().BeFalse();
         _payment.Status.Should().Be(PaymentStatus.Pending);
         await _auditRepo.Received(1).LogAsync(null, "PAYOS_PAID_NOT_APPLIED", nameof(Payment), PaymentId.ToString(),
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Webhook_ForLinkNotCreatedByThisDatabase_IsIgnored()
+    {
+        // Dùng chung kênh payOS: máy khác (DB khác) tạo link cho payment cùng Id 42.
+        _payment.GatewayRef = PayOsOrderCode.ToGatewayRef(PayOsOrderCode.Create(PaymentId, DateTimeOffset.FromUnixTimeSeconds(1_765_000_100)));
+        var foreignOrderCode = PayOsOrderCode.Create(PaymentId, DateTimeOffset.FromUnixTimeSeconds(1_765_000_200));
+
+        var result = await CreateService().HandlePayOsWebhookAsync(SignedWebhook(PaidData(foreignOrderCode, 500_000)));
+
+        result.IsSuccess.Should().BeTrue();     // vẫn 200 cho payOS
+        result.Data.Should().BeFalse();
+        _payment.Status.Should().Be(PaymentStatus.Pending);
+        await _uow.DidNotReceive().BeginTransactionAsync(Arg.Any<CancellationToken>());
+        await _auditRepo.DidNotReceive().LogAsync(Arg.Any<long?>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(),
             Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 

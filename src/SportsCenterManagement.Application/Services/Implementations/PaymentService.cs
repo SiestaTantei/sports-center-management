@@ -397,13 +397,17 @@ public sealed class PaymentService(
             || !data.TryGetProperty("orderCode", out var oc) || !oc.TryGetInt64(out var orderCode))
             return ServiceResult<bool>.Success(false);
 
+        var gatewayRef = PayOsOrderCode.ToGatewayRef(orderCode);
         var found = await paymentRepo.GetByIdAsync(PayOsOrderCode.ToPaymentId(orderCode), ct);
-        if (found is null || found.PaymentMethod != PaymentMethod.OnlineGateway)
+
+        // Link phải do CHÍNH database này tạo: payments.gateway_ref đã lưu đúng orderCode này.
+        // Dùng chung 1 kênh payOS nhưng khác database (máy khác / Docker riêng) thì cùng Id payment
+        // có thể là đơn khác hẳn ⇒ bỏ qua, không kích hoạt nhầm và không ghi gì vào DB này.
+        if (found is null || found.PaymentMethod != PaymentMethod.OnlineGateway || found.GatewayRef != gatewayRef)
             return ServiceResult<bool>.Success(false);
 
         var amount    = data.TryGetProperty("amount", out var a) && a.TryGetDecimal(out var v) ? v : 0m;
         var reference = Str(data, "reference");
-        var gatewayRef = PayOsOrderCode.ToGatewayRef(orderCode);
 
         ServiceResult<PaymentResponse>? result = null;
         if (amount >= found.Amount)
