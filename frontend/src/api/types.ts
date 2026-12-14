@@ -261,6 +261,8 @@ export interface ClassSession {
   classId: number;
   classCode: string;
   className: string;
+  /** Trình độ của lớp mẫu: BEGINNER | INTERMEDIATE | ADVANCED | ALL. */
+  classLevel?: string;
   sportId: number;
   sportName: string;
   coachId: number;

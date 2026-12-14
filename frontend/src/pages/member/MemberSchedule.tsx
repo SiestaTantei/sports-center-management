@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck2, CalendarX2, ChevronLeft, ChevronRight, Clock, Dumbbell, Info, MapPin, User, X } from 'lucide-react';
+import { BarChart3, CalendarCheck2, CalendarX2, ChevronLeft, ChevronRight, Clock, Dumbbell, Info, MapPin, User, X } from 'lucide-react';
 import { bookingsApi, catalogApi, coachApi, membershipApi } from '../../api/endpoints';
 import { ApiError } from '../../api/client';
 import type { Booking, ClassSession, Subscription } from '../../api/types';
@@ -9,9 +9,15 @@ import { CancelBookingDialog, MemberBookDialog, isBookable } from '../../compone
 import { WorkoutDayList } from '../../components/WorkoutSchedule';
 import { Dialog, ErrorBox, Skeleton } from '../../components/ui';
 import { EmptyState, PageHeader, SportIcon, SportTag, StateBadge, bookingState, sportKey, sportShort } from '../../components/kit';
-import { addDays, dmy, dow, dowLong, hm, parseDateOnly, startOfWeek, toDateOnly } from '../../lib/format';
+import { addDays, dmy, dow, dowLong, hm, levelLabel, parseDateOnly, startOfWeek, toDateOnly } from '../../lib/format';
 
 const minutes = (s: { startTime: string; endTime: string }) => Math.round((+new Date(s.endTime) - +new Date(s.startTime)) / 60000);
+
+/** Nhãn trình độ của lớp, giống bên quản trị lớp học (Cơ bản / Trung cấp / Nâng cao / Mọi trình độ). */
+function LevelBadge({ level }: { level?: string }) {
+  if (!level) return null;
+  return <span className="badge badge-neutral" title="Trình độ của lớp">{levelLabel[level] ?? level}</span>;
+}
 
 export default function MemberSchedule() {
   const [params, setParams] = useSearchParams();
@@ -267,6 +273,7 @@ function SessionRow({ s, ctx }: { s: ClassSession; ctx: RowCtx }) {
         <div className="sr-title">
           <button type="button" className="sr-name" onClick={() => ctx.onOpen(s)} aria-haspopup="dialog">{s.className}</button>
           <SportTag name={s.sportName} />
+          <LevelBadge level={s.classLevel} />
         </div>
         <div className="sr-meta">
           <span><User size={13} aria-hidden="true" /> {s.coachName}</span>
@@ -286,9 +293,10 @@ function SessionDetailDialog({ s, ctx, onClose }: { s?: ClassSession; ctx: RowCt
       actions={s && <><button type="button" className="btn btn-secondary" onClick={onClose}>Đóng</button><SessionAction s={s} ctx={wrapped} big /></>}>
       {s && (
         <div className="stack" style={{ ['--gap' as string]: '16px' }}>
-          <div className="row" style={{ ['--gap' as string]: '8px' }}><SportTag name={s.sportName} short={false} /></div>
+          <div className="row" style={{ ['--gap' as string]: '8px' }}><SportTag name={s.sportName} short={false} /><LevelBadge level={s.classLevel} /></div>
           <dl className="detail-dl">
             <dt><Clock size={14} aria-hidden="true" /> Thời gian</dt><dd>{dowLong(new Date(s.startTime))}, {dmy(s.startTime)} · <span className="mono">{hm(s.startTime)}–{hm(s.endTime)}</span> ({minutes(s)} phút)</dd>
+            {s.classLevel && <><dt><BarChart3 size={14} aria-hidden="true" /> Trình độ</dt><dd>{levelLabel[s.classLevel] ?? s.classLevel}</dd></>}
             <dt><User size={14} aria-hidden="true" /> Huấn luyện viên</dt><dd>{s.coachName}</dd>
             <dt><MapPin size={14} aria-hidden="true" /> Phòng</dt><dd>{s.roomName}</dd>
             <dt><CalendarCheck2 size={14} aria-hidden="true" /> Chỗ</dt><dd><Capacity s={s} /></dd>
