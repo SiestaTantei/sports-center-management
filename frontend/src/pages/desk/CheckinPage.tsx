@@ -102,7 +102,7 @@ export default function CheckinPage() {
           <h1 className="page-title">Điểm danh Check-in</h1>
           <p className="page-sub">Quét mã hội viên hoặc gõ SĐT/tên để kiểm tra hạn gói tự động và điểm danh vào trung tâm.</p>
         </div>
-        <div className="row" style={{ ['--gap' as string]: '10px' }}>
+        <div className="row" style={{ ['--gap' as string]: '12px' }}>
           <span className="badge badge-lime">Hôm nay: {todayList.data?.totalToday ?? 0} lượt</span>
           {(todayList.data?.warningCount ?? 0) > 0 && (
             <span className="badge badge-warn">Sắp hết hạn: {todayList.data?.warningCount}</span>
@@ -112,9 +112,9 @@ export default function CheckinPage() {
 
       <div className="split">
         {/* CỘT TRÁI: QUÉT & XÁC THỰC NHANH */}
-        <section className="main card stack" style={{ ['--gap' as string]: '20px' }} aria-label="Điểm danh hội viên">
+        <section className="main card stack" style={{ ['--gap' as string]: '24px' }} aria-label="Điểm danh hội viên">
           <div className="field">
-            <span className="label"><QrCode size={15} style={{ verticalAlign: -2, marginRight: 6 }} />1. Tìm / Quét mã hội viên</span>
+            <span className="label"><QrCode size={15} style={{ verticalAlign: -2, marginRight: 8 }} />1. Tìm / Quét mã hội viên</span>
             {!selectedUser ? (
               <MemberAutocomplete
                 inputRef={searchRef}
@@ -126,7 +126,7 @@ export default function CheckinPage() {
                 onSubmitRaw={(raw) => directScan.mutate(raw)}
               />
             ) : (
-              <div className="row" style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
+              <div className="row" style={{ padding: '12px 16px', borderRadius: 12, background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft">{initials(selectedUser.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="strong">
@@ -166,7 +166,7 @@ export default function CheckinPage() {
                 <div className="stack" style={{ flex: 1, ['--gap' as string]: '8px' }}>
                   <div className="strong">{info.evaluationMessage}</div>
                   {sub && (
-                    <div className="row small" style={{ ['--gap' as string]: '10px' }}>
+                    <div className="row small" style={{ ['--gap' as string]: '12px' }}>
                       <StatusBadge map={subscriptionStatus} value={sub.status} />
                       <span>Gói: <strong>{sub.planName}</strong></span>
                       <span>Hạn: <strong>{dmy(sub.startDate)} – {dmy(sub.endDate)}</strong></span>
@@ -211,7 +211,7 @@ export default function CheckinPage() {
                           key={b.bookingId}
                           className="row-between"
                           style={{
-                            padding: '10px 14px',
+                            padding: '12px 16px',
                             borderRadius: 10,
                             border: checked ? '2px solid var(--primary)' : '1px solid var(--line)',
                             background: checked ? 'var(--primary-soft)' : undefined,
@@ -219,7 +219,7 @@ export default function CheckinPage() {
                             opacity: noShow ? 0.7 : 1,
                           }}
                         >
-                          <div className="row" style={{ ['--gap' as string]: '10px' }}>
+                          <div className="row" style={{ ['--gap' as string]: '12px' }}>
                             <input
                               type="checkbox"
                               disabled={locked}
@@ -257,7 +257,7 @@ export default function CheckinPage() {
               <div className="row-between" style={{ padding: 16, borderRadius: 12, background: 'var(--forest)', color: '#f4f5f1' }}>
                 <div>
                   <div className="small" style={{ color: 'var(--forest-muted)' }}>Trạng thái kiểm tra</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: info.canCheckin ? 'var(--lime)' : '#ffb4a9' }}>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: info.canCheckin ? 'var(--lime)' : '#ffb4a9' }}>
                     {info.canCheckin ? 'Đủ điều kiện vào tập' : 'Bị chặn Check-in'}
                   </div>
                 </div>
@@ -275,7 +275,7 @@ export default function CheckinPage() {
         </section>
 
         {/* CỘT PHẢI: DANH SÁCH ĐÃ CHECK-IN TRONG NGÀY */}
-        <aside className="side card stack" style={{ ['--gap' as string]: '14px' }} aria-labelledby="today-checkin-title">
+        <aside className="side card stack" style={{ ['--gap' as string]: '16px' }} aria-labelledby="today-checkin-title">
           <div className="row-between">
             <h2 id="today-checkin-title" className="card-title">Đã check-in hôm nay</h2>
             <span className="small muted">{todayList.data ? dmy(todayList.data.date) : '—'}</span>
@@ -285,7 +285,7 @@ export default function CheckinPage() {
             <Search size={16} aria-hidden="true" style={{ position: 'absolute', left: 12, top: 14, color: 'var(--muted)' }} />
             <input
               className="input"
-              style={{ paddingLeft: 36 }}
+              style={{ paddingLeft: 32 }}
               placeholder="Lọc tên / SĐT / mã HV…"
               value={todayFilter}
               onChange={(e) => setTodayFilter(e.target.value)}
@@ -297,17 +297,17 @@ export default function CheckinPage() {
             : !todayList.data?.checkins.items.length ? (
               <Empty title="Chưa có hội viên nào check-in hôm nay" />
             ) : (
-              <div className="stack" style={{ ['--gap' as string]: '10px', maxHeight: 560, overflowY: 'auto' }}>
+              <div className="stack" style={{ ['--gap' as string]: '12px', maxHeight: 560, overflowY: 'auto' }}>
                 {todayList.data.checkins.items.map((c) => (
                   <div
                     key={c.checkinId}
                     className="stack"
-                    style={{ padding: 12, borderRadius: 12, border: '1px solid var(--line-soft)', ['--gap' as string]: '6px' }}
+                    style={{ padding: 12, borderRadius: 12, border: '1px solid var(--line-soft)', ['--gap' as string]: '8px' }}
                   >
                     <div className="row-between" style={{ flexWrap: 'nowrap' }}>
                       <div style={{ minWidth: 0 }}>
                         <span className="strong">{c.memberName}</span>
-                        {c.memberCode && <span className="mono muted small" style={{ marginLeft: 6 }}>#{c.memberCode}</span>}
+                        {c.memberCode && <span className="mono muted small" style={{ marginLeft: 8 }}>#{c.memberCode}</span>}
                       </div>
                       <span className="mono small strong">{hm(c.checkedInAt)}</span>
                     </div>
@@ -317,7 +317,7 @@ export default function CheckinPage() {
                       {c.className ? ` · Lớp: ${c.className}` : ''}
                     </div>
                     {c.warningMessage && (
-                      <div className="small" style={{ color: 'var(--warn)', fontWeight: 600 }}>{c.warningMessage}</div>
+                      <div className="small" style={{ color: 'var(--warn)', fontWeight: 700 }}>{c.warningMessage}</div>
                     )}
                     <div className="row-between">
                       <span className="small muted">

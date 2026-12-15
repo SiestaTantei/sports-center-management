@@ -1,0 +1,263 @@
+[
+  {
+    "memberId": 7,
+    "rationale": "Nguyễn Vy tập 2 buổi/tuần theo mục tiêu giảm cân, trình độ cơ bản, khối lượng bài tập giảm 20% số reps theo yêu cầu HLV, không xếp lịch vào thứ 2.",
+    "exercises": [
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:00",
+        "exerciseName": "Chuỗi Chào Mặt Trời cơ bản (Surya Namaskar)",
+        "sets": 2,
+        "reps": 8,
+        "durationMinutes": null,
+        "note": "Giảm 20% reps so với tiêu chuẩn, tập trung vào hơi thở."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:25",
+        "exerciseName": "Tư thế Chiến binh II (Virabhadrasana II)",
+        "sets": 2,
+        "reps": 6,
+        "durationMinutes": null,
+        "note": "Giữ hông mở, siết cơ bụng hỗ trợ giảm mỡ."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:45",
+        "exerciseName": "Thiền phục hồi và thả lỏng (Savasana)",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 10,
+        "note": "Thư giãn tâm trí sau buổi tập."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:00",
+        "exerciseName": "Tư thế Cái Cây (Vrksasana)",
+        "sets": 2,
+        "reps": 6,
+        "durationMinutes": null,
+        "note": "Cải thiện thăng bằng và sự tập trung."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:25",
+        "exerciseName": "Tư thế Cây Cầu (Setu Bandhasana)",
+        "sets": 2,
+        "reps": 8,
+        "durationMinutes": null,
+        "note": "Kích hoạt cơ mông và đùi."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:45",
+        "exerciseName": "Thiền định buổi sáng",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 10,
+        "note": "Hít sâu thở chậm, phục hồi năng lượng."
+      }
+    ]
+  },
+  {
+    "memberId": 8,
+    "rationale": "Phạm Gia Hưng sắp thi đấu nên khối lượng tập luyện tăng gấp đôi, tần suất 4 buổi/tuần, tuyệt đối không xếp lịch vào thứ 2.",
+    "exercises": [
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:00",
+        "exerciseName": "Chuỗi Chào Mặt Trời nâng cao cường độ",
+        "sets": 4,
+        "reps": 20,
+        "durationMinutes": null,
+        "note": "Tập gấp đôi cường độ chuẩn bị cho thi đấu."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:30",
+        "exerciseName": "Tư thế Quạ (Bakasana)",
+        "sets": 4,
+        "reps": 10,
+        "durationMinutes": null,
+        "note": "Tăng cường sức mạnh tay và khả năng thăng bằng."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:50",
+        "exerciseName": "Cardio Yoga phục hồi nhanh",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 15,
+        "note": "Duy trì nhịp tim cao."
+      },
+      {
+        "dayOfWeek": "WED",
+        "startTime": "07:00",
+        "exerciseName": "Tư thế Chó cúi mặt kết hợp Plank",
+        "sets": 4,
+        "reps": 20,
+        "durationMinutes": null,
+        "note": "Xây dựng sức bền toàn thân."
+      },
+      {
+        "dayOfWeek": "WED",
+        "startTime": "07:30",
+        "exerciseName": "Tư thế Cào Cấu/Ép lườn sâu",
+        "sets": 4,
+        "reps": 16,
+        "durationMinutes": null,
+        "note": "Tăng độ dẻo dai."
+      },
+      {
+        "dayOfWeek": "WED",
+        "startTime": "07:50",
+        "exerciseName": "Thiền định chuyên sâu",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 15,
+        "note": "Ổn định tâm lý trước thi đấu."
+      },
+      {
+        "dayOfWeek": "FRI",
+        "startTime": "07:00",
+        "exerciseName": "Tư thế Chiến binh III (Virabhadrasana III)",
+        "sets": 4,
+        "reps": 16,
+        "durationMinutes": null,
+        "note": "Tập trung thăng bằng và sức mạnh chân."
+      },
+      {
+        "dayOfWeek": "FRI",
+        "startTime": "07:30",
+        "exerciseName": "Tư thế Bánh Xe (Urdhva Dhanurasana)",
+        "sets": 4,
+        "reps": 10,
+        "durationMinutes": null,
+        "note": "Mở rộng lồng ngực và cột sống tối đa."
+      },
+      {
+        "dayOfWeek": "FRI",
+        "startTime": "07:50",
+        "exerciseName": "Cardio Hatha Yoga",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 15,
+        "note": "Đốt cháy năng lượng."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:00",
+        "exerciseName": "Chuỗi bài tập kiểm soát cơ lõi Yoga",
+        "sets": 4,
+        "reps": 20,
+        "durationMinutes": null,
+        "note": "Sức mạnh cốt lõi cho thi đấu."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:30",
+        "exerciseName": "Tư thế Trồng Chuối cơ bản (Sirsasana Prep)",
+        "sets": 4,
+        "reps": 10,
+        "durationMinutes": null,
+        "note": "Độ khó cao phục vụ thi đấu."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:50",
+        "exerciseName": "Thiền phục hồi sâu",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 20,
+        "note": "Thư giãn cơ bắp sau tuần tập nặng."
+      }
+    ]
+  },
+  {
+    "memberId": 15,
+    "rationale": "Le Hoang tập cơ bản 3 buổi/tuần theo đúng giáo án Hatha Yoga & Thiền Phục Hồi, không xếp lịch vào thứ 2.",
+    "exercises": [
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:00",
+        "exerciseName": "Chuỗi Chào Mặt Trời (Surya Namaskar)",
+        "sets": 3,
+        "reps": 10,
+        "durationMinutes": null,
+        "note": "Khởi động toàn thân buổi sáng."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:25",
+        "exerciseName": "Tư thế Tam Giác (Trikonasana)",
+        "sets": 3,
+        "reps": 8,
+        "durationMinutes": null,
+        "note": "Kéo giãn lườn và cơ đùi."
+      },
+      {
+        "dayOfWeek": "TUE",
+        "startTime": "07:45",
+        "exerciseName": "Thiền định buổi sáng",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 10,
+        "note": "Tập trung hơi thở."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:00",
+        "exerciseName": "Tư thế Con Mèo - Con Bò (Marjaryasana - Bitilasana)",
+        "sets": 3,
+        "reps": 12,
+        "durationMinutes": null,
+        "note": "Linh hoạt cột sống."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:25",
+        "exerciseName": "Tư thế Chiến binh I (Virabhadrasana I)",
+        "sets": 3,
+        "reps": 8,
+        "durationMinutes": null,
+        "note": "Tăng cường sức mạnh chân."
+      },
+      {
+        "dayOfWeek": "THU",
+        "startTime": "07:45",
+        "exerciseName": "Thiền phục hồi (Savasana)",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 10,
+        "note": "Thư giãn sâu."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:00",
+        "exerciseName": "Tư thế Ngồi Gập Người về Phía Trước (Paschimottanasana)",
+        "sets": 3,
+        "reps": 8,
+        "durationMinutes": null,
+        "note": "Kéo giãn gân kheo và lưng dưới."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:25",
+        "exerciseName": "Tư thế Rắn Hổ Mang (Bhujangasana)",
+        "sets": 3,
+        "reps": 10,
+        "durationMinutes": null,
+        "note": "Mở ngực, mạnh cột sống."
+      },
+      {
+        "dayOfWeek": "SAT",
+        "startTime": "07:45",
+        "exerciseName": "Thiền định cuối tuần",
+        "sets": null,
+        "reps": null,
+        "durationMinutes": 15,
+        "note": "Cân bằng năng lượng tuần mới."
+      }
+    ]
+  }
+]

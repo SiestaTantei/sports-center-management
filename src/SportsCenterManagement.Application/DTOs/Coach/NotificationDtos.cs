@@ -87,7 +87,12 @@ public sealed class CoachClassResponse
     public string ClassName { get; init; } = default!;
     public string SportName { get; init; } = default!;
     public string Level { get; init; } = default!;
+    /// <summary>Số học viên từng đặt chỗ (kể cả chỉ đặt các buổi đã qua).</summary>
     public int MemberCount { get; init; }
+    /// <summary>Số học viên có ít nhất một buổi sắp tới (chưa huỷ, chưa kết thúc).</summary>
+    public int UpcomingMemberCount { get; init; }
+    /// <summary>Số buổi sắp tới của lớp do HLV dạy (chưa huỷ, chưa kết thúc).</summary>
+    public int UpcomingSessionCount { get; init; }
 }
 
 /// <summary>Phản hồi thông báo.</summary>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserCog, Users } from 'lucide-react';
+import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, UserCog, Users } from 'lucide-react';
 import { catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { ClassItem, ClassSession } from '../../api/types';
@@ -23,6 +23,7 @@ export default function ClassesPage() {
   const [editing, setEditing] = useState<ClassSession>();
   const [classForm, setClassForm] = useState<{ editing?: ClassItem }>();
   const [schedule, setSchedule] = useState<{ classId?: number }>();
+  const [deleting, setDeleting] = useState<ClassItem>();
   const [weekOffset, setWeekOffset] = useState(0);
 
   const sports = useQuery({ queryKey: ['sports'], queryFn: catalogApi.sports, staleTime: 10 * 60_000 });
@@ -75,15 +76,15 @@ export default function ClassesPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách lớp">
-        {classes.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
-          : classes.isError ? <div style={{ padding: 14 }}><ErrorBox error={classes.error} onRetry={() => classes.refetch()} /></div>
+        {classes.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
+          : classes.isError ? <div style={{ padding: 16 }}><ErrorBox error={classes.error} onRetry={() => classes.refetch()} /></div>
           : !classes.data?.items.length ? (
             <Empty title="Không có lớp phù hợp">
               {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setClassForm({})}><Plus size={14} aria-hidden="true" /> Tạo lớp đầu tiên</button>}
             </Empty>
           ) : (
             <div className="table-wrap">
-              <table className="table" style={{ minWidth: 980 }}>
+              <table className="table">
                 <thead><tr><th>Lớp</th><th>Bộ môn</th><th>HLV mặc định</th><th>Phòng</th><th>Trình độ</th><th>Lịch</th><th className="num">Sĩ số</th><th>Trạng thái</th><th /></tr></thead>
                 <tbody>
                   {classes.data.items.map((c) => (
@@ -100,13 +101,26 @@ export default function ClassesPage() {
                       <td>{c.status === 'ACTIVE' ? <span className="badge badge-success">Đang mở</span> : <span className="badge badge-neutral">Tạm dừng</span>}</td>
                       <td className="right nowrap">
                         {c.status === 'ACTIVE' && (
-                          <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 6 }} onClick={() => setSchedule({ classId: c.classId })}>
+                          <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 8 }} onClick={() => setSchedule({ classId: c.classId })}>
                             <CalendarPlus size={14} aria-hidden="true" /> Xếp lịch
                           </button>
                         )}
                         <button type="button" className="icon-btn" aria-label={`Sửa lớp ${c.name}`} title="Sửa lớp" onClick={() => setClassForm({ editing: c })}>
                           <Pencil size={16} />
                         </button>
+                        {c.status === 'INACTIVE' && (
+                          c.hasSessions ? (
+                            <span title="Lớp đã có buổi học nên chỉ tạm dừng, không xoá hẳn được (giữ lịch sử đặt chỗ, điểm danh)." style={{ marginLeft: 8, display: 'inline-block' }}>
+                              <button type="button" className="icon-btn" disabled aria-label={`Không thể xoá lớp ${c.name} vì đã có buổi học`} style={{ pointerEvents: 'none', opacity: 0.4 }}>
+                                <Trash2 size={16} />
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="icon-btn" style={{ marginLeft: 8, color: 'var(--danger)' }} aria-label={`Xoá hẳn lớp ${c.name}`} title="Xoá hẳn lớp" onClick={() => setDeleting(c)}>
+                              <Trash2 size={16} />
+                            </button>
+                          )
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -117,24 +131,24 @@ export default function ClassesPage() {
       </section>
 
       <section className="card card-tight" aria-labelledby="buoi">
-        <div className="row-between" style={{ padding: '14px 14px 4px' }}>
+        <div className="row-between" style={{ padding: '16px 16px 4px' }}>
           <h2 id="buoi" className="card-title">Buổi học · {weekLabel}</h2>
-          <div className="row" style={{ ['--gap' as string]: '6px' }}>
+          <div className="row" style={{ ['--gap' as string]: '8px' }}>
             <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekOffset((w) => w - 1)}><ChevronLeft size={18} /></button>
             <span className="small muted nowrap">{dmy(weekStart)} – {dmy(addDays(weekStart, 6))}</span>
             <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekOffset((w) => w + 1)}><ChevronRight size={18} /></button>
             {weekOffset !== 0 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekOffset(0)}>Hôm nay</button>}
           </div>
         </div>
-        {sessions.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
-          : sessions.isError ? <div style={{ padding: 14 }}><ErrorBox error={sessions.error} /></div>
+        {sessions.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
+          : sessions.isError ? <div style={{ padding: 16 }}><ErrorBox error={sessions.error} /></div>
           : !sessions.data?.items.length ? (
             <Empty title="Chưa có buổi học nào trong tuần">
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setSchedule({})}><CalendarPlus size={14} aria-hidden="true" /> Xếp lịch</button>
             </Empty>
           ) : (
             <div className="table-wrap">
-              <table className="table" style={{ minWidth: 900 }}>
+              <table className="table">
                 <thead><tr><th>Thời gian</th><th>Lớp</th><th>HLV</th><th>Phòng</th><th className="num">Đã đặt</th><th>Trạng thái</th><th>Ghi chú</th><th /></tr></thead>
                 <tbody>
                   {[...sessions.data.items].sort((a, b) => a.startTime.localeCompare(b.startTime)).map((s) => (
@@ -153,12 +167,12 @@ export default function ClassesPage() {
                       <td><StatusBadge map={sessionStatus} value={s.status} /></td>
                       <td className="muted">{s.notes}</td>
                       <td className="right nowrap">
-                        <button type="button" className="btn btn-sm btn-ghost" style={{ marginRight: 6 }} onClick={() => setRoster(s)}>
+                        <button type="button" className="btn btn-sm btn-ghost" style={{ marginRight: 8 }} onClick={() => setRoster(s)}>
                           <Users size={14} aria-hidden="true" /> Học viên
                         </button>
                         {s.status === 'SCHEDULED' && (
                           <>
-                            <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 6 }} onClick={() => setEditing(s)}>
+                            <button type="button" className="btn btn-sm btn-outline" style={{ marginRight: 8 }} onClick={() => setEditing(s)}>
                               <Pencil size={14} aria-hidden="true" /> Sửa
                             </button>
                             <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelling(s)}><Ban size={14} aria-hidden="true" /> Huỷ buổi</button>
@@ -179,6 +193,7 @@ export default function ClassesPage() {
       <ChangeCoachDialog session={changingCoach} onClose={() => setChangingCoach(undefined)} />
       <EditSessionDialog session={editing} onClose={() => setEditing(undefined)} />
       <CancelSessionDialog session={cancelling} onClose={() => setCancelling(undefined)} />
+      <DeleteClassDialog cls={deleting} onClose={() => setDeleting(undefined)} />
       <AttendanceRoster session={roster} canCancel onClose={() => setRoster(undefined)} />
     </main>
   );
@@ -219,6 +234,40 @@ function CancelSessionDialog({ session, onClose }: { session?: ClassSession; onC
             <input id="cancel-reason" className="input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Bảo trì phòng tập" />
           </div>
         </>
+      )}
+    </Dialog>
+  );
+}
+
+function DeleteClassDialog({ cls, onClose }: { cls?: ClassItem; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const m = useMutation({
+    mutationFn: () => catalogApi.deleteClassPermanently(cls!.classId),
+    onSuccess: () => {
+      toast(`Đã xoá hẳn lớp ${cls!.name}.`);
+      qc.invalidateQueries({ queryKey: ['classes'] });
+      onClose();
+    },
+    onError: (e) => {
+      toast(errorMessage(e), 'error');
+      qc.invalidateQueries({ queryKey: ['classes'] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open={!!cls} onClose={onClose} title={`Xoá hẳn lớp ${cls?.code ?? ''}?`}
+      actions={<>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Không xoá</button>
+        <button type="button" className="btn btn-danger" disabled={m.isPending} onClick={() => m.mutate()}>
+          {m.isPending && <Spinner />} Xoá vĩnh viễn
+        </button>
+      </>}>
+      {cls && (
+        <div className="alert alert-warn">
+          Lớp <strong>{cls.name}</strong> ({cls.code}) chưa có buổi học nào và sẽ bị xoá vĩnh viễn, không thể khôi phục.
+          Nếu chỉ muốn ngừng tạm thời, hãy giữ lớp ở trạng thái Tạm dừng.
+        </div>
       )}
     </Dialog>
   );

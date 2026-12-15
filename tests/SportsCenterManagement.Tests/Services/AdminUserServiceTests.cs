@@ -159,10 +159,9 @@ public sealed class AdminUserServiceTests
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. Chặn tuyệt đối các Role khác (Manager, Receptionist, Coach, Member) -> 403 Forbidden
+    // 2. Chặn các Role không quản trị (Receptionist, Coach, Member) -> 403 Forbidden
     // ─────────────────────────────────────────────────────────────────────────
     [Theory]
-    [InlineData(RoleCodes.CenterManager)]
     [InlineData(RoleCodes.Receptionist)]
     [InlineData(RoleCodes.Coach)]
     [InlineData(RoleCodes.Member)]
@@ -241,5 +240,36 @@ public sealed class AdminUserServiceTests
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
         await _uow.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 6. Quản lý trung tâm đảm nhận chức năng quản trị tài khoản nội bộ
+    // ─────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task GetInternalUsersPagedAsync_WhenCallerIsCenterManager_Succeeds()
+    {
+        _userRepo.GetInternalUsersPagedAsync(
+                Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<long?>(),
+                Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns((Array.Empty<User>(), 0));
+
+        var sut = CreateSut();
+        var result = await sut.GetInternalUsersPagedAsync(new InternalUserFilterQuery(), RoleCodes.CenterManager);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateInternalUserStatusAsync_WhenManagerLocksSelf_ReturnsForbidden()
+    {
+        var sut = CreateSut();
+        var result = await sut.UpdateInternalUserStatusAsync(
+            targetUserId: 1,
+            new UpdateInternalUserStatusRequest { Status = UserStatus.Locked },
+            actorId: 1,
+            actorRoleCode: RoleCodes.CenterManager);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
     }
 }

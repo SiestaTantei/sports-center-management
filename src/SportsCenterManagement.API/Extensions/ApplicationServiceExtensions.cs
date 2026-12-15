@@ -1,13 +1,16 @@
 using SportsCenterManagement.API.BackgroundJobs;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Http;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.Services.Implementations;
 using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Infrastructure.AI;
 
 namespace SportsCenterManagement.API.Extensions;
-
 public static class ApplicationServiceExtensions
 {
     /// <summary>Đăng ký Application layer services (Business logic) vào DI container.</summary>
-    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IAuthService,       AuthService>();
         services.AddScoped<IUserService,       UserService>();
@@ -37,6 +40,16 @@ public static class ApplicationServiceExtensions
         // Receptionist Module — điểm danh & yêu cầu hỗ trợ
         services.AddScoped<ICheckinService,        CheckinService>();
         services.AddScoped<ISupportRequestService, SupportRequestService>();
+
+        // Flow 5 & 6 — AI workout recommendation & AI assistant (optional)
+        services.AddScoped<IAiWorkoutService,   AiWorkoutService>();
+        services.AddScoped<IAiAssistantService, AiAssistantService>();
+
+        // Cấu hình AI (Gemini) — đọc key từ appsettings / user-secrets, KHÔNG hardcode.
+        var aiOptions = configuration.GetSection(AiOptions.SectionName).Get<AiOptions.Options>()
+            ?? new AiOptions.Options();
+        services.AddSingleton(aiOptions.Gemini);
+        services.AddHttpClient<IGeminiAiClient, GeminiAiClient>();
 
         return services;
     }

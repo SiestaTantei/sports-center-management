@@ -79,7 +79,7 @@ function ProfileSummary({ user }: { user: UserResponse }) {
         <span className="avatar" style={{ width: 56, height: 56, fontSize: 20 }}>{initials(user.fullName)}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="row" style={{ ['--gap' as string]: '8px' }}>
-            <span style={{ fontSize: 20, fontWeight: 800 }}>{user.fullName}</span>
+            <span style={{ fontSize: 20, fontWeight: 700 }}>{user.fullName}</span>
             <Badge tone="info">{ROLE_LABEL[user.roleCode]}</Badge>
           </div>
           <div className="small muted" style={{ marginTop: 4 }}>
@@ -88,7 +88,7 @@ function ProfileSummary({ user }: { user: UserResponse }) {
         </div>
         <Badge tone={user.status === 'ACTIVE' ? 'success' : 'neutral'}>{user.status === 'ACTIVE' ? 'Đang hoạt động' : user.status}</Badge>
       </div>
-      <div className="grid-auto" style={{ marginTop: 18, ['--min' as string]: '220px' }}>
+      <div className="grid-auto" style={{ marginTop: 16, ['--min' as string]: '220px' }}>
         <ReadRow icon={<Phone size={16} aria-hidden="true" />} label="Số điện thoại" value={user.phone || '—'} />
         <ReadRow icon={<Mail size={16} aria-hidden="true" />} label="Email" value={user.email || 'Chưa cập nhật'} />
         <ReadRow icon={<ShieldCheck size={16} aria-hidden="true" />} label="Ngày tham gia" value={user.createdAt ? dmy(user.createdAt) : '—'} />
@@ -100,7 +100,7 @@ function ProfileSummary({ user }: { user: UserResponse }) {
 function ReadRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="field">
-      <span className="eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{icon} {label}</span>
+      <span className="eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{icon} {label}</span>
       <span className="strong">{value}</span>
     </div>
   );

@@ -1,155 +1,287 @@
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarDays, Clock, MapPin, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarDays, Clock, LayoutGrid, MapPin, QrCode, Snowflake, UserRound } from 'lucide-react';
 import { bookingsApi, catalogApi, membershipApi, paymentsApi } from '../../api/endpoints';
 import { ApiError } from '../../api/client';
+import type { Booking, ClassSession, Subscription } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
-import { addDays, daysBetween, dmy, dow, dowLong, firstName, hm, parseDateOnly, paymentStatus, vnd } from '../../lib/format';
-import { invoicePath } from '../../lib/paths';
-import { Empty, ErrorBox, Skeleton, SkeletonRows, StatusBadge } from '../../components/ui';
+import { MemberBookDialog, isBookable } from '../../components/BookingDialogs';
+import { ErrorBox, Skeleton } from '../../components/ui';
+import { EmptyState, SectionHead, SportTag, StateBadge, paymentState, sportKey } from '../../components/kit';
+import { addDays, daysBetween, dmy, dow, dowLong, firstName, hm, parseDateOnly, startOfDay, toDateOnly, vnd } from '../../lib/format';
+
+/** "2 ngày 3 giờ" / "3 giờ 15 phút" / "15 phút" — cập nhật mỗi phút. */
+function useStartsIn(target: string) {
+  const calc = () => Math.max(0, Math.round((+new Date(target) - Date.now()) / 60000));
+  const [mins, setMins] = useState(calc);
+  useEffect(() => { const t = setInterval(() => setMins(calc()), 30_000); return () => clearInterval(t); });
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  return d ? `${d} ngày ${h} giờ` : h ? `${h} giờ ${m} phút` : `${m} phút`;
+}
+
+const dayLabel = (d: Date, now: Date) => {
+  const n = daysBetween(now, d);
+  return n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : dowLong(d);
+};
 
 export default function MemberHome() {
   const auth = useAuth()!;
-  const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription });
+  const [now] = useState(() => new Date());
+  const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription, retry: false });
+  const plans = useQuery({ queryKey: ['plans'], queryFn: membershipApi.plans, staleTime: 5 * 60_000 });
   const payments = useQuery({ queryKey: ['my-payments'], queryFn: () => paymentsApi.mine(1, 5) });
-  const now = new Date();
-  const upcoming = useQuery({
+  const week = useQuery({
     queryKey: ['upcoming-sessions'],
-    queryFn: () => catalogApi.sessions({ fromDate: now.toISOString(), toDate: addDays(now, 7).toISOString(), status: 'SCHEDULED', pageSize: 6 }),
+    queryFn: () => catalogApi.sessions({ fromDate: now.toISOString(), toDate: addDays(startOfDay(now), 7).toISOString(), status: 'SCHEDULED', pageSize: 60 }),
   });
-
   const mine = useQuery({ queryKey: ['my-bookings'], queryFn: () => bookingsApi.mine() });
-  const bookedIds = new Set((mine.data?.items ?? []).filter((b) => b.status === 'BOOKED').map((b) => b.sessionId));
+  const [booking, setBooking] = useState<ClassSession>();
+
+  const bookings = mine.data?.items ?? [];
+  const bookedIds = useMemo(() => new Set(bookings.filter((b) => b.status === 'BOOKED').map((b) => b.sessionId)), [bookings]);
+  const upcomingBooked = bookings
+    .filter((b) => b.status === 'BOOKED' && new Date(b.sessionStartTime) > now)
+    .sort((a, b) => a.sessionStartTime.localeCompare(b.sessionStartTime));
+  const next = upcomingBooked[0];
 
   const pending = payments.data?.items.find((p) => p.status === 'PENDING');
-  // Backend trả 400 NO_ACTIVE_SUBSCRIPTION khi chưa có gói ⇒ hiển thị lời mời mua gói, không phải lỗi.
+  // Backend trả 400 NO_ACTIVE_SUBSCRIPTION khi chưa có gói ⇒ lời mời mua gói, không phải lỗi.
   const noSub = sub.error instanceof ApiError && (sub.error.code === 'NO_ACTIVE_SUBSCRIPTION' || sub.error.status === 404);
+  const s = sub.data;
+  const frozen = s?.status === 'FROZEN';
+  const daysLeft = s ? Math.max(0, daysBetween(now, parseDateOnly(s.endDate)) + 1) : 0;
+  const expiring = !!s && !frozen && daysLeft <= 7;
+  const totalClasses = s ? plans.data?.find((p) => p.planId === s.planId)?.maxClasses ?? null : null;
+  // Chỉ đếm buổi có điểm danh trong kỳ của gói hiện tại (không cộng dồn các gói cũ).
+  const attended = s ? bookings.filter((b) => b.status === 'ATTENDED'
+    && toDateOnly(new Date(b.sessionStartTime)) >= s.startDate.slice(0, 10)
+    && toDateOnly(new Date(b.sessionStartTime)) <= s.endDate.slice(0, 10)).length : 0;
+
+  // Một nút chính (primary) duy nhất trên màn: thanh toán dở → mua gói → gia hạn khi sắp hết hạn.
+  const primary: 'pay' | 'plan' | 'renew' | null = pending ? 'pay' : noSub ? 'plan' : expiring ? 'renew' : null;
+
+  const suggestions = (week.data?.items ?? [])
+    .filter((x) => isBookable(x) && !bookedIds.has(x.sessionId))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .slice(0, 3);
 
   return (
-    <main className="page">
-      <div className="page-head">
-        <div>
-          <p className="page-sub" style={{ margin: '0 0 4px' }}>{dowLong(now)}, {dmy(now)}</p>
-          <h1 className="page-title">Chào {firstName(auth.user.fullName)}, hôm nay tập gì?</h1>
-        </div>
-        <Link to="/app/schedule" className="btn btn-primary"><CalendarDays size={18} aria-hidden="true" /> Xem lịch lớp</Link>
-      </div>
+    <main className="page home">
+      <header className="home-head">
+        <p className="ph-eyebrow">{dowLong(now)}, {dmy(now)}</p>
+        <h1 className="page-title">Chào {firstName(auth.user.fullName)}</h1>
+      </header>
 
       {pending && (
-        <div className="alert alert-warn" role="status">
-          <span className="pulse-dot" aria-hidden="true" style={{ marginTop: 5 }} />
-          <span style={{ flex: 1 }}>Bạn có đơn <strong>{pending.planName}</strong> ({vnd(pending.amount)}) đang chờ thanh toán.</span>
-          <Link to="/app/plans" className="btn btn-sm btn-ghost">Tiếp tục thanh toán</Link>
+        <div className="home-alert" role="status">
+          <span className="ha-ic"><AlertCircle size={20} aria-hidden="true" /></span>
+          <div className="ha-tx">
+            <strong>Đơn {pending.planName} đang chờ thanh toán</strong>
+            <span>{vnd(pending.amount)} · tạo lúc {hm(pending.createdAt)} {dmy(pending.createdAt)}</span>
+          </div>
+          <Link to="/app/plans" className="btn btn-primary"><QrCode size={18} aria-hidden="true" /> Tiếp tục thanh toán</Link>
         </div>
       )}
 
-      <div className="grid-auto" style={{ ['--min' as string]: '320px' }}>
-        {/* Gói hiện tại */}
-        <section className="card card-dark stack" aria-labelledby="goi">
-          {sub.isLoading ? <><Skeleton h={20} w="40%" /><Skeleton h={30} /><Skeleton h={60} /></>
-            : noSub ? (
-              <>
-                <p id="goi" className="eyebrow">Gói hiện tại</p>
-                <h2 style={{ fontSize: 22, fontWeight: 800 }}>Bạn chưa có gói đang hoạt động</h2>
-                <p className="muted" style={{ margin: 0 }}>Chọn một gói để bắt đầu đặt lớp. Thanh toán QR mất chưa tới 1 phút.</p>
-                <Link to="/app/plans" className="btn btn-lime" style={{ alignSelf: 'flex-start' }}><Sparkles size={18} aria-hidden="true" /> Chọn gói tập</Link>
-              </>
-            ) : sub.isError ? <ErrorBox error={sub.error} onRetry={() => sub.refetch()} />
-            : sub.data && <CurrentPlan sub={sub.data} />}
+      {noSub ? (
+        <section className="card home-start" aria-labelledby="home-start-t">
+          <span className="hs-ic"><LayoutGrid size={22} aria-hidden="true" /></span>
+          <div className="hs-tx">
+            <h2 id="home-start-t" className="card-title">Chọn gói tập để bắt đầu</h2>
+            <p className="muted small">Bạn chưa có gói đang hoạt động. Sau khi thanh toán (QR hoặc tại quầy), bạn có thể đặt lớp ngay.</p>
+          </div>
+          <Link to="/app/plans" className={`btn ${primary === 'plan' ? 'btn-primary' : 'btn-secondary'}`}>Xem các gói tập</Link>
+        </section>
+      ) : (
+      <div className="home-top">
+        {/* Buổi tập kế tiếp — hoặc gợi ý đặt nhanh */}
+        <section className="card card-dark home-next" aria-labelledby="home-next-t">
+          {mine.isLoading ? <div className="stack"><Skeleton h={18} w="40%" /><Skeleton h={28} w="70%" /><Skeleton h={60} /></div>
+            : mine.isError ? <ErrorBox error={mine.error} onRetry={() => mine.refetch()} />
+            : next ? <NextSession b={next} now={now} more={upcomingBooked.length - 1} />
+            : <Suggestions list={suggestions} loading={week.isLoading} frozen={frozen} onBook={setBooking} />}
         </section>
 
-        {/* Buổi sắp tới */}
-        <section className="card stack" aria-labelledby="sap-toi" style={{ ['--gap' as string]: '12px' }}>
-          <div className="row-between">
-            <p id="sap-toi" className="eyebrow">Lớp sắp diễn ra (7 ngày)</p>
-            <Link to="/app/schedule" className="small strong">Xem tất cả</Link>
-          </div>
-          {upcoming.isLoading ? <SkeletonRows rows={3} />
-            : upcoming.isError ? <ErrorBox error={upcoming.error} onRetry={() => upcoming.refetch()} />
-            : !upcoming.data?.items.length ? <Empty title="Chưa có buổi học nào sắp tới" />
-            : upcoming.data.items.slice(0, 4).map((s) => (
-              <div key={s.sessionId} className="row" style={{ ['--gap' as string]: '14px', flexWrap: 'nowrap' }}>
-                <div style={{ width: 56, flex: 'none', borderRadius: 12, background: 'var(--primary-soft)', padding: '8px 0', textAlign: 'center' }}>
-                  <div className="small strong" style={{ color: 'var(--primary)' }}>{dow(s.startTime)}</div>
-                  <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}>{new Date(s.startTime).getDate()}</div>
-                </div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="strong" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.className}</div>
-                  <div className="small muted">
-                    <Clock size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {hm(s.startTime)} · <MapPin size={12} aria-hidden="true" style={{ verticalAlign: -1 }} /> {s.roomName}
-                  </div>
-                </div>
-                {bookedIds.has(s.sessionId) ? <span className="badge badge-info">Đã đặt</span> : (
-                  <span className="small nowrap" style={{ color: s.availableSlots <= 2 ? 'var(--warn)' : 'var(--muted)', fontWeight: 600 }}>
-                    {s.availableSlots > 0 ? `Còn ${s.availableSlots}` : 'Hết chỗ'}
-                  </span>
-                )}
-              </div>
-            ))}
+        {/* Gói hiện tại — gom ngày còn lại, buổi còn lại, đã tham gia */}
+        <section className="card home-plan" aria-labelledby="home-plan-t">
+          {sub.isLoading ? <div className="stack"><Skeleton h={18} w="40%" /><Skeleton h={96} /><Skeleton h={44} /></div>
+            : sub.isError ? <ErrorBox error={sub.error} onRetry={() => sub.refetch()} />
+            : s && <PlanCard s={s} daysLeft={daysLeft} frozen={frozen} expiring={expiring} total={totalClasses}
+                attended={mine.isLoading ? null : attended} primary={primary === 'renew'} now={now} />}
         </section>
       </div>
+      )}
 
-      {/* Giao dịch gần đây */}
-      <section className="card card-tight" aria-labelledby="gd">
-        <div className="row-between" style={{ padding: '12px 14px 4px' }}>
-          <h2 id="gd" className="card-title">Giao dịch gần đây</h2>
-          <Link to="/app/payments" className="small strong">Xem tất cả <ArrowRight size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /></Link>
+      <WeekStrip now={now} sessions={week.data?.items} loading={week.isLoading} bookedIds={bookedIds} />
+
+      <section aria-labelledby="home-pay">
+        <SectionHead id="home-pay" title="Thanh toán gần đây"
+          action={<Link to="/app/payments" className="link-more">Xem tất cả <ArrowRight size={16} aria-hidden="true" /></Link>} />
+        <div className="card home-pays">
+          {payments.isLoading ? <div className="stack" style={{ padding: 16 }}><Skeleton h={40} /><Skeleton h={40} /></div>
+            : payments.isError ? <div style={{ padding: 16 }}><ErrorBox error={payments.error} onRetry={() => payments.refetch()} /></div>
+            : !payments.data?.items.length ? <EmptyState compact title="Chưa có giao dịch" text="Hoá đơn sẽ xuất hiện ở đây sau khi bạn mua gói." />
+            : payments.data.items.slice(0, 3).map((p) => (
+              <div key={p.paymentId} className="hp-row">
+                <div className="hp-main"><b>{p.planName}</b><span>{dmy(p.paidAt ?? p.createdAt)}</span></div>
+                <StateBadge state={paymentState(p.status)} />
+                <span className="hp-amt">{vnd(p.amount)}</span>
+              </div>
+            ))}
         </div>
-        {payments.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={3} /></div>
-          : payments.isError ? <div style={{ padding: 14 }}><ErrorBox error={payments.error} /></div>
-          : !payments.data?.items.length ? <Empty title="Chưa có giao dịch nào" />
-          : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Mã giao dịch</th><th>Gói</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Hoá đơn</span></th></tr></thead>
-                <tbody>
-                  {payments.data.items.map((p) => (
-                    <tr key={p.paymentId}>
-                      <td className="strong nowrap">{p.paymentCode}</td>
-                      <td>{p.planName}</td>
-                      <td className="num strong">{vnd(p.amount)}</td>
-                      <td><StatusBadge map={paymentStatus} value={p.status} /></td>
-                      <td className="right">{p.invoiceId && <Link to={invoicePath('MEMBER', p.paymentId)} className="strong small">Hoá đơn</Link>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
       </section>
+
+      <MemberBookDialog session={booking} onClose={() => setBooking(undefined)} />
     </main>
   );
 }
 
-function CurrentPlan({ sub }: { sub: import('../../api/types').Subscription }) {
-  const start = parseDateOnly(sub.startDate);
-  const end = parseDateOnly(sub.endDate);
-  const total = Math.max(1, daysBetween(start, end) + 1);
-  const left = Math.max(0, daysBetween(new Date(), end) + 1);
-  const notStarted = daysBetween(new Date(), start) > 0;
-  const usedPct = notStarted ? 0 : Math.min(100, Math.round(((total - left) / total) * 100));
-  const expiringSoon = left <= 7;
+function NextSession({ b, now, more }: { b: Booking; now: Date; more: number }) {
+  const start = new Date(b.sessionStartTime);
+  const startsIn = useStartsIn(b.sessionStartTime);
   return (
     <>
-      <div className="row-between" style={{ alignItems: 'flex-start' }}>
-        <div>
-          <p id="goi" className="eyebrow">Gói hiện tại</p>
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>{sub.planName}</h2>
+      <div className="hn-head">
+        <h2 id="home-next-t" className="card-title">Buổi tập kế tiếp</h2>
+        <span className="hn-in"><Clock size={14} aria-hidden="true" /> Bắt đầu sau {startsIn}</span>
+      </div>
+      <div className={`hn-body sp-${sportKey(b.sportName ?? b.className)}`}>
+        <div className="hn-date"><span>{dow(start)}</span><b>{start.getDate()}</b></div>
+        <div className="hn-main">
+          <strong>{b.className}</strong>
+          <span className="hn-meta"><CalendarDays size={15} aria-hidden="true" /> {dayLabel(start, now)}, {hm(b.sessionStartTime)} – {hm(b.sessionEndTime)}</span>
+          <span className="hn-meta"><UserRound size={15} aria-hidden="true" /> HLV {b.coachName}</span>
+          <span className="hn-meta"><MapPin size={15} aria-hidden="true" /> {b.roomName}</span>
         </div>
-        <span className="badge badge-lime">ĐANG HOẠT ĐỘNG</span>
       </div>
-      <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-        <div className="row-between small" style={{ color: 'var(--forest-text)' }}><span>{dmy(start)}</span><span>{dmy(end)}</span></div>
-        <div className="bar bar-dark" role="img" aria-label={`Đã dùng ${usedPct}% thời hạn gói`}><span style={{ width: `${usedPct}%` }} /></div>
-        <p style={{ margin: 0 }}>
-          <strong style={{ fontSize: 22 }}>{left} ngày</strong> còn lại
-          {' · '}{sub.remainingClasses == null ? 'không giới hạn buổi' : `còn ${sub.remainingClasses} buổi`}
-        </p>
+      <div className="hn-foot">
+        <span className="muted small">{more > 0 ? `Bạn còn ${more} buổi đã đặt khác.` : 'Đây là buổi duy nhất bạn đã đặt.'}</span>
+        <Link to="/app/schedule" className="btn btn-on-dark btn-sm">Xem lịch lớp</Link>
       </div>
-      <div className="row">
-        <Link to="/app/plans" className="btn btn-lime">{expiringSoon ? 'Gia hạn ngay' : 'Gia hạn sớm'}</Link>
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>Gia hạn sớm không mất ngày: gói mới bắt đầu ngay sau {dmy(end)}.</p>
     </>
+  );
+}
+
+function Suggestions({ list, loading, frozen, onBook }: {
+  list: ClassSession[]; loading: boolean; frozen: boolean; onBook: (s: ClassSession) => void;
+}) {
+  const head = (
+    <div className="hn-head">
+      <h2 id="home-next-t" className="card-title">Bạn chưa đặt buổi nào</h2>
+      <Link to="/app/schedule" className="link-more">Xem lịch lớp <ArrowRight size={16} aria-hidden="true" /></Link>
+    </div>
+  );
+  if (frozen) {
+    return (
+      <>
+        {head}
+        <EmptyState compact icon={Snowflake} title="Gói đang tạm dừng" text="Bạn có thể đặt lớp lại khi gói được mở." />
+      </>
+    );
+  }
+  return (
+    <>
+      {head}
+      <p className="muted small" style={{ margin: '-4px 0 0' }}>Gợi ý các lớp còn chỗ gần nhất:</p>
+      {loading ? <div className="stack"><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></div>
+        : !list.length ? <EmptyState compact title="Tuần này chưa có lớp còn chỗ" text="Xem lịch tuần sau để đặt trước." />
+        : (
+          <ul className="hs-list">
+            {list.map((x) => {
+              const d = new Date(x.startTime);
+              return (
+                <li key={x.sessionId} className={`hs-item sp-${sportKey(x.sportName)}`}>
+                  <div className="hs-when"><b>{hm(x.startTime)}</b><span>{dow(d)} {d.getDate()}/{d.getMonth() + 1}</span></div>
+                  <div className="hs-main">
+                    <strong>{x.className}</strong>
+                    <span><SportTag name={x.sportName} /> {x.coachName} · còn {x.availableSlots} chỗ</span>
+                  </div>
+                  <button type="button" className="btn btn-on-dark btn-sm" onClick={() => onBook(x)}
+                    aria-label={`Đặt nhanh ${x.className} ${hm(x.startTime)} ${dowLong(d)}`}>Đặt nhanh</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+    </>
+  );
+}
+
+function PlanCard({ s, daysLeft, frozen, expiring, total, attended, primary, now }: {
+  s: Subscription; daysLeft: number; frozen: boolean; expiring: boolean; total: number | null; attended: number | null; primary: boolean; now: Date;
+}) {
+  const start = parseDateOnly(s.startDate);
+  const end = parseDateOnly(s.endDate);
+  const span = Math.max(1, daysBetween(start, end) + 1);
+  const frac = daysBetween(now, start) > 0 ? 1 : Math.min(1, daysLeft / span);
+  const R = 34, C = 2 * Math.PI * R;
+  const unlimited = s.remainingClasses == null;
+  const left = s.remainingClasses ?? 0;
+  return (
+    <>
+      <div className="hp-head">
+        <div>
+          <h2 id="home-plan-t" className="card-title">{s.planName}</h2>
+          <span className="muted small">{dmy(start)} – {dmy(end)}</span>
+        </div>
+        {frozen ? <span className="badge badge-info"><Snowflake size={13} aria-hidden="true" /> Tạm dừng</span>
+          : expiring ? <span className="badge badge-warn"><AlertCircle size={13} aria-hidden="true" /> Sắp hết hạn</span>
+          : <span className="badge badge-success">Đang hoạt động</span>}
+      </div>
+
+      <div className="hp-body">
+        <div className={`hp-ring${frozen ? ' frozen' : expiring ? ' warn' : ''}`} role="img" aria-label={`Còn ${daysLeft} ngày trên ${span} ngày`}>
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <circle cx="40" cy="40" r={R} className="bg" />
+            <circle cx="40" cy="40" r={R} className="fg" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} />
+          </svg>
+          <div><b>{daysLeft}</b><span>ngày</span></div>
+        </div>
+        <dl className="hp-facts">
+          <div>
+            <dt>Buổi còn lại</dt>
+            <dd>{unlimited ? 'Không giới hạn' : <>{left}{total != null && <small> / {total}</small>}</>}</dd>
+            {!unlimited && total != null && (
+              <div className="bar" role="img" aria-label={`Còn ${left} trên ${total} buổi`}><span style={{ width: `${Math.min(100, (left / Math.max(1, total)) * 100)}%` }} /></div>
+            )}
+          </div>
+          <div><dt>Đã tham gia trong gói</dt><dd>{attended == null ? '—' : <>{attended} <small>buổi</small></>}</dd></div>
+        </dl>
+      </div>
+
+      <div className="hp-foot">
+        <span className="muted small">
+          {frozen ? (s.frozenUntil ? `Tạm dừng đến ${dmy(s.frozenUntil)}; ngày dừng được cộng bù.` : 'Ngày tạm dừng được cộng bù vào hạn gói.')
+            : `Gia hạn sớm không mất ngày: gói mới bắt đầu sau ${dmy(end)}.`}
+        </span>
+        <Link to="/app/plans" className={`btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`}>{expiring ? 'Gia hạn ngay' : 'Gia hạn'}</Link>
+      </div>
+    </>
+  );
+}
+
+function WeekStrip({ now, sessions, loading, bookedIds }: { now: Date; sessions?: ClassSession[]; loading: boolean; bookedIds: Set<number> }) {
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(startOfDay(now), i)), [now]);
+  const byDay = useMemo(() => days.map((d) => (sessions ?? []).filter((x) => daysBetween(d, new Date(x.startTime)) === 0)), [days, sessions]);
+  return (
+    <section aria-labelledby="home-week">
+      <SectionHead id="home-week" title="7 ngày tới" description="Chọn một ngày để xem lớp và đặt chỗ."
+        action={bookedIds.size > 0 ? <span className="home-legend"><i aria-hidden="true" /> Có buổi bạn đã đặt</span> : undefined} />
+      <div className="home-week">
+        {days.map((d, i) => {
+          const list = byDay[i];
+          const booked = list.some((x) => bookedIds.has(x.sessionId));
+          return (
+            <Link key={+d} to={`/app/schedule?date=${toDateOnly(d)}`} className={`hw-day${i === 0 ? ' today' : ''}`}
+              aria-label={`${dowLong(d)} ${dmy(d)}: ${list.length} lớp${booked ? ', có buổi bạn đã đặt' : ''}`}>
+              <span className="dw">{i === 0 ? 'Hôm nay' : dow(d)}</span>
+              <span className="dn">{d.getDate()}</span>
+              <span className="dc">{loading ? '…' : list.length ? `${list.length} lớp` : 'Nghỉ'}{booked && <i className="dot" aria-hidden="true" />}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }

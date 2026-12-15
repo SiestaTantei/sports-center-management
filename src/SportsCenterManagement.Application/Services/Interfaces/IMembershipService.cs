@@ -12,6 +12,7 @@ public interface IMembershipService
     Task<ServiceResult<MembershipPlanResponse>>                GetPlanByIdAsync(int planId, CancellationToken ct = default);
     Task<ServiceResult<MembershipPlanResponse>>                CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default);
     Task<ServiceResult<MembershipPlanResponse>>                UpdatePlanAsync(int planId, UpdatePlanRequest request, CancellationToken ct = default);
+    Task<ServiceResult>                                        DeletePlanAsync(int planId, long actorId, CancellationToken ct = default);
 
     // Subscriptions
     Task<ServiceResult<SubscriptionResponse>>                  CreateSubscriptionAsync(CreateSubscriptionRequest request, long createdBy, CancellationToken ct = default);
@@ -22,4 +23,7 @@ public interface IMembershipService
     Task<ServiceResult<SubscriptionResponse>>                  FreezeSubscriptionAsync(long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  UnfreezeSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
     Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
+
+    // Nâng cấp gói
+    Task<ServiceResult<UpgradeSubscriptionResult>>             UpgradeSubscriptionAsync(long memberId, int newPlanId, long actorId, CancellationToken ct = default);
 }

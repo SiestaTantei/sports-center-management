@@ -13,7 +13,7 @@ public static class PaymentMapper
         PropertyNameCaseInsensitive = true,
     };
 
-    public static PaymentResponse ToResponse(Payment payment) => new()
+    public static PaymentResponse ToResponse(Payment payment, string? recordedByName = null) => new()
     {
         PaymentId             = payment.Id,
         PaymentCode           = payment.PaymentCode,
@@ -30,6 +30,7 @@ public static class PaymentMapper
         Status                = payment.Status,
         GatewayRef            = payment.GatewayRef,
         RecordedBy            = payment.RecordedBy,
+        RecordedByName        = recordedByName,
         PaidAt                = payment.PaidAt,
         Note                  = payment.Note,
         InvoiceId             = payment.Invoice?.Id,

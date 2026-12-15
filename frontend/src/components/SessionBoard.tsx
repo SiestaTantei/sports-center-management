@@ -69,8 +69,8 @@ export function SessionBoard({ renderAction, notice }: {
         ) : groups.map(([day, list]) => {
           const d = startOfDay(new Date(list[0].startTime));
           return (
-            <section key={day} className="card" style={{ padding: '18px 20px' }} aria-label={`${dowLong(d)} ${dmy(d)}`}>
-              <h2 className="row" style={{ fontSize: 16, fontWeight: 800, ['--gap' as string]: '8px', marginBottom: 4 }}>
+            <section key={day} className="card" style={{ padding: '16px 24px' }} aria-label={`${dowLong(d)} ${dmy(d)}`}>
+              <h2 className="row" style={{ fontSize: 16, fontWeight: 700, ['--gap' as string]: '8px', marginBottom: 4 }}>
                 {dowLong(d)}, {dmy(d)} {day === today && <span className="badge badge-lime">Hôm nay</span>}
               </h2>
               {list.map((s) => <SessionRow key={s.sessionId} s={s} action={renderAction?.(s)} />)}
@@ -86,7 +86,7 @@ function SessionRow({ s, action }: { s: ClassSession; action?: ReactNode }) {
   const pct = s.maxCapacity ? Math.round((s.enrolledCount / s.maxCapacity) * 100) : 0;
   const almostFull = !cancelled && pct >= 80;
   return (
-    <div className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--line-soft)', ['--gap' as string]: '10px 20px', opacity: cancelled ? 0.7 : 1 }}>
+    <div className="row" style={{ padding: '16px 0', borderTop: '1px solid var(--line-soft)', ['--gap' as string]: '10px 20px', opacity: cancelled ? 0.7 : 1 }}>
       <div style={{ width: 120, flex: 'none' }} className="strong mono">
         <Clock size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 4 }} />{hm(s.startTime)} – {hm(s.endTime)}
       </div>

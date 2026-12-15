@@ -14,9 +14,14 @@ public sealed class ClassResponse
     public string Level { get; init; } = default!;
     public int DefaultCapacity { get; init; }
     public int DurationMinutes { get; init; }
+    /// <summary>Lịch cố định, tự suy ra từ các buổi đã xếp (VD "T2, T4, T6 - 18:00"); null nếu chưa xếp buổi nào.</summary>
     public string? SchedulePattern { get; init; }
     public string? Description { get; init; }
     public string Status { get; init; } = default!;
+    /// <summary>Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn, chỉ tạm dừng.</summary>
+    public bool HasSessions { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+    /// <summary>Kết quả chuyển các buổi sắp tới khi vừa đổi phòng mặc định (chỉ có trong response của PUT).</summary>
+    public RoomMoveResponse? RoomMove { get; set; }
 }

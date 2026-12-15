@@ -44,7 +44,7 @@ export function MemberSearch({ onPick, inputRef, labelledBy, autoFocus = true }:
             : items.map((u, i) => (
               <div key={u.userId} id={`${labelledBy}-m-${u.userId}`} role="option" aria-selected={i === idx}
                 onMouseEnter={() => setIdx(i)} onClick={() => onPick(u)}
-                className="row" style={{ padding: '10px 14px', cursor: 'pointer', background: i === idx ? 'var(--primary-soft)' : undefined, ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
+                className="row" style={{ padding: '12px 16px', cursor: 'pointer', background: i === idx ? 'var(--primary-soft)' : undefined, ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                 <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
                 <div style={{ minWidth: 0 }}>
                   <div className="strong">

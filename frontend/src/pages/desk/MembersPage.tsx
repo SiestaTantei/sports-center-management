@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'lucide-react';
 import { bookingsApi, membershipApi, usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Subscription, UserResponse } from '../../api/types';
+import type { Subscription, SubscriptionStatus, UserResponse } from '../../api/types';
 import { bookingStatus, dmy, hm, initials, subscriptionStatus } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
@@ -61,13 +61,13 @@ export default function MembersPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách hội viên">
-        {list.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={5} /></div>
-          : list.isError ? <div style={{ padding: 14 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+        {list.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
+          : list.isError ? <div style={{ padding: 16 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
           : !list.data?.items.length ? <Empty title="Không tìm thấy hội viên phù hợp" />
           : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 820 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Mã HV</th>
@@ -83,7 +83,7 @@ export default function MembersPage() {
                       <tr key={u.userId}>
                         <td className="mono strong">{u.memberProfile?.memberCode ?? `#${u.userId}`}</td>
                         <td>
-                          <div className="row" style={{ ['--gap' as string]: '10px', flexWrap: 'nowrap' }}>
+                          <div className="row" style={{ ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
                             <span className="avatar avatar-soft" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(u.fullName)}</span>
                             <div>
                               <div className="strong">{u.fullName}</div>
@@ -115,7 +115,7 @@ export default function MembersPage() {
                   </tbody>
                 </table>
               </div>
-              <div style={{ padding: '8px 14px 14px' }}>
+              <div style={{ padding: '8px 16px 16px' }}>
                 <Pager page={page} totalPages={list.data.pagination.totalPages} onPage={setPage} />
               </div>
             </>
@@ -278,10 +278,15 @@ function MemberDetailDialog({
   const [medical, setMedical] = useState(member.memberProfile?.medicalNotes ?? '');
   const [freezeTarget, setFreezeTarget] = useState<Subscription>();
   const [freezeReason, setFreezeReason] = useState('');
+  const [planFilter, setPlanFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | ''>('');
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<number>();
 
+  // Chỉ nạp hồ sơ vào form một lần: dữ liệu tự tải lại (realtime / quay lại tab) không ghi đè nội dung đang sửa.
+  const formLoadedRef = useRef(false);
   useEffect(() => {
-    if (!detail.data) return;
+    if (!detail.data || formLoadedRef.current) return;
+    formLoadedRef.current = true;
     const u = detail.data;
     setFullName(u.fullName);
     setEmail(u.email ?? '');
@@ -296,6 +301,12 @@ function MemberDetailDialog({
     queryKey: ['member-subs', member.userId],
     queryFn: () => membershipApi.subscriptions({ memberId: member.userId, pageSize: 10 }),
   });
+  const availablePlans = Array.from(new Map<number, string>(
+    (subs.data?.items ?? []).map((s): [number, string] => [s.planId, s.planName]),
+  ).entries());
+  const filteredSubscriptions = (subs.data?.items ?? []).filter((s) =>
+    (!planFilter || s.planId === Number(planFilter)) && (!statusFilter || s.status === statusFilter),
+  );
 
   const bookings = useQuery({
     queryKey: ['member-bookings', member.userId],
@@ -402,6 +413,24 @@ function MemberDetailDialog({
         {/* 1. DANH SÁCH GÓI TẬP & TRẠNG THÁI */}
         <div className="stack" style={{ ['--gap' as string]: '8px' }}>
           <span className="label">1. Gói tập &amp; Thời hạn sử dụng</span>
+          {!!subs.data?.items.length && (
+            <div className="member-subscription-filters">
+              <label className="field">
+                <span className="small muted">Lọc theo gói tập</span>
+                <select className="select" value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
+                  <option value="">Tất cả gói tập</option>
+                  {availablePlans.map(([planId, planName]) => <option key={planId} value={planId}>{planName}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="small muted">Lọc theo trạng thái</span>
+                <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as SubscriptionStatus | '')}>
+                  <option value="">Tất cả trạng thái</option>
+                  {Object.entries(subscriptionStatus).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           {subs.isLoading ? <SkeletonRows rows={2} />
             : !subs.data?.items.length ? (
               <div className="alert alert-warn">
@@ -410,8 +439,10 @@ function MemberDetailDialog({
                   Đăng ký gói ngay
                 </Link>
               </div>
-            ) : subs.data.items.map((s) => (
-              <div key={s.subscriptionId} className="row-between" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
+            ) : (
+              filteredSubscriptions.length ? <div className="member-plan-grid">
+                {filteredSubscriptions.map((s) => (
+                  <div key={s.subscriptionId} className="row-between" style={{ padding: '12px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
                 <div>
                   <div className="row" style={{ ['--gap' as string]: '8px' }}>
                     <span className="strong">{s.planName}</span>
@@ -430,7 +461,7 @@ function MemberDetailDialog({
                     </div>
                   )}
                 </div>
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   {s.status === 'ACTIVE' && (
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFreezeTarget(s)}>
                       <PauseCircle size={15} /> Bảo lưu
@@ -462,11 +493,13 @@ function MemberDetailDialog({
                     </>
                   )}
                 </div>
-              </div>
-            ))}
+                  </div>
+                ))}
+              </div> : <div className="small muted">Không có gói tập phù hợp với bộ lọc đã chọn.</div>
+            )}
 
           {freezeTarget && (
-            <div className="row" style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
+            <div className="row" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
               <input
                 className="input"
                 style={{ flex: 1 }}
@@ -494,7 +527,7 @@ function MemberDetailDialog({
             : !bookings.data?.items.length ? (
               <div className="small muted">Hội viên chưa đặt lớp học nào.</div>
             ) : (
-              <div className="stack" style={{ ['--gap' as string]: '6px', maxHeight: 200, overflowY: 'auto' }}>
+              <div className="stack" style={{ ['--gap' as string]: '8px', maxHeight: 200, overflowY: 'auto' }}>
                 {bookings.data.items.map((b) => {
                   const canCancel = b.status === 'BOOKED' && new Date(b.sessionStartTime).getTime() > Date.now();
                   return (
@@ -510,7 +543,7 @@ function MemberDetailDialog({
                       </div>
                       {canCancel && (
                         confirmCancelBookingId === b.bookingId ? (
-                          <span className="row" style={{ ['--gap' as string]: '6px' }}>
+                          <span className="row" style={{ ['--gap' as string]: '8px' }}>
                             <button
                               type="button"
                               className="btn btn-sm btn-danger"
@@ -537,11 +570,11 @@ function MemberDetailDialog({
         </div>
 
         {/* 3. CHỈNH SỬA THÔNG TIN HỘI VIÊN */}
-        <div className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+        <div className="stack" style={{ ['--gap' as string]: '12px', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
           <span className="label">3. Thông tin cá nhân &amp; Sức khoẻ (SĐT: {fullMember.phone})</span>
           {detail.isLoading ? <SkeletonRows rows={2} /> : (
             <>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 180px' }}>
                   <label className="label" htmlFor="ed-name">Họ tên</label>
                   <input id="ed-name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
@@ -551,7 +584,7 @@ function MemberDetailDialog({
                   <input id="ed-email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
               </div>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 120px' }}>
                   <label className="label" htmlFor="ed-gender">Giới tính</label>
                   <select id="ed-gender" className="select" value={gender} onChange={(e) => setGender(e.target.value)}>
@@ -571,7 +604,7 @@ function MemberDetailDialog({
                   </select>
                 </div>
               </div>
-              <div className="row" style={{ ['--gap' as string]: '10px' }}>
+              <div className="row" style={{ ['--gap' as string]: '12px' }}>
                 <div className="field" style={{ flex: '1 1 180px' }}>
                   <label className="label" htmlFor="ed-emg">Liên hệ khẩn cấp</label>
                   <input id="ed-emg" className="input" value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Tên & SĐT người thân" />

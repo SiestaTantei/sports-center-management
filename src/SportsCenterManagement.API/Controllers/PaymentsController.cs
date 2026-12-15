@@ -127,4 +127,18 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
         var result = await paymentService.HandleGatewayCallbackAsync(request, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
+
+    // POST /api/v1/payments/payos/webhook — payOS báo đã nhận tiền (xác thực bằng chữ ký checksum key).
+    // Webhook hợp lệ luôn trả 200 (kể cả webhook thử khi đăng ký URL); sai chữ ký ⇒ 400.
+    [HttpPost("payos/webhook")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> PayOsWebhook([FromBody] System.Text.Json.JsonElement body, CancellationToken ct)
+    {
+        var result = await paymentService.HandlePayOsWebhookAsync(body, ct);
+        return result.IsSuccess
+            ? OkResult(new { applied = result.Data })
+            : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
 }

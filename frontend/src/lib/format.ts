@@ -42,8 +42,8 @@ type Tone = 'success' | 'warn' | 'danger' | 'info' | 'neutral' | 'lime';
 export const paymentStatus: Record<PaymentStatus, [string, Tone]> = {
   PENDING: ['Chờ thanh toán', 'warn'],
   PAID: ['Đã thanh toán', 'success'],
-  FAILED: ['Đã huỷ / thất bại', 'neutral'],
-  REFUNDED: ['Đã hoàn tiền', 'danger'],
+  FAILED: ['Thất bại', 'danger'],
+  REFUNDED: ['Đã hoàn tiền', 'neutral'],
 };
 export const subscriptionStatus: Record<SubscriptionStatus, [string, Tone]> = {
   PENDING_PAYMENT: ['Chờ thanh toán', 'warn'],
@@ -54,8 +54,8 @@ export const subscriptionStatus: Record<SubscriptionStatus, [string, Tone]> = {
 };
 
 export const bookingStatus: Record<BookingStatus, [string, Tone]> = {
-  BOOKED: ['Đã đặt chỗ', 'info'],
-  ATTENDED: ['Đã điểm danh', 'success'],
+  BOOKED: ['Đã đặt', 'info'],
+  ATTENDED: ['Đã tham gia', 'success'],
   CANCELLED: ['Đã huỷ', 'neutral'],
   NO_SHOW: ['Vắng mặt', 'danger'],
 };
@@ -91,6 +91,22 @@ export const sessionStatus: Record<SessionStatus, [string, Tone]> = {
 /** Khung giờ điểm danh — khớp BookingService (mở 30' trước giờ học, khoá 24h sau khi kết thúc). */
 export const ATTENDANCE_OPENS_BEFORE_MS = 30 * 60_000;
 export const ATTENDANCE_CLOSES_AFTER_MS = 24 * 3_600_000;
+
+/**
+ * Khung điểm danh (khớp BookingService ở backend): có mặt từ 30 phút trước giờ học,
+ * vắng chỉ sau khi buổi học bắt đầu, khoá sổ 24 giờ sau khi kết thúc.
+ */
+export function attendanceWindow(startTime: string, endTime: string, now = Date.now()) {
+  const start = new Date(startTime).getTime();
+  const end = new Date(endTime).getTime();
+  const closed = now > end + ATTENDANCE_CLOSES_AFTER_MS;
+  return {
+    closed,
+    canCheckIn: !closed && now >= start - ATTENDANCE_OPENS_BEFORE_MS,
+    canNoShow: !closed && now >= start,
+    opensAt: new Date(start - ATTENDANCE_OPENS_BEFORE_MS),
+  };
+}
 
 export const methodLabel: Record<PaymentMethod, string> = {
   CASH: 'Tiền mặt',

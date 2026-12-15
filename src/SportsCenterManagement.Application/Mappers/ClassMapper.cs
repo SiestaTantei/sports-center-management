@@ -5,7 +5,7 @@ namespace SportsCenterManagement.Application.Mappers;
 
 public static class ClassMapper
 {
-    public static ClassResponse ToClassResponse(Class cls) => new()
+    public static ClassResponse ToClassResponse(Class cls, string? schedulePattern = null, bool hasSessions = false) => new()
     {
         ClassId          = cls.Id,
         Code             = cls.Code,
@@ -19,9 +19,10 @@ public static class ClassMapper
         Level            = cls.Level,
         DefaultCapacity  = cls.DefaultCapacity,
         DurationMinutes  = cls.DurationMinutes,
-        SchedulePattern  = cls.SchedulePattern,
+        SchedulePattern  = schedulePattern,
         Description      = cls.Description,
         Status           = cls.Status,
+        HasSessions      = hasSessions,
         CreatedAt        = cls.CreatedAt,
         UpdatedAt        = cls.UpdatedAt,
     };
@@ -32,6 +33,7 @@ public static class ClassMapper
         ClassId       = session.ClassId,
         ClassCode     = session.Class?.Code ?? string.Empty,
         ClassName     = session.Class?.Name ?? string.Empty,
+        ClassLevel    = session.Class?.Level ?? string.Empty,
         SportId       = session.Class?.SportId ?? 0,
         SportName     = session.Class?.Sport?.Name ?? string.Empty,
         CoachId       = session.CoachId,

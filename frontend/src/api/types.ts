@@ -60,6 +60,10 @@ export interface UserResponse {
   createdAt?: string;
   memberProfile?: MemberProfile | null;
   coachProfile?: CoachProfile | null;
+  /** Chỉ có ở danh sách học viên của một lớp (HLV): buổi sắp tới gần nhất; null = chỉ đặt các buổi đã qua. */
+  nextSessionAt?: string | null;
+  /** Chỉ có ở danh sách học viên của một lớp (HLV): buổi đã qua gần nhất. */
+  lastSessionAt?: string | null;
 }
 
 export interface UpdateUserRequest {
@@ -125,6 +129,8 @@ export interface CreateMembershipPlanRequest {
   durationDays: number;
   maxClasses?: number | null;
   price: number;
+  /** Quyền lợi hiển thị trên thẻ gói (≤ 6 dòng, mỗi dòng ≤ 100 ký tự). */
+  benefits?: string[];
 }
 
 export interface UpdateMembershipPlanRequest {
@@ -134,6 +140,8 @@ export interface UpdateMembershipPlanRequest {
   maxClasses?: number;
   price?: number;
   isActive?: boolean;
+  /** Bỏ trống = giữ nguyên; mảng (kể cả rỗng) = thay toàn bộ. */
+  benefits?: string[];
 }
 
 export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
@@ -151,6 +159,27 @@ export interface Subscription {
   frozenAt?: string | null;
   frozenUntil?: string | null;
   freezeReason?: string | null;
+}
+
+export interface UpgradeSubscriptionResult {
+  subscriptionId: number;
+  memberId: number;
+  memberName: string;
+  oldPlanId: number;
+  oldPlanName: string;
+  oldMaxClasses?: number | null;
+  oldRemainingClasses?: number | null;
+  oldUsedClasses: number;
+  oldPrice: number;
+  creditAmount: number;
+  newPlanId: number;
+  newPlanName: string;
+  newMaxClasses?: number | null;
+  newPrice: number;
+  amountDue: number;
+  startDate: string;
+  endDate: string;
+  status: SubscriptionStatus;
 }
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
@@ -171,6 +200,8 @@ export interface Payment {
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
   gatewayRef?: string | null;
+  recordedBy?: number | null;
+  recordedByName?: string | null;
   paidAt?: string | null;
   note?: string | null;
   invoiceId?: number | null;
@@ -187,7 +218,7 @@ export interface Checkout {
   status: PaymentStatus;
   expectedStartDate: string;
   expectedEndDate: string;
-  gateway: 'Mock' | 'VietQr' | string;
+  gateway: 'Mock' | 'VietQr' | 'PayOS' | string;
   payUrl?: string | null;
   qrCodeDataUrl: string;
   bankTransfer?: {
@@ -240,6 +271,8 @@ export interface ClassSession {
   classId: number;
   classCode: string;
   className: string;
+  /** Trình độ của lớp mẫu: BEGINNER | INTERMEDIATE | ADVANCED | ALL. */
+  classLevel?: string;
   sportId: number;
   sportName: string;
   coachId: number;
@@ -268,9 +301,14 @@ export interface ClassItem {
   level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
   defaultCapacity: number;
   durationMinutes: number;
+  /** Lịch cố định — server tự suy ra từ các buổi đã xếp (chỉ đọc). */
   schedulePattern?: string | null;
   description?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
+  /** Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn. */
+  hasSessions?: boolean;
+  /** Chỉ có trong response khi vừa đổi phòng mặc định. */
+  roomMove?: RoomMoveResponse | null;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
@@ -278,6 +316,8 @@ export interface Sport { sportId: number; code: string; name: string; descriptio
 export interface SportUpsertRequest { code?: string; name?: string; description?: string | null; isActive?: boolean }
 
 export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
+
+export interface RoomCreateRequest { code: string; name: string; capacity: number; location?: string | null; status?: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE' }
 
 export type ClassLevel = ClassItem['level'];
 
@@ -291,9 +331,33 @@ export interface ClassUpsertRequest {
   level?: ClassLevel;
   defaultCapacity?: number;
   durationMinutes?: number;
-  schedulePattern?: string | null;
   description?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
+  /** Khi đổi phòng mặc định: chuyển các buổi sắp tới từ ngày này (yyyy-MM-dd, mặc định hôm nay). */
+  moveSessionsFrom?: string;
+}
+
+export type RoomMoveResult = 'MOVE' | 'ROOM_CONFLICT' | 'OVER_CAPACITY';
+
+export interface RoomMoveItem {
+  sessionId: number;
+  startTime: string;
+  endTime: string;
+  result: RoomMoveResult;
+  message?: string | null;
+  enrolledCount: number;
+}
+
+/** Chuyển các buổi sắp tới của lớp sang phòng mặc định mới (xem trước / đã áp dụng). */
+export interface RoomMoveResponse {
+  dryRun: boolean;
+  roomId: number;
+  roomName: string;
+  fromDate: string;
+  total: number;
+  moved: number;
+  skipped: number;
+  items: RoomMoveItem[];
 }
 
 export interface BulkSessionsRequest {
@@ -391,8 +455,10 @@ export interface WorkoutPlanResponse {
   updatedAt: string;
 }
 
+/** Không có học viên => 1 kế hoạch cả lớp; có học viên => mỗi người 1 kế hoạch riêng. */
 export interface CreateWorkoutPlanRequest {
   memberId?: number | null;
+  memberIds?: number[] | null;
   classId?: number | null;
   title: string;
   description?: string | null;
@@ -490,7 +556,12 @@ export interface CoachClass {
   className: string;
   sportName: string;
   level: string;
+  /** Số học viên từng đặt chỗ (kể cả chỉ đặt các buổi đã qua). */
   memberCount: number;
+  /** Số học viên có ít nhất một buổi sắp tới. */
+  upcomingMemberCount: number;
+  /** Số buổi sắp tới của lớp do HLV dạy. */
+  upcomingSessionCount: number;
 }
 
 export type WorkoutDayCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -515,6 +586,7 @@ export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod
 export interface ClassOccupancy {
   sessionId: number; className: string; sportName: string; coachName: string; roomName: string;
   startTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
+  attendedCount: number; attendanceRatePercent: number;
 }
 export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
 
@@ -596,6 +668,94 @@ export interface TodayCheckinList {
 export type SupportStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
 export type SupportPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 export type SupportCategory = 'MEMBERSHIP' | 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'COACH' | 'OTHER';
+
+/* ── Flow 5 & 6 — AI ─────────────────────────────────────────────────── */
+export interface AiExercise {
+  dayOfWeek: string;
+  startTime?: string | null;
+  exerciseName: string;
+  sets?: number | null;
+  reps?: number | null;
+  durationMinutes?: number | null;
+  note?: string | null;
+}
+
+export interface AiStudentPlan {
+  memberId: number;
+  fullName: string;
+  registeredSessions: number;
+  existingPlans: number;
+  conflictCount: number;
+  rationale: string;
+  exercises: AiExercise[];
+}
+
+export interface AiClassRecommendationResponse {
+  classId: number;
+  className: string;
+  sport?: string | null;
+  level: string;
+  /** Số thứ trong tuần có buổi học — lấy từ lịch thật của lớp. */
+  daysPerWeek: number;
+  /** Thời lượng mỗi buổi của lớp (phút). */
+  durationMinutes: number;
+  /** Lịch cố định của lớp mà bài tập đã được xếp vào. */
+  scheduleSlots: { dayOfWeek: string; startTime: string }[];
+  summary: string;
+  rationale: string;
+  disclaimer: string;
+  students: AiStudentPlan[];
+  generatedAt: string;
+}
+
+export interface AiEnrolledClass {
+  classId: number;
+  className: string;
+  code: string;
+  sport?: string | null;
+  level?: string | null;
+}
+
+export interface AiWorkoutRecommendationResponse {
+  memberId: number;
+  memberName: string;
+  goal: string;
+  level: string;
+  recommendedDaysPerWeek: number;
+  exercises: AiExercise[];
+  summary: string;
+  rationale: string;
+  disclaimer: string;
+  enrolledClasses?: AiEnrolledClass[];
+  generatedAt: string;
+}
+
+export interface AiWorkoutRecommendationRequest {
+  memberId?: number | null;
+  goal?: string | null;
+  level?: string | null;
+  daysPerWeek?: number;
+  focus?: string | null;
+  notes?: string | null;
+}
+
+export interface AiAssistantResponse {
+  answer: string;
+  intent: string;
+  answeredBy: string;
+  canEscalate: boolean;
+  groundingData?: unknown;
+  actions?: AiAction[];
+  generatedAt: string;
+}
+
+export interface AiAction {
+  label: string;
+  kind: 'NAVIGATE' | 'REGISTER_CLASS';
+  sessionId?: number | null;
+  url?: string | null;
+  tone?: string | null;
+}
 
 export interface SupportTicket {
   id: number;

@@ -70,13 +70,13 @@ export default function UsersPage({ role }: { role: ManagedRole }) {
       </div>
 
       <section className="card card-tight" aria-label={`Danh sách ${text.noun}`}>
-        {list.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
-          : list.isError ? <div style={{ padding: 14 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+        {list.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
+          : list.isError ? <div style={{ padding: 16 }}><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
           : !list.data?.items.length ? <Empty title={`Không có ${text.noun} phù hợp`} />
           : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 860 }}>
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Họ tên</th><th>Liên hệ</th>
@@ -106,7 +106,7 @@ export default function UsersPage({ role }: { role: ManagedRole }) {
                         <td className="nowrap">{u.createdAt ? dmy(u.createdAt) : '—'}</td>
                         <td><StatusBadge map={userStatus} value={u.status} /></td>
                         <td className="right nowrap">
-                          <button type="button" className="btn btn-sm btn-ghost" style={{ marginRight: 6 }} onClick={() => setViewing(u.userId)}>
+                          <button type="button" className="btn btn-sm btn-ghost" style={{ marginRight: 8 }} onClick={() => setViewing(u.userId)}>
                             <Eye size={14} aria-hidden="true" /> Chi tiết
                           </button>
                           {u.status === 'ACTIVE' ? (

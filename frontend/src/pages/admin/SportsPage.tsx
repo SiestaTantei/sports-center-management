@@ -77,15 +77,15 @@ export default function SportsPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách bộ môn">
-        {sports.isLoading ? <div style={{ padding: 14 }}><SkeletonRows /></div>
-          : sports.isError ? <div style={{ padding: 14 }}><ErrorBox error={sports.error} onRetry={() => sports.refetch()} /></div>
+        {sports.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
+          : sports.isError ? <div style={{ padding: 16 }}><ErrorBox error={sports.error} onRetry={() => sports.refetch()} /></div>
           : !sports.data?.length ? (
             <Empty title="Không có bộ môn phù hợp">
               {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}><Plus size={14} aria-hidden="true" /> Tạo bộ môn</button>}
             </Empty>
           ) : (
             <div className="table-wrap">
-              <table className="table" style={{ minWidth: 720 }}>
+              <table className="table">
                 <thead><tr><th>Bộ môn</th><th>Mô tả</th><th>Ngày tạo</th><th>Trạng thái</th><th /></tr></thead>
                 <tbody>
                   {sports.data.map((s) => (
@@ -95,7 +95,7 @@ export default function SportsPage() {
                       <td className="nowrap">{dmy(s.createdAt)}</td>
                       <td>{s.isActive ? <span className="badge badge-success">Đang hoạt động</span> : <span className="badge badge-neutral">Đã ngừng</span>}</td>
                       <td className="right nowrap">
-                        <button type="button" className="icon-btn" style={{ marginRight: 6 }} aria-label={`Sửa bộ môn ${s.name}`} title="Sửa"
+                        <button type="button" className="icon-btn" style={{ marginRight: 8 }} aria-label={`Sửa bộ môn ${s.name}`} title="Sửa"
                           onClick={() => setForm({ editing: s })}>
                           <Pencil size={16} />
                         </button>

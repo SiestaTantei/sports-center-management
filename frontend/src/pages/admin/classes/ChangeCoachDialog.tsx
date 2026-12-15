@@ -104,7 +104,7 @@ export function ChangeCoachDialog({ session, onClose }: { session?: ClassSession
             )}
 
           {others.length > 0 && (
-            <label className="row" style={{ ['--gap' as string]: '10px', cursor: 'pointer', flexWrap: 'nowrap' }}>
+            <label className="row" style={{ ['--gap' as string]: '12px', cursor: 'pointer', flexWrap: 'nowrap' }}>
               <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} style={{ width: 18, height: 18 }} />
               <span>
                 Áp dụng cho cả <strong>{others.length} buổi sắp tới</strong> của lớp này do {session.coachName} dạy

@@ -81,7 +81,7 @@ export function MemberAutocomplete({
                 onClick={() => { onPick(u); setText(''); }}
                 className="row"
                 style={{
-                  padding: '10px 14px',
+                  padding: '12px 16px',
                   cursor: 'pointer',
                   background: i === idx ? 'var(--primary-soft)' : undefined,
                   ['--gap' as string]: '12px',

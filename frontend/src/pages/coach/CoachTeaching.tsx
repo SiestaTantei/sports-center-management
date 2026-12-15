@@ -5,7 +5,7 @@ import { CalendarDays, CalendarX2, Check, ChevronLeft, ChevronRight, ClipboardLi
 import { bookingApi, coachApi, catalogApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { SessionRosterEntry, SessionResultResponse } from '../../api/types';
-import { addDays, dmy, dowLong, hm, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
+import { addDays, attendanceWindow, dmy, dowLong, hm, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { WorkoutDayList } from '../../components/WorkoutSchedule';
 
@@ -56,7 +56,7 @@ export default function CoachTeaching() {
             </Empty>
           </div>
         ) : (
-          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+          <div className="stack" style={{ ['--gap' as string]: '12px' }}>
             {sessions.map((s) => (
               <section key={s.sessionId} className="card row-between" style={{ ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0 }}>
@@ -103,15 +103,23 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: number; onClos
         {rosterQ.isLoading ? <SkeletonRows rows={3} />
           : rosterQ.isError ? <ErrorBox error={rosterQ.error} onRetry={() => rosterQ.refetch()} />
           : rosterQ.data ? (
-            <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+            <div className="stack" style={{ ['--gap' as string]: '12px' }}>
               <p className="small muted" style={{ margin: 0 }}>
                 {dmy(rosterQ.data.startTime)} · {hm(rosterQ.data.startTime)}–{hm(rosterQ.data.endTime)} · {rosterQ.data.enrolledCount}/{rosterQ.data.maxCapacity} học viên
               </p>
+              {(() => {
+                const win = attendanceWindow(rosterQ.data.startTime, rosterQ.data.endTime);
+                if (win.closed) return <div className="alert alert-info">Đã khoá sổ điểm danh (24 giờ sau khi buổi học kết thúc).</div>;
+                if (!win.canCheckIn) return <div className="alert alert-info">Điểm danh mở lúc <strong>{hm(win.opensAt)}</strong> {dmy(rosterQ.data.startTime)} (30 phút trước giờ học).</div>;
+                if (!win.canNoShow) return <p className="hint" style={{ margin: 0 }}>Chỉ đánh dấu vắng được sau khi buổi học bắt đầu ({hm(rosterQ.data.startTime)}).</p>;
+                return null;
+              })()}
               {rosterQ.data.members.length === 0 && <Empty title="Chưa có học viên nào đặt chỗ" />}
               {rosterQ.data.members.map((m) => {
                 const result = resultByMember.get(m.memberId);
                 return (
                   <RosterRow key={m.bookingId} entry={m} sessionId={sessionId} recorded={!!result}
+                    attendance={attendanceWindow(rosterQ.data!.startTime, rosterQ.data!.endTime)}
                     onRecord={() => setRecordFor(m)} onProfile={() => setProfileFor(m)} />
                 );
               })}
@@ -130,8 +138,9 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: number; onClos
   );
 }
 
-function RosterRow({ entry, sessionId, recorded, onRecord, onProfile }: {
-  entry: SessionRosterEntry; sessionId: number; recorded: boolean; onRecord: () => void; onProfile: () => void;
+function RosterRow({ entry, sessionId, recorded, attendance: win, onRecord, onProfile }: {
+  entry: SessionRosterEntry; sessionId: number; recorded: boolean;
+  attendance: ReturnType<typeof attendanceWindow>; onRecord: () => void; onProfile: () => void;
 }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -156,23 +165,27 @@ function RosterRow({ entry, sessionId, recorded, onRecord, onProfile }: {
   return (
     <div className="row-between" style={{
       padding: 12, borderRadius: 10, border: '1px solid var(--line-soft)',
-      background: pending ? 'var(--primary-soft)' : '#f7f8f5', ['--gap' as string]: '10px', flexWrap: 'wrap',
+      background: pending ? 'var(--primary-soft)' : '#f7f8f5', ['--gap' as string]: '12px', flexWrap: 'wrap',
     }}>
       <div style={{ minWidth: 0, flex: '1 1 160px' }}>
         <div className="strong">{entry.memberName}</div>
-        <div className="row" style={{ ['--gap' as string]: '6px', marginTop: 2 }}>
+        <div className="row" style={{ ['--gap' as string]: '8px', marginTop: 2 }}>
           <StatusBadge map={bookingStatusMap} value={entry.status} />
           {recorded && <Badge tone="lime">Đã có kết quả</Badge>}
         </div>
       </div>
-      <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap' }}>
+      <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
         <>
           <button type="button" className="btn btn-sm btn-primary" aria-pressed={entry.status === 'ATTENDED'}
-            disabled={checkIn.isPending || entry.status === 'ATTENDED'} onClick={() => checkIn.mutate()}>
+            disabled={!win.canCheckIn || checkIn.isPending || entry.status === 'ATTENDED'}
+            title={!win.canCheckIn ? (win.closed ? 'Đã khoá sổ điểm danh' : 'Chưa tới giờ điểm danh') : undefined}
+            onClick={() => checkIn.mutate()}>
             {checkIn.isPending ? <Spinner /> : <Check size={15} aria-hidden="true" />} Có mặt
           </button>
           <button type="button" className="btn btn-sm btn-ghost" aria-pressed={entry.status === 'NO_SHOW'}
-            disabled={noShow.isPending || entry.status === 'NO_SHOW'} onClick={() => noShow.mutate()}>
+            disabled={!win.canNoShow || noShow.isPending || entry.status === 'NO_SHOW'}
+            title={!win.canNoShow ? (win.closed ? 'Đã khoá sổ điểm danh' : 'Chỉ đánh vắng sau khi buổi học bắt đầu') : undefined}
+            onClick={() => noShow.mutate()}>
             {noShow.isPending ? <Spinner /> : <UserX size={15} aria-hidden="true" />} Vắng
           </button>
         </>
@@ -317,12 +330,12 @@ function RecordResultDialog({ sessionId, member, onClose }: {
         </div>
         <div className="field">
           <label className="label" htmlFor="rr-feedback">Nhận xét</label>
-          <textarea id="rr-feedback" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="rr-feedback" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 12, paddingBottom: 12 }}
             value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Ví dụ: tư thế tốt, cần tăng sức bền…" />
         </div>
         <div className="field">
           <label className="label" htmlFor="rr-progress">Ghi nhận tiến độ</label>
-          <textarea id="rr-progress" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="rr-progress" className="input" style={{ height: 'auto', minHeight: 70, paddingTop: 12, paddingBottom: 12 }}
             value={progress} onChange={(e) => setProgress(e.target.value)} placeholder="Ví dụ: giảm 1,5kg sau 2 tuần…" />
         </div>
       </form>

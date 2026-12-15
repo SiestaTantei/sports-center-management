@@ -8,11 +8,11 @@ namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
 /// Quản trị tài khoản nội bộ (ADMIN, CENTER_MANAGER, COACH, RECEPTIONIST).
-/// Phân quyền gắn trực tiếp với Role ADMIN ([Authorize(Roles = "ADMIN")]) ⇒ kế thừa đệ quy cho mọi Admin mới được tạo.
+/// Dành cho Quản lý trung tâm (policy RequireCenterManager — ADMIN còn trong DB cũng được phép).
 /// Hỗ trợ song song cả 2 route /api/v1/admin/users và /api/admin/users.
 /// </summary>
 [Route("api/v1/admin/users")]
-[Authorize(Roles = RoleCodes.Admin)]
+[Authorize(Policy = "RequireCenterManager")]
 public sealed class AdminUsersController(IAdminUserService adminUserService) : BaseApiController
 {
     /// <summary>Tạo tài khoản nội bộ mới (Admin / Manager / Coach / Receptionist). Nếu là Coach, lưu kèm CoachProfile trong 1 transaction.</summary>

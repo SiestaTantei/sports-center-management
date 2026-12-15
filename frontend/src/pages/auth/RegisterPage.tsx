@@ -42,10 +42,10 @@ export default function RegisterPage() {
   return (
     <div style={{ minHeight: '100%', display: 'flex', flexWrap: 'wrap' }}>
       <AuthHero />
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 420, ['--gap' as string]: '16px' }} noValidate>
           <div>
-            <h1 style={{ fontSize: 30, fontWeight: 800 }}>Đăng ký hội viên</h1>
+            <h1 style={{ fontSize: 28, fontWeight: 700 }}>Đăng ký hội viên</h1>
             <p className="page-sub">Mất chưa tới 1 phút. Sau đó chọn gói và thanh toán bằng QR.</p>
           </div>
           {error && <div className="alert alert-danger" role="alert">{error}</div>}

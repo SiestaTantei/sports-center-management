@@ -1,14 +1,18 @@
 import { api } from './client';
 import type {
   AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
-  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass,
+  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass, RoomMoveResponse,
   CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
   MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  Payment, PaymentMethod, PaymentStatus, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
+  UpgradeSubscriptionResult,
+  AiWorkoutRecommendationResponse,
+  AiAssistantResponse,
+  AiClassRecommendationResponse,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
@@ -91,7 +95,11 @@ export const membershipApi = {
     api<Plan>('/memberships/plans', { method: 'POST', body }),
   updatePlan: (id: number, body: UpdateMembershipPlanRequest) =>
     api<Plan>(`/memberships/plans/${id}`, { method: 'PUT', body }),
+  deletePlan: (id: number) =>
+    api<void>(`/memberships/plans/${id}`, { method: 'DELETE' }),
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
+  upgradeMySubscription: (newPlanId: number) =>
+    api<UpgradeSubscriptionResult>('/memberships/subscriptions/upgrade', { method: 'POST', body: { newPlanId } }),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
     api<Paged<Subscription>>('/memberships/subscriptions', { query: { page: 1, pageSize: 20, ...q } }),
   freeze: (subscriptionId: number, body: { frozenUntil?: string; reason?: string }) =>
@@ -140,11 +148,14 @@ export const coachApi = {
 
   workoutPlans: {
     mine: () => api<WorkoutPlanResponse[]>('/coach/workout-plans'),
-    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse>('/coach/workout-plans', { method: 'POST', body }),
+    /** Trả về các kế hoạch đã tạo (1 cho cả lớp, hoặc 1 cho mỗi học viên được chọn). */
+    create: (body: CreateWorkoutPlanRequest) => api<WorkoutPlanResponse[]>('/coach/workout-plans', { method: 'POST', body }),
     get: (id: number) => api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`),
     update: (id: number, body: UpdateWorkoutPlanRequest) =>
       api<WorkoutPlanResponse>(`/coach/workout-plans/${id}`, { method: 'PUT', body }),
     byMember: (memberId: number) => api<WorkoutPlanResponse[]>(`/coach/members/${memberId}/workout-plans`),
+    /** Xoá hẳn — server chỉ cho phép với kế hoạch đã lưu trữ. */
+    remove: (id: number) => api<unknown>(`/coach/workout-plans/${id}`, { method: 'DELETE' }),
   },
 
   sessionResults: {
@@ -190,11 +201,18 @@ export const catalogApi = {
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
   sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions', { query: { page: 1, pageSize: 100, ...q } }),
-  mySchedule: (q: { fromDate?: string; toDate?: string }) =>
+  mySchedule: (q: { fromDate?: string; toDate?: string; classId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
+  /** Tạo phòng tập (CENTER_MANAGER). */
+  createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
+  /** Xem trước: đổi phòng mặc định thì buổi sắp tới nào chuyển được (CENTER_MANAGER). */
+  roomMovePreview: (id: number, roomId: number, fromDate: string) =>
+    api<RoomMoveResponse>(`/classes/${id}/room-move-preview`, { query: { roomId, fromDate } }),
+  /** Xoá hẳn lớp — server chỉ cho phép khi lớp đang tạm dừng và chưa có buổi học nào. */
+  deleteClassPermanently: (id: number) => api<unknown>(`/classes/${id}/permanent`, { method: 'DELETE' }),
   updateSession: (id: number, body: { coachId?: number; roomId?: number; startTime?: string; endTime?: string; maxCapacity?: number; notes?: string }) =>
     api<ClassSession>(`/class-sessions/${id}`, { method: 'PUT', body }),
   /** Xếp lịch lặp lại theo tuần; dryRun = true để xem trước, không ghi DB. */
@@ -269,4 +287,20 @@ export const adminUsersApi = {
 export const auditLogsApi = {
   list: (q: { keyword?: string; action?: string; entityType?: string; page?: number; pageSize?: number }) =>
     api<Paged<AuditLogItem>>('/audit-logs', { query: { page: 1, pageSize: 25, ...q } }),
+};
+
+/* ── Flow 5 & 6 — AI ─────────────────────────────────────────────────── */
+export const aiApi = {
+  /** Flow 5 — HLV/quản lý xin gợi ý kế hoạch tập cho một hội viên. */
+  recommendForMember: (body: { memberId: number; daysPerWeek?: number; focus?: string; goal?: string; level?: string; notes?: string }) =>
+    api<AiWorkoutRecommendationResponse>('/ai/workout-recommendation', { method: 'POST', body }),
+  /** Flow 5 — HLV xin gợi ý kế hoạch tập cho CẢ LỚP. */
+  recommendForClass: (body: { classId: number; memberIds?: number[]; shared?: boolean; focus?: string; notes?: string }) =>
+    api<AiClassRecommendationResponse>('/ai/class-workout-recommendation', { method: 'POST', body }),
+  /** Flow 5 — Hội viên tự xin gợi ý. */
+  recommendForSelf: (q: { daysPerWeek?: number; focus?: string; goal?: string; level?: string } = {}) =>
+    api<AiWorkoutRecommendationResponse>('/ai/me/workout-recommendation', { query: q }),
+  /** Flow 6 — Hỏi trợ lý AI (kèm lịch sử hội thoại để hiểu câu nối tiếp). */
+  ask: (message: string, history?: { role: string; content: string }[]) =>
+    api<AiAssistantResponse>('/ai/assistant', { method: 'POST', body: { message, history } }),
 };

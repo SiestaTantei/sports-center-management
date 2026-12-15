@@ -117,7 +117,7 @@ public sealed class CoachService(
     public async Task<ServiceResult<IReadOnlyList<CoachClassResponse>>> GetMyClassesAsync(
         long coachId, CancellationToken ct = default)
     {
-        var classes = await sessionRepo.GetCoachClassesAsync(coachId, ct);
+        var classes = await sessionRepo.GetCoachClassesAsync(coachId, DateTimeOffset.UtcNow, ct);
         var result = classes
             .Select(c => new CoachClassResponse
             {
@@ -126,6 +126,8 @@ public sealed class CoachService(
                 SportName = c.SportName,
                 Level = c.Level,
                 MemberCount = c.MemberCount,
+                UpcomingMemberCount = c.UpcomingMemberCount,
+                UpcomingSessionCount = c.UpcomingSessionCount,
             })
             .ToList();
 
@@ -135,14 +137,17 @@ public sealed class CoachService(
     public async Task<ServiceResult<IReadOnlyList<UserResponse>>> GetClassMembersAsync(
         long coachId, int classId, CancellationToken ct = default)
     {
-        var memberIds = await sessionRepo.GetCoachClassMemberIdsAsync(coachId, classId, ct);
-        if (memberIds.Count == 0)
+        var activity = await sessionRepo.GetCoachClassMemberActivityAsync(coachId, classId, DateTimeOffset.UtcNow, ct);
+        if (activity.Count == 0)
             return ServiceResult<IReadOnlyList<UserResponse>>.Success([]);
 
-        var users = await userRepo.GetByIdsAsync(memberIds, ct);
+        var byMember = activity.ToDictionary(a => a.MemberId);
+        var users = await userRepo.GetByIdsAsync(byMember.Keys.ToList(), ct);
+        // Người còn buổi sắp tới lên trước, rồi tới người chỉ học các buổi đã qua.
         var result = users
-            .OrderBy(u => u.FullName)
-            .Select(UserMapper.ToResponse)
+            .OrderBy(u => byMember[u.Id].NextSessionAt is null)
+            .ThenBy(u => u.FullName)
+            .Select(u => UserMapper.ToCoachClassMemberResponse(u, byMember[u.Id].NextSessionAt, byMember[u.Id].LastSessionAt))
             .ToList();
 
         return ServiceResult<IReadOnlyList<UserResponse>>.Success(result);

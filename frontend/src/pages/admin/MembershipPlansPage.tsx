@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CalendarDays, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Ban, CalendarDays, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { membershipApi } from '../../api/endpoints';
 import type { CreateMembershipPlanRequest, Plan, UpdateMembershipPlanRequest } from '../../api/types';
-import { vnd } from '../../lib/format';
+import { parseBenefits, vnd } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useToast } from '../../components/ui';
 import { Pager } from '../../components/Pager';
 
@@ -17,6 +17,8 @@ type PlanForm = {
   durationDays: string;
   maxClasses: string;
   price: string;
+  /** Mỗi dòng một quyền lợi. */
+  benefits: string;
 };
 type PlanErrors = Partial<Record<keyof PlanForm, string>>;
 
@@ -27,7 +29,12 @@ const emptyForm: PlanForm = {
   durationDays: '30',
   maxClasses: '',
   price: '',
+  benefits: '',
 };
+
+const MAX_BENEFITS = 6;
+const MAX_BENEFIT_LENGTH = 100;
+const benefitLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 
 function formFromPlan(plan?: Plan): PlanForm {
   if (!plan) return { ...emptyForm };
@@ -38,6 +45,7 @@ function formFromPlan(plan?: Plan): PlanForm {
     durationDays: String(plan.durationDays),
     maxClasses: plan.maxClasses == null ? '' : String(plan.maxClasses),
     price: String(plan.price),
+    benefits: parseBenefits(plan.benefits).join('\n'),
   };
 }
 
@@ -51,6 +59,7 @@ export default function MembershipPlansPage() {
   const [editing, setEditing] = useState<Plan>();
   const [formOpen, setFormOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<Plan>();
+  const [deleteTarget, setDeleteTarget] = useState<Plan>();
 
   const plans = useQuery({
     queryKey: ['admin-membership-plans', status, page],
@@ -74,6 +83,7 @@ export default function MembershipPlansPage() {
           durationDays,
           maxClasses: maxClasses ?? 0,
           price,
+          benefits: benefitLines(form.benefits),
         };
         return membershipApi.updatePlan(plan.planId, body);
       }
@@ -84,6 +94,7 @@ export default function MembershipPlansPage() {
         durationDays,
         maxClasses,
         price,
+        benefits: benefitLines(form.benefits),
       };
       return membershipApi.createPlan(body);
     },
@@ -102,6 +113,18 @@ export default function MembershipPlansPage() {
     onSuccess: (plan) => {
       toast(plan.isActive ? 'Đã mở bán gói ' + plan.name + '.' : 'Đã ngừng bán gói ' + plan.name + '.');
       setStatusTarget(undefined);
+      qc.invalidateQueries({ queryKey: ['admin-membership-plans'] });
+      qc.invalidateQueries({ queryKey: ['plans'] });
+    },
+    onError: (error) => toast(errorMessage(error), 'error'),
+  });
+
+  const deletePlan = useMutation({
+    mutationFn: (plan: Plan) => membershipApi.deletePlan(plan.planId),
+    onSuccess: (_, plan) => {
+      toast('Đã xóa vĩnh viễn gói ' + plan.name + '.');
+      setDeleteTarget(undefined);
+      setPage(1);
       qc.invalidateQueries({ queryKey: ['admin-membership-plans'] });
       qc.invalidateQueries({ queryKey: ['plans'] });
     },
@@ -146,8 +169,8 @@ export default function MembershipPlansPage() {
       </div>
 
       <section className="card card-tight" aria-label="Danh sách gói thành viên">
-        {plans.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={5} /></div>
-          : plans.isError ? <div style={{ padding: 14 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
+        {plans.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
+          : plans.isError ? <div style={{ padding: 16 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
             : rows.length === 0 ? (
               <Empty title="Chưa có gói thành viên phù hợp">
                 <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
@@ -157,7 +180,7 @@ export default function MembershipPlansPage() {
             ) : (
               <>
                 <div className="table-wrap">
-                  <table className="table" style={{ minWidth: 780 }}>
+                  <table className="table">
                     <thead><tr>
                       <th>Gói</th><th className="num">Mức phí</th><th>Thời hạn</th>
                       <th>Số buổi</th><th>Trạng thái</th><th className="right">Thao tác</th>
@@ -171,7 +194,7 @@ export default function MembershipPlansPage() {
                             {plan.description && <div className="small muted">{plan.description}</div>}
                           </td>
                           <td className="num strong">{vnd(plan.price)}</td>
-                          <td><span className="row" style={{ ['--gap' as string]: '6px' }}><CalendarDays size={15} /> {plan.durationDays} ngày</span></td>
+                          <td><span className="row" style={{ ['--gap' as string]: '8px' }}><CalendarDays size={15} /> {plan.durationDays} ngày</span></td>
                           <td>{plan.maxClasses == null ? 'Không giới hạn' : plan.maxClasses + ' buổi'}</td>
                           <td><Badge tone={plan.isActive ? 'success' : 'neutral'}>{plan.isActive ? 'Đang mở bán' : 'Đã ngừng bán'}</Badge></td>
                           <td className="right nowrap">
@@ -186,6 +209,10 @@ export default function MembershipPlansPage() {
                                 <RotateCcw size={16} aria-hidden="true" />
                               </button>
                             )}
+                            <button type="button" className="icon-btn" title="Xóa vĩnh viễn" aria-label={'Xóa gói ' + plan.name}
+                              disabled={deletePlan.isPending} onClick={() => setDeleteTarget(plan)}>
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -193,7 +220,7 @@ export default function MembershipPlansPage() {
                   </table>
                 </div>
                 {pagination && pagination.totalPages > 1 && (
-                  <div style={{ padding: '8px 14px 14px' }}>
+                  <div style={{ padding: '8px 16px 16px' }}>
                     <Pager page={page} totalPages={pagination.totalPages} onPage={setPage} />
                   </div>
                 )}
@@ -217,6 +244,18 @@ export default function MembershipPlansPage() {
         </>}>
         <p>Gói sẽ không còn xuất hiện trong danh sách đăng ký mới. Các đăng ký đã có vẫn được giữ nguyên.</p>
       </Dialog>
+
+      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(undefined)}
+        title={'Xóa vĩnh viễn gói ' + (deleteTarget?.name ?? '') + '?'}
+        actions={<>
+          <button type="button" className="btn btn-ghost" onClick={() => setDeleteTarget(undefined)}>Huỷ</button>
+          <button type="button" className="btn btn-danger" disabled={deletePlan.isPending}
+            onClick={() => deleteTarget && deletePlan.mutate(deleteTarget)}>
+            {deletePlan.isPending && <Spinner />} Xóa vĩnh viễn
+          </button>
+        </>}>
+        <p>Gói sẽ bị xóa khỏi hệ thống và không thể khôi phục. Gói đã có đăng ký hội viên sẽ không được xóa để giữ lịch sử.</p>
+      </Dialog>
     </main>
   );
 }
@@ -239,6 +278,9 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
     if (!form.name.trim()) next.name = 'Nhập tên gói.';
     else if (form.name.trim().length > 120) next.name = 'Tên gói tối đa 120 ký tự.';
     if (form.description.length > 500) next.description = 'Mô tả tối đa 500 ký tự.';
+    const lines = benefitLines(form.benefits);
+    if (lines.length > MAX_BENEFITS) next.benefits = `Tối đa ${MAX_BENEFITS} quyền lợi (đang có ${lines.length}).`;
+    else if (lines.some((l) => l.length > MAX_BENEFIT_LENGTH)) next.benefits = `Mỗi quyền lợi tối đa ${MAX_BENEFIT_LENGTH} ký tự.`;
     const duration = Number(form.durationDays);
     if (!Number.isInteger(duration) || duration < 1 || duration > 3650) next.durationDays = 'Thời hạn từ 1 đến 3650 ngày.';
     const price = Number(form.price);
@@ -299,6 +341,17 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
           <textarea id="mp-description" className="input textarea" maxLength={500} value={form.description}
             onChange={(event) => set('description', event.target.value)} />
           {errors.description && <span className="field-error">{errors.description}</span>}
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label className="label" htmlFor="mp-benefits">Quyền lợi hiển thị cho hội viên</label>
+          <textarea id="mp-benefits" className="input textarea" rows={4} value={form.benefits}
+            placeholder={'Mỗi dòng một quyền lợi, ví dụ:\nTham gia tất cả bộ môn của trung tâm\nKhăn tập miễn phí mỗi buổi'}
+            aria-describedby="mp-benefits-hint" onChange={(event) => set('benefits', event.target.value)} />
+          {errors.benefits && <span className="field-error">{errors.benefits}</span>}
+          <span id="mp-benefits-hint" className="hint">
+            Mỗi dòng một quyền lợi, tối đa {MAX_BENEFITS} dòng. Chỉ ghi những gì trung tâm thực sự cung cấp.
+            Để trống thì thẻ gói sẽ hiện phần Mô tả.
+          </span>
         </div>
       </form>
     </Dialog>

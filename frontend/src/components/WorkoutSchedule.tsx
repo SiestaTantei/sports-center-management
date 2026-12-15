@@ -52,10 +52,10 @@ export function sessionLabel(date?: string | null, time?: string | null): string
   return [`${dowLong(d)} · ${dmy(date)}`, formatTime(time)].filter(Boolean).join(' · ');
 }
 
-/** Mô tả ngắn "3×12 · 15 phút". */
+/** Mô tả ngắn "3 hiệp × 12 lần · 15 phút" (phút = thời gian của cả bài). */
 export function exerciseMeta(e: WorkoutPlanExercise): string {
   return [
-    e.sets && e.reps ? `${e.sets}×${e.reps}` : e.sets ? `${e.sets} hiệp` : e.reps ? `${e.reps} lần` : null,
+    e.sets && e.reps ? `${e.sets} hiệp × ${e.reps} lần` : e.sets ? `${e.sets} hiệp` : e.reps ? `${e.reps} lần` : null,
     e.durationMinutes ? `${e.durationMinutes} phút` : null,
   ].filter(Boolean).join(' · ');
 }
@@ -109,6 +109,36 @@ export function groupExercisesByDay(exercises: WorkoutPlanExercise[]): ExerciseD
   });
 }
 
+export interface WeeklyExerciseGroup extends ExerciseDayGroup {
+  /** Số buổi có cùng thứ + giờ + bài tập (gộp thành 1 nhóm). */
+  repeat: number;
+  firstDate?: string | null;
+  lastDate?: string | null;
+}
+
+/**
+ * Gộp các buổi giống hệt nhau (cùng thứ, giờ, ghi chú và danh sách bài) thành 1 nhóm "lặp lại N buổi",
+ * để kế hoạch trải theo tuần hiển thị gọn như giáo án mẫu. Buổi khác biệt (tập bù, đã chỉnh riêng)
+ * vẫn hiện riêng theo ngày.
+ */
+export function groupExercisesWeekly(exercises: WorkoutPlanExercise[]): WeeklyExerciseGroup[] {
+  const merged = new Map<string, WeeklyExerciseGroup>();
+  for (const g of groupExercisesByDay(exercises)) {
+    if (!g.date) { merged.set(g.key, { ...g, repeat: 1 }); continue; }
+    const sig = [g.day, formatTime(g.time), g.note ?? '', JSON.stringify(g.exercises.map((e) =>
+      [e.exerciseName, e.sets ?? null, e.reps ?? null, e.durationMinutes ?? null, e.notes ?? null]))].join('|');
+    const m = merged.get(sig);
+    if (m) { m.repeat++; m.lastDate = g.date; } else merged.set(sig, { ...g, key: sig, repeat: 1, firstDate: g.date, lastDate: g.date });
+  }
+  return [...merged.values()].map((g) => (g.repeat > 1 && g.day
+    ? { ...g, label: `${DAY_LABELS[g.day as WorkoutDayCode]}${g.time ? ` · ${formatTime(g.time)}` : ''} · lặp ${g.repeat} buổi (${dmy(g.firstDate)} – ${dmy(g.lastDate)})` }
+    : g));
+}
+
+/** Số bài trong một tuần mẫu (không đếm lặp lại theo ngày). */
+export const weeklyExerciseCount = (exercises: WorkoutPlanExercise[]) =>
+  groupExercisesWeekly(exercises).reduce((n, g) => n + g.exercises.length, 0);
+
 /** Danh sách lịch tập theo ngày (dùng chung cho HLV xem học viên và học viên xem của mình). */
 export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[]; emptyText?: string }) {
   if (!days || days.length === 0) {
@@ -120,7 +150,7 @@ export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[
       {days.map((d) => {
         const date = parseDateOnly(d.date);
         return (
-          <div key={d.date} className="stack" style={{ ['--gap' as string]: '6px', padding: 10, border: '1px solid var(--line-soft)', borderRadius: 10 }}>
+          <div key={d.date} className="stack" style={{ ['--gap' as string]: '8px', padding: 12, border: '1px solid var(--line-soft)', borderRadius: 10 }}>
             <div className="row-between" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
               <span className="small strong">
                 <CalendarDays size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {dowLong(date)} · {dmy(d.date)}
@@ -128,8 +158,8 @@ export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[
               <span className="small muted">{d.plans.length} buổi</span>
             </div>
             {d.plans.map((p, idx) => (
-              <div key={`${p.planId}-${idx}-${d.date}`} className="stack" style={{ ['--gap' as string]: '3px' }}>
-                <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div key={`${p.planId}-${idx}-${d.date}`} className="stack" style={{ ['--gap' as string]: '4px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {p.startTime && (
                     <span className="badge badge-info" style={{ fontSize: 12 }}>
                       <Clock size={11} aria-hidden="true" style={{ verticalAlign: -1 }} /> {formatTime(p.startTime)}

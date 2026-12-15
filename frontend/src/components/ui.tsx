@@ -7,7 +7,7 @@ export function BrandMark({ dark = false, size = 32 }: { dark?: boolean; size?: 
   return (
     <span className={`brand-mark${dark ? ' dark' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
       <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none"
-        stroke={dark ? '#C8F169' : '#0E2A20'} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        stroke={dark ? 'var(--lime)' : 'var(--forest)'} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 20V4l16 16V4" />
       </svg>
     </span>
@@ -100,11 +100,11 @@ export function Dialog({ open, onClose, title, children, actions, wide = false }
   return (
     <dialog ref={ref} className={`dialog${wide ? ' dialog-wide' : ''}`} onClose={onClose} aria-labelledby="dlg-title"
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+      <div className="dialog-head">
+        <h2 id="dlg-title" className="card-title">{title}</h2>
+        <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}><X size={18} /></button>
+      </div>
       <div className="dialog-body">
-        <div className="row-between">
-          <h2 id="dlg-title" className="card-title">{title}</h2>
-          <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}><X size={18} /></button>
-        </div>
         {children}
         {actions && <div className="dialog-actions">{actions}</div>}
       </div>

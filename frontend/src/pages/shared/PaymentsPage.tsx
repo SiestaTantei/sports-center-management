@@ -50,7 +50,7 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+      <div className="stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row">
           <div style={{ flex: '1 1 280px', maxWidth: 420 }}>
             {!memberFilter ? (
@@ -59,8 +59,8 @@ export default function PaymentsPage() {
                 onPick={(u) => { setMemberFilter(u); setPage(1); }}
               />
             ) : (
-              <div className="row" style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', ['--gap' as string]: '10px', flexWrap: 'nowrap' }}>
-                <span className="avatar avatar-soft" style={{ width: 28, height: 28, fontSize: 11 }}>{initials(memberFilter.fullName)}</span>
+              <div className="row" style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', ['--gap' as string]: '12px', flexWrap: 'nowrap' }}>
+                <span className="avatar avatar-soft" style={{ width: 28, height: 28, fontSize: 12 }}>{initials(memberFilter.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <span className="strong">{memberFilter.fullName}</span>
                   <span className="small muted"> · {memberFilter.phone}</span>
@@ -83,10 +83,10 @@ export default function PaymentsPage() {
             <option value="">Mọi phương thức</option>
             {Object.entries(methodLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
-          <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Từ
+          <label className="row small strong" style={{ ['--gap' as string]: '8px' }}>Từ
             <input type="date" className="input" style={{ width: 'auto' }} value={filter.from} onChange={(e) => update({ from: e.target.value })} />
           </label>
-          <label className="row small strong" style={{ ['--gap' as string]: '6px' }}>Đến
+          <label className="row small strong" style={{ ['--gap' as string]: '8px' }}>Đến
             <input type="date" className="input" style={{ width: 'auto' }} value={filter.to} onChange={(e) => update({ to: e.target.value })} />
           </label>
           {(filter.status || filter.paymentMethod || filter.from || filter.to || memberFilter) && (
@@ -96,14 +96,14 @@ export default function PaymentsPage() {
       </div>
 
       <section className="card card-tight" aria-busy={q.isFetching}>
-        {q.isLoading ? <div style={{ padding: 14 }}><SkeletonRows rows={6} /></div>
-          : q.isError ? <div style={{ padding: 14 }}><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>
+        {q.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={6} /></div>
+          : q.isError ? <div style={{ padding: 16 }}><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>
           : !q.data?.items.length ? <Empty title="Không có giao dịch phù hợp" icon={<Search size={36} aria-hidden="true" />} />
           : (
             <>
               <div className="table-wrap">
-                <table className="table" style={{ minWidth: 900 }}>
-                  <thead><tr><th>Thời gian</th><th>Mã</th><th>Hội viên</th><th>Gói</th><th>Phương thức</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
+                <table className="table payments-table">
+                  <thead><tr><th>Thời gian</th><th>Mã</th><th>Hội viên</th><th>Gói</th><th>Phương thức</th><th>Người thu tại quầy</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
                   <tbody>
                     {q.data.items.map((p) => (
                       <tr key={p.paymentId}>
@@ -112,8 +112,20 @@ export default function PaymentsPage() {
                         <td>{p.memberName}</td>
                         <td>{p.planName}</td>
                         <td className="nowrap">{methodLabel[p.paymentMethod]}{p.gatewayRef && <div className="small muted">{p.gatewayRef}</div>}</td>
-                        <td className="num strong">{vnd(p.amount)}</td>
-                        <td><StatusBadge map={paymentStatus} value={p.status} /></td>
+                        <td>{p.recordedByName ?? '—'}</td>
+                        <td className="payment-amount-status">
+                          <div className="payment-summary">
+                            <div>
+                              <span className="payment-summary-label">Số tiền</span>
+                              <strong>{vnd(p.amount)}</strong>
+                            </div>
+                            <div>
+                              <span className="payment-summary-label">Trạng thái</span>
+                              <StatusBadge map={paymentStatus} value={p.status} />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="payment-status-column"><StatusBadge map={paymentStatus} value={p.status} /></td>
                         <td className="right nowrap">
                           <div className="row" style={{ justifyContent: 'flex-end', ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
                             {p.invoiceId && (

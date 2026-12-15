@@ -96,7 +96,7 @@ export default function StaffNotifications() {
           </p>
         </div>
         <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <span style={{ fontWeight: 800 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
+          <span style={{ fontWeight: 700 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
           {hasUnread && (
             <button type="button" className="btn btn-sm btn-ghost" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
               {markAllRead.isPending ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />} Đánh dấu tất cả đã đọc
@@ -111,7 +111,7 @@ export default function StaffNotifications() {
       {open && <SendStaffNotificationDialog isManager={isManager} onClose={() => setOpen(false)} />}
 
       <div className="stack" style={{ ['--gap' as string]: '12px' }}>
-        <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
+        <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
           <div className="row-between">
             <span className="strong">Đã gửi (của bạn)</span>
             {sentQ.isLoading ? <Spinner /> : null}
@@ -119,13 +119,13 @@ export default function StaffNotifications() {
           {sentQ.isError ? <ErrorBox error={sentQ.error} onRetry={() => sentQ.refetch()} />
             : (sentQ.data ?? []).length === 0 ? <Empty title="Chưa gửi thông báo nào" />
             : (
-              <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+              <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                 {(sentQ.data ?? []).map((n) => <NotifItem key={n.notificationId} n={n} sent />)}
               </div>
             )}
         </section>
 
-        <section className="card stack" style={{ ['--gap' as string]: '10px' }}>
+        <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
           <div className="row-between">
             <span className="strong">Hộp thư của bạn</span>
             {mineQ.isLoading ? <Spinner /> : null}
@@ -133,7 +133,7 @@ export default function StaffNotifications() {
           {mineQ.isError ? <ErrorBox error={mineQ.error} onRetry={() => mineQ.refetch()} />
             : (mineQ.data ?? []).length === 0 ? <Empty title="Không có thông báo nào" />
             : (
-              <div className="stack" style={{ ['--gap' as string]: '6px' }}>
+              <div className="stack" style={{ ['--gap' as string]: '8px' }}>
                 {(mineQ.data ?? []).map((n) => (
                   <NotifItem key={n.notificationId} n={n} markRead={(id) => markRead.mutate(id)} />
                 ))}
@@ -257,8 +257,8 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
           </button>
         )}
 
-        <label className="row" style={{ ['--gap' as string]: '8px', padding: '8px 10px', border: '1px solid var(--line-soft)', borderRadius: 10, cursor: 'pointer', background: sendToAll ? 'var(--primary-soft)' : '#fff', alignItems: 'flex-start' }}>
-          <input type="checkbox" checked={sendToAll} onChange={(e) => setSendToAll(e.target.checked)} style={{ marginTop: 3 }} />
+        <label className="row" style={{ ['--gap' as string]: '8px', padding: '8px 12px', border: '1px solid var(--line-soft)', borderRadius: 10, cursor: 'pointer', background: sendToAll ? 'var(--primary-soft)' : '#fff', alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={sendToAll} onChange={(e) => setSendToAll(e.target.checked)} style={{ marginTop: 4 }} />
           <span className="small">
             <strong>Gửi cho tất cả {audiences.find((a) => a.id === audience)?.label.toLowerCase()}</strong>
             <span className="muted"> — không cần chọn từng người.</span>
@@ -266,7 +266,7 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
         </label>
 
         {sendToAll && (
-          <div className="small" style={{ padding: '8px 10px', border: '1px dashed var(--line-soft)', borderRadius: 10 }}>
+          <div className="small" style={{ padding: '8px 12px', border: '1px dashed var(--line-soft)', borderRadius: 10 }}>
             Sẽ gửi cho toàn bộ nhóm <strong>{audiences.find((a) => a.id === audience)?.label}</strong> đang hoạt động.
           </div>
         )}
@@ -278,8 +278,8 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
             <span className="small muted">Đã chọn {selectedIds.length} · đang hiện {recipients.length}</span>
           </div>
 
-          <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
-            <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'nowrap', flex: '1 1 220px' }}>
+          <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
+            <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap', flex: '1 1 220px' }}>
               <UserSearch size={16} aria-hidden="true" style={{ flex: 'none' }} />
               <input className="input" placeholder="Tìm theo tên / SĐT / email" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
@@ -305,11 +305,11 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
               {recipients.map((m) => {
                 const checked = selectedIds.includes(m.userId);
                 return (
-                  <label key={m.userId} className="row" style={{ ['--gap' as string]: '8px', padding: '6px 8px', borderRadius: 8, cursor: 'pointer', background: checked ? 'var(--primary-soft)' : 'transparent' }}>
+                  <label key={m.userId} className="row" style={{ ['--gap' as string]: '8px', padding: '8px 8px', borderRadius: 8, cursor: 'pointer', background: checked ? 'var(--primary-soft)' : 'transparent' }}>
                     <input type="checkbox" checked={checked} onChange={() => toggle(m.userId)} />
                     <span className="strong" style={{ fontSize: 14 }}>{m.fullName}</span>
                     <span className="small muted">{m.phone}</span>
-                    <span className="badge badge-neutral" style={{ fontSize: 11 }}>{roleLabel[m.roleCode] ?? m.roleCode}</span>
+                    <span className="badge badge-neutral" style={{ fontSize: 12 }}>{roleLabel[m.roleCode] ?? m.roleCode}</span>
                   </label>
                 );
               })}
@@ -335,7 +335,7 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
 
         <div className="field">
           <label className="label" htmlFor="sn-message">Nội dung *</label>
-          <textarea id="sn-message" className="input" style={{ height: 'auto', minHeight: 90, paddingTop: 10, paddingBottom: 10 }}
+          <textarea id="sn-message" className="input" style={{ height: 'auto', minHeight: 90, paddingTop: 12, paddingBottom: 12 }}
             value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ví dụ: Trung tâm nghỉ lễ ngày mai, lịch tập chuyển sang thứ 3…" />
         </div>
 
@@ -352,11 +352,11 @@ function NotifItem({ n, markRead, sent }: { n: NotificationResponse; markRead?: 
   const unread = !sent && !n.isRead;
 
   return (
-    <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${unread ? 'var(--primary)' : 'var(--line-soft)'}`, background: unread ? 'var(--primary-soft)' : '#fff', ['--gap' as string]: '10px', flexWrap: 'wrap' }}>
+    <div className="row-between" style={{ padding: 12, borderRadius: 10, border: `1px solid ${unread ? 'var(--primary)' : 'var(--line-soft)'}`, background: unread ? 'var(--primary-soft)' : '#fff', ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
           {unread && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#e41e3f', display: 'inline-block', flex: 'none', alignSelf: 'center' }} />}
-          <span className="strong" style={{ fontSize: 15 }}>{n.title}</span>
+          <span className="strong" style={{ fontSize: 16 }}>{n.title}</span>
           <span className="small" style={{ background: 'rgba(0,0,0,0.06)', padding: '2px 8px', borderRadius: 10, fontSize: 12 }}>{typeLabel[n.type] ?? n.type}</span>
         </div>
         <div className="small muted" style={{ marginTop: 4 }}>{n.message}</div>

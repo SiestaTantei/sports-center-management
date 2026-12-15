@@ -3,10 +3,11 @@ using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Domain.Entities;
 using SportsCenterManagement.Domain.Repositories;
 using SportsCenterManagement.Infrastructure.Persistence;
+using SportsCenterManagement.Infrastructure.Realtime;
 
 namespace SportsCenterManagement.Infrastructure.Repositories;
 
-public sealed class SubscriptionRepository(SportsCenterDbContext db)
+public sealed class SubscriptionRepository(SportsCenterDbContext db, RealtimeChangeCollector realtime)
     : BaseRepository<Subscription>(db), ISubscriptionRepository
 {
     public Task<Subscription?> LockByIdAsync(long subscriptionId, CancellationToken ct = default) =>
@@ -84,12 +85,23 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db)
             .OrderByDescending(s => s.EndDate)
             .FirstOrDefaultAsync(ct);
 
-    public async Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default) =>
-        await Set
+    public async Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var count = await Set
             .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate < today)
             .ExecuteUpdateAsync(u => u
                 .SetProperty(s => s.Status, SubscriptionStatus.Expired)
                 .SetProperty(s => s.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        // ExecuteUpdate không qua change tracker ⇒ báo realtime thủ công.
+        if (count > 0) await MarkRealtimeAsync(nameof(Subscription), ct);
+        return count;
+    }
+
+    private async Task MarkRealtimeAsync(string entity, CancellationToken ct)
+    {
+        realtime.MarkChanged(entity);
+        if (Db.Database.CurrentTransaction is null) await realtime.FlushAsync(ct);
+    }
 
     public async Task<IReadOnlyList<Subscription>> GetActiveEndingOnAsync(DateOnly endDate, CancellationToken ct = default) =>
         await Set.Include(s => s.Member).Include(s => s.Plan)

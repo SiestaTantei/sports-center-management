@@ -28,6 +28,8 @@ public static class ErrorCodes
     public const string PlanInactive       = "PLAN_INACTIVE";
     public const string SubscriptionNotFound = "SUBSCRIPTION_NOT_FOUND";
     public const string NoActiveSubscription = "NO_ACTIVE_SUBSCRIPTION";
+    public const string SubscriptionUpgradeIneligible = "SUBSCRIPTION_UPGRADE_INELIGIBLE";
+    public const string SubscriptionUpgradeSamePlan = "SUBSCRIPTION_UPGRADE_SAME_PLAN";
 
     // Catalog & Schedule
     public const string SportNotFound        = "SPORT_NOT_FOUND";
@@ -37,6 +39,8 @@ public static class ErrorCodes
     public const string CapacityExceeded     = "CAPACITY_EXCEEDED";
     public const string ClassNotFound        = "CLASS_NOT_FOUND";
     public const string ClassInactive        = "CLASS_INACTIVE";
+    public const string ClassActive          = "CLASS_ACTIVE";                // 400 — phải tạm dừng trước khi xoá hẳn
+    public const string ClassHasSessions     = "CLASS_HAS_SESSIONS_CONFLICT"; // 409 — đã có buổi học, chỉ được tạm dừng
     public const string CoachInvalid         = "COACH_INVALID";
     public const string RoomConflict         = "ROOM_CONFLICT";
     public const string CoachConflict        = "COACH_CONFLICT";
@@ -73,6 +77,7 @@ public static class ErrorCodes
     public const string GatewaySignatureInvalid    = "GATEWAY_SIGNATURE_INVALID";    // 400 — callback giả mạo
     public const string InvoiceNotFound            = "INVOICE_NOT_FOUND";
     public const string GatewaySimulationDisabled  = "GATEWAY_SIMULATION_DISABLED";  // 400 — đang dùng VietQR thật
+    public const string GatewayError               = "GATEWAY_ERROR";                // 400 — cổng (payOS) từ chối / không phản hồi
 
     // Generic
     public const string Forbidden          = "FORBIDDEN";

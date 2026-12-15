@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Nexus Sports — Design tokens (phương án A "Trust")
+   Nguồn sự thật: design-system/nexus-sports/MASTER.md
+   Áp vào app tại: frontend/src/styles/global.css (biến cũ được trỏ sang giá trị mới)
+   Mọi cặp chữ/nền đã kiểm tra WCAG AA (≥ 4.5:1 chữ, ≥ 3:1 viền/đồ hoạ).
+   ========================================================================== */
+:root {
+  /* ── Brand ─────────────────────────────────────────────── */
+  --color-navy: #172554;           /* chỉ cho chữ / nền đặc biệt (không còn sidebar navy) */
+  --color-navy-2: #1E3A8A;         /* mục menu đang chọn, hover trên nền navy */
+  --color-navy-line: #2A3A75;      /* đường chia trên nền navy */
+  --color-navy-text: #DBEAFE;      /* chữ trên navy */
+  --color-navy-muted: #A5B4D4;     /* chữ phụ trên navy (≥ 7:1) */
+
+  --color-primary: #2563EB;        /* nút chính, link · chữ trắng 5.17:1 */
+  --color-primary-hover: #1D4ED8;
+  --color-primary-soft: #EFF6FF;
+  --color-primary-soft-2: #DBEAFE;
+
+  --color-accent: #F97316;         /* CHỈ màu nhận diện (logo). Không dùng cho nút/CTA. */
+  --color-accent-hover: #EA580C;
+  --color-accent-ink: #C2410C;     /* chữ màu cam trên nền trắng (5.18:1) */
+  --color-accent-soft: #FFF7ED;
+  --color-focus-on-dark: #FDBA74;  /* viền focus trên nền navy */
+
+  /* ── Neutral (slate) ──────────────────────────────────── */
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F1F5F9;
+  --color-text: #0F172A;
+  --color-text-2: #334155;
+  --color-text-muted: #475569;
+  --color-placeholder: #64748B;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+  --color-input-border: #7C8BA1;   /* viền ô nhập 3.46:1 */
+
+  /* ── Trạng thái (chữ trên nền soft ≥ 4.5:1) ───────────── */
+  --color-success: #15803D;  --color-success-soft: #F0FDF4;
+  --color-warning: #B45309;  --color-warning-soft: #FFFBEB;
+  --color-danger:  #B91C1C;  --color-danger-soft:  #FEF2F2;
+  --color-info:    #0369A1;  --color-info-soft:    #F0F9FF;
+  --color-badge-alert: #DC2626;
+
+  /* ── Biểu đồ: 1 chuỗi + cột nhấn (≥ 3:1 trên trắng) ────── */
+  --chart-1: #3B82F6;
+  --chart-1-emphasis: #1E40AF;
+
+  /* ── Màu bộ môn (validator: CVD PASS, ≥ 3:1) — luôn kèm icon + tên ── */
+  --sp-yoga: #7C3AED;    --sp-yoga-soft: #F5F3FF;    --sp-yoga-ink: #6D28D9;
+  --sp-hiit: #EA580C;    --sp-hiit-soft: #FFF7ED;    --sp-hiit-ink: #C2410C;
+  --sp-boxing: #0369A1;  --sp-boxing-soft: #F0F9FF;  --sp-boxing-ink: #075985;
+  --sp-pilates: #DB2777; --sp-pilates-soft: #FDF2F8; --sp-pilates-ink: #BE185D;
+  --sp-other: #64748B;   --sp-other-soft: #F1F5F9;   --sp-other-ink: #334155;
+
+  /* ── Typography ──────────────────────────────────────── */
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* ── Spacing / shape / depth / motion ────────────────── */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-full: 999px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 10px 40px rgba(15, 23, 42, 0.18);
+  --control-h: 44px;
+  --sidebar-w: 240px;
+  --content-max: 1280px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

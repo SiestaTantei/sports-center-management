@@ -9,7 +9,6 @@ import { AuthHero } from './AuthHero';
 
 // Tài khoản mẫu trong seed.sql — chỉ hiện khi chạy dev để test nhanh.
 const DEMO = [
-  { label: 'Super Admin', email: 'admin@nexussport.vn' },
   { label: 'Quản lý', email: 'manager@nexussport.vn' },
   { label: 'Lễ tân', email: 'reception1@nexussport.vn' },
   { label: 'HLV', email: 'coach.lan@nexussport.vn' },
@@ -97,14 +96,14 @@ export default function LoginPage() {
   return (
     <div style={{ minHeight: '100%', display: 'flex', flexWrap: 'wrap' }}>
       <AuthHero />
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 400, ['--gap' as string]: '18px' }} noValidate>
-          <div className="row" style={{ ['--gap' as string]: '10px' }}>
+      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 400, ['--gap' as string]: '16px' }} noValidate>
+          <div className="row" style={{ ['--gap' as string]: '12px' }}>
             <BrandMark dark size={36} />
-            <span style={{ fontWeight: 800, fontSize: 18 }}>Nexus Sports</span>
+            <span style={{ fontWeight: 700, fontSize: 18 }}>Nexus Sports</span>
           </div>
           <div>
-            <h1 style={{ fontSize: 30, fontWeight: 800 }}>Đăng nhập</h1>
+            <h1 style={{ fontSize: 28, fontWeight: 700 }}>Đăng nhập</h1>
             <p className="page-sub">Dùng chung cho hội viên, lễ tân, HLV và quản lý.</p>
           </div>
 
@@ -132,7 +131,7 @@ export default function LoginPage() {
             {busy ? <Spinner /> : <LogIn size={18} aria-hidden="true" />} Đăng nhập
           </button>
 
-          <div className="field" style={{ ['--gap' as string]: '8px', paddingTop: 10, borderTop: '1px dashed var(--field)' }}>
+          <div className="field" style={{ ['--gap' as string]: '8px', paddingTop: 12, borderTop: '1px dashed var(--field)' }}>
             <span className="small muted">hoặc</span>
             <div ref={googleBtnRef} style={{ display: 'flex', justifyContent: 'center' }} />
           </div>

@@ -19,6 +19,11 @@ public sealed class UserResponse
 
     public MemberProfileResponse? MemberProfile { get; init; }
     public CoachProfileResponse? CoachProfile { get; init; }
+
+    /// <summary>Chỉ có ở GET /coach/classes/{id}/members: buổi sắp tới gần nhất của học viên trong lớp (null = không còn buổi sắp tới).</summary>
+    public DateTimeOffset? NextSessionAt { get; init; }
+    /// <summary>Chỉ có ở GET /coach/classes/{id}/members: buổi đã qua gần nhất của học viên trong lớp.</summary>
+    public DateTimeOffset? LastSessionAt { get; init; }
 }
 
 public sealed class MemberProfileResponse

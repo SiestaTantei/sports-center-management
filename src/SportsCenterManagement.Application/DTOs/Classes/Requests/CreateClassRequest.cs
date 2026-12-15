@@ -34,9 +34,6 @@ public sealed class CreateClassRequest
     [Range(1, 300, ErrorMessage = "Thời lượng buổi học phải từ 1 đến 300 phút.")]
     public int DurationMinutes { get; init; }
 
-    [MaxLength(120)]
-    public string? SchedulePattern { get; init; }
-
     [MaxLength(1000)]
     public string? Description { get; init; }
 }

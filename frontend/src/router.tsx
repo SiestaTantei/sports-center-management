@@ -27,6 +27,7 @@ import CoachSchedule from './pages/coach/CoachSchedule';
 import CoachRoster from './pages/coach/CoachRoster';
 import CoachTeaching from './pages/coach/CoachTeaching';
 import CoachWorkoutPlans from './pages/coach/CoachWorkoutPlans';
+import CoachAiWorkout from './pages/coach/CoachAiWorkout';
 import CoachNotifications from './pages/coach/CoachNotifications';
 import StaffNotifications from './pages/staff/StaffNotifications';
 import InternalUsersPage from './pages/system/InternalUsersPage';
@@ -95,6 +96,7 @@ export const router = createBrowserRouter([
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
       { path: 'notifications', element: <StaffNotifications /> },
+      { path: 'internal-users', element: <InternalUsersPage /> },
       { path: 'audit-logs', element: <AuditLogsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'invoices/:paymentId', element: <InvoicePage /> },
@@ -108,6 +110,7 @@ export const router = createBrowserRouter([
       { path: 'roster', element: <CoachRoster /> },
       { path: 'teaching', element: <CoachTeaching /> },
       { path: 'workout-plans', element: <CoachWorkoutPlans /> },
+      { path: 'ai', element: <CoachAiWorkout /> },
       { path: 'notifications', element: <CoachNotifications /> },
       { path: 'profile', element: <ProfilePage /> },
     ],

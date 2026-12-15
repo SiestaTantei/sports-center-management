@@ -1,11 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.Services.Interfaces;
 using SportsCenterManagement.Domain.Repositories;
 using SportsCenterManagement.Infrastructure.Payments;
 using SportsCenterManagement.Infrastructure.Persistence;
+using SportsCenterManagement.Infrastructure.Realtime;
 using SportsCenterManagement.Infrastructure.Repositories;
 using SportsCenterManagement.Infrastructure.Security;
 
@@ -21,9 +24,18 @@ public static class InfrastructureServiceExtensions
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
 
-        services.AddDbContext<SportsCenterDbContext>(options =>
+        // ── Realtime: bắt mọi thay đổi dữ liệu để đẩy SignalR (API thay NullRealtimePublisher bằng bản SignalR) ──
+        services.TryAddSingleton<IRealtimePublisher, NullRealtimePublisher>();
+        services.AddScoped<RealtimeChangeCollector>();
+        services.AddScoped<RealtimeSaveChangesInterceptor>();
+        services.AddScoped<RealtimeTransactionInterceptor>();
+
+        services.AddDbContext<SportsCenterDbContext>((sp, options) =>
             options.UseNpgsql(connectionString, npgsql =>
-                npgsql.MigrationsHistoryTable("__ef_migrations", "public")));
+                    npgsql.MigrationsHistoryTable("__ef_migrations", "public"))
+                .AddInterceptors(
+                    sp.GetRequiredService<RealtimeSaveChangesInterceptor>(),
+                    sp.GetRequiredService<RealtimeTransactionInterceptor>()));
 
         // ── Unit of Work — transaction dùng chung cho mọi repository trong 1 request ──
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -60,12 +72,21 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IPasswordHasher,     BcryptPasswordHasher>();
         services.AddScoped<IGoogleAuthService,  GoogleAuthService>();
 
-        // ── Payment gateway — chọn bằng Payment:Gateway ("Mock" | "VietQr") ──
+        // ── Payment gateway — chọn bằng Payment:Gateway ("Mock" | "VietQr" | "PayOS") ──
         var paymentOptions = configuration.GetSection(PaymentOptions.SectionName).Get<PaymentOptions>()
             ?? new PaymentOptions();
         services.AddSingleton(paymentOptions);
 
-        if (paymentOptions.IsVietQr)
+        if (paymentOptions.IsPayOs)
+        {
+            PayOsPaymentGateway.EnsureConfigured(paymentOptions.PayOs);     // thiếu khoá ⇒ dừng ngay khi khởi động
+            // HttpClient sống cùng singleton (không tạo mới mỗi request ⇒ không cạn socket).
+            services.AddSingleton<IPaymentGateway>(sp => new PayOsPaymentGateway(
+                new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+                paymentOptions,
+                sp.GetRequiredService<ILogger<PayOsPaymentGateway>>()));
+        }
+        else if (paymentOptions.IsVietQr)
         {
             VietQrPaymentGateway.EnsureConfigured(paymentOptions.VietQr);   // sai cấu hình ⇒ dừng ngay khi khởi động
             services.AddSingleton<IPaymentGateway, VietQrPaymentGateway>();

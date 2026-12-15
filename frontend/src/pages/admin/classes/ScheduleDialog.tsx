@@ -6,7 +6,7 @@ import { errorMessage } from '../../../api/client';
 import type { BulkItemResult, BulkSessionsRequest, BulkSessionsResponse, ClassItem } from '../../../api/types';
 import { addDays, dmy, dow, hm, toDateOnly } from '../../../lib/format';
 import {
-  addMinutes, atTime, busyIn, DAY_PRESETS, describePattern, WEEK_DAYS,
+  addMinutes, atTime, busyIn, DAY_PRESETS, WEEK_DAYS,
 } from '../../../lib/scheduling';
 import { Dialog, ErrorBox, Spinner, useDebounced, useToast } from '../../../components/ui';
 import { coachOptionLabel, useCatalogRefs, useDaySessions, useInvalidateSchedule, useRankedCoaches } from './shared';
@@ -23,7 +23,7 @@ const RESULT_TEXT: Record<BulkItemResult, [string, string]> = {
 
 const RANGE_PRESETS = [4, 8, 12];
 
-/** Đọc "T2-T4-T6 18:00" (SchedulePattern) ⇒ thứ + giờ để điền sẵn. */
+/** Đọc lịch cố định "T2, T4, T6 - 18:00" (server suy ra từ buổi đã xếp) ⇒ thứ + giờ để điền sẵn. */
 function parsePattern(p?: string | null) {
   if (!p) return undefined;
   const up = p.toUpperCase();
@@ -61,14 +61,23 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
   const [days, setDays] = useState<number[]>([]);
   const [time, setTime] = useState('18:00');
   const [coachId, setCoachId] = useState('');
-  const [roomId, setRoomId] = useState('');
-  const [capacity, setCapacity] = useState('');
+  const [pickedRoomId, setRoomId] = useState('');
+  const [pickedCapacity, setCapacity] = useState('');
   const [duration, setDuration] = useState('60');
   const [notes, setNotes] = useState('');
 
   const cls: ClassItem | undefined = classes.data?.items.find((c) => String(c.classId) === classId);
   const sport = refs.sports.find((s) => s.sportId === cls?.sportId);
+  // Lớp đã có phòng mặc định ⇒ phòng & sức chứa luôn lấy theo lớp (suy ra trực tiếp, không
+  // dựa vào state — tránh giữ phòng đã chọn từ lần mở trước). Đổi phòng cho cả lớp → "Sửa lớp";
+  // chuyển riêng 1 buổi → "Sửa buổi".
+  const lockedRoom = !!cls?.defaultRoomId;
+  const roomId = lockedRoom ? String(cls!.defaultRoomId) : pickedRoomId;
   const room = refs.rooms.find((r) => String(r.roomId) === roomId);
+  const capacity = lockedRoom
+    ? String(room ? Math.min(cls!.defaultCapacity, room.capacity) : cls!.defaultCapacity)
+    : pickedCapacity;
+  const lockedRoomInactive = lockedRoom && !refs.loading && !room;
 
   // Mở hộp thoại ⇒ reset + chọn sẵn lớp được truyền vào.
   useEffect(() => {
@@ -89,7 +98,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
     const p = parsePattern(cls.schedulePattern);
     if (p) { setDays(p.days); if (p.time) setTime(p.time); setMode('weekly'); }
     else setDays([new Date(`${tomorrow}T00:00`).getDay()]);
-  }, [cls?.classId, refs.rooms.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, cls?.classId, refs.rooms.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickRoom = (id: string) => {
     setRoomId(id);
@@ -115,6 +124,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
     !cls && 'Chọn lớp.',
     !coachId && 'Chọn huấn luyện viên.',
     !roomId && 'Chọn phòng.',
+    lockedRoomInactive && `Phòng của lớp (${cls?.defaultRoomName ?? 'mặc định'}) đang không hoạt động — đổi phòng trong "Sửa lớp".`,
     (!Number.isInteger(capNum) || capNum < 1 || (room && capNum > room.capacity)) && `Sức chứa phải từ 1 đến ${room?.capacity ?? 500}.`,
     (!Number.isInteger(durationNum) || durationNum < 1 || durationNum > 300) && 'Thời lượng từ 1 đến 300 phút.',
     !/^\d{2}:\d{2}$/.test(time) && 'Chọn giờ bắt đầu.',
@@ -146,14 +156,8 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
   const okCount = previewFresh ? preview.data!.ok : 0;
 
   const create = useMutation({
-    mutationFn: async () => {
-      const res = await catalogApi.bulkSessions({ ...body!, dryRun: false });
-      // Lớp chưa có mô tả lịch cố định ⇒ tự điền theo lịch vừa xếp.
-      if (mode === 'weekly' && cls && !cls.schedulePattern && res.ok > 0) {
-        await catalogApi.updateClass(cls.classId, { schedulePattern: describePattern(days, time) }).catch(() => undefined);
-      }
-      return res;
-    },
+    // Lịch cố định của lớp do server tự suy ra từ các buổi đã xếp — không cần cập nhật tay.
+    mutationFn: () => catalogApi.bulkSessions({ ...body!, dryRun: false }),
     onSuccess: (res) => {
       toast(res.skipped
         ? `Đã tạo ${res.ok} buổi · bỏ qua ${res.skipped} buổi bị trùng hoặc đã qua.`
@@ -204,11 +208,11 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
           <>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
               <span className="label" id="sd-days">Các thứ trong tuần</span>
-              <div className="row" style={{ ['--gap' as string]: '6px' }} role="group" aria-labelledby="sd-days">
+              <div className="row" style={{ ['--gap' as string]: '8px' }} role="group" aria-labelledby="sd-days">
                 {WEEK_DAYS.map((d) => (
                   <button key={d.v} type="button" className="chip" aria-pressed={days.includes(d.v)} onClick={() => toggleDay(d.v)}>{d.l}</button>
                 ))}
-                <span className="muted small" style={{ marginLeft: 6 }}>Nhanh:</span>
+                <span className="muted small" style={{ marginLeft: 8 }}>Nhanh:</span>
                 {DAY_PRESETS.map((p) => (
                   <button key={p.l} type="button" className="btn btn-sm btn-ghost" onClick={() => setDays(p.days)}>{p.l}</button>
                 ))}
@@ -221,7 +225,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
             <div className="field">
               <label className="label" htmlFor="sd-to">Đến ngày</label>
               <input id="sd-to" className="input" type="date" min={fromDate} value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              <div className="row" style={{ ['--gap' as string]: '6px' }}>
+              <div className="row" style={{ ['--gap' as string]: '8px' }}>
                 {RANGE_PRESETS.map((w) => (
                   <button key={w} type="button" className="btn btn-sm btn-ghost"
                     onClick={() => setToDate(toDateOnly(addDays(atTime(fromDate, '00:00'), w * 7 - 1)))}>{w} tuần</button>
@@ -252,22 +256,44 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
           )}
         </div>
 
-        <div className="field">
-          <label className="label" htmlFor="sd-room">Phòng</label>
-          <select id="sd-room" className="select" value={roomId} onChange={(e) => pickRoom(e.target.value)}>
-            <option value="">— Chọn phòng —</option>
-            {refs.rooms.map((r) => {
-              const b = busy?.rooms.get(r.roomId);
-              return <option key={r.roomId} value={r.roomId}>{r.name} · {r.capacity} chỗ{b ? ` · đang dùng ${hm(b.startTime)}–${hm(b.endTime)}` : ''}</option>;
-            })}
-          </select>
-        </div>
+        {lockedRoom ? (
+          <>
+            <div className="field">
+              <span className="label" id="sd-room">Phòng</span>
+              <div className="input" aria-labelledby="sd-room" aria-readonly="true" style={{ background: 'var(--surface-2, #f1f5f9)', display: 'flex', alignItems: 'center' }}>
+                {room ? `${room.name} · ${room.capacity} chỗ` : cls?.defaultRoomName ?? '—'}
+              </div>
+              <span className="hint">Theo lớp. Đổi phòng cho cả lớp ở "Sửa lớp".</span>
+            </div>
+            <div className="field">
+              <span className="label" id="sd-cap">Sức chứa</span>
+              <div className="input" aria-labelledby="sd-cap" aria-readonly="true" style={{ background: 'var(--surface-2, #f1f5f9)', display: 'flex', alignItems: 'center' }}>
+                {capacity} chỗ
+              </div>
+              <span className="hint">Theo lớp.</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="field">
+              <label className="label" htmlFor="sd-room">Phòng</label>
+              <select id="sd-room" className="select" value={roomId} onChange={(e) => pickRoom(e.target.value)}>
+                <option value="">— Chọn phòng —</option>
+                {refs.rooms.map((r) => {
+                  const b = busy?.rooms.get(r.roomId);
+                  return <option key={r.roomId} value={r.roomId}>{r.name} · {r.capacity} chỗ{b ? ` · đang dùng ${hm(b.startTime)}–${hm(b.endTime)}` : ''}</option>;
+                })}
+              </select>
+              {cls && <span className="hint">Lớp chưa có phòng mặc định — nên đặt trong "Sửa lớp".</span>}
+            </div>
 
-        <div className="field">
-          <label className="label" htmlFor="sd-cap">Sức chứa</label>
-          <input id="sd-cap" className="input" type="number" min={1} max={room?.capacity ?? 500} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-          {room && <span className="hint">Tối đa {room.capacity} theo phòng.</span>}
-        </div>
+            <div className="field">
+              <label className="label" htmlFor="sd-cap">Sức chứa</label>
+              <input id="sd-cap" className="input" type="number" min={1} max={room?.capacity ?? 500} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+              {room && <span className="hint">Tối đa {room.capacity} theo phòng.</span>}
+            </div>
+          </>
+        )}
 
         <div className="field">
           <label className="label" htmlFor="sd-dur">Thời lượng (phút)</label>
@@ -281,7 +307,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
       </div>
 
       {/* ── Xem trước ─────────────────────────────────────────────────── */}
-      <section aria-live="polite" aria-label="Xem trước lịch" className="stack" style={{ ['--gap' as string]: '10px' }}>
+      <section aria-live="polite" aria-label="Xem trước lịch" className="stack" style={{ ['--gap' as string]: '12px' }}>
         {problems.length > 0 ? (
           cls && <p className="hint" style={{ margin: 0 }}>{problems[0]}</p>
         ) : preview.isError && bodyKey === JSON.stringify(body) ? (
@@ -298,7 +324,7 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
             <div className="stack" style={{ ['--gap' as string]: '8px' }}>
               <div className="alert alert-danger"><AlertTriangle size={18} aria-hidden="true" /><span>{singleItem.message}</span></div>
               {singleItem.result === 'COACH_CONFLICT' && freeCoaches.length > 0 && (
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   <span className="small muted">HLV đang rảnh:</span>
                   {freeCoaches.map((r) => (
                     <button key={r.coach.userId} type="button" className="btn btn-sm btn-outline" onClick={() => setCoachId(String(r.coach.userId))}>
@@ -307,8 +333,11 @@ export function ScheduleDialog({ open, initialClassId, onClose }: {
                   ))}
                 </div>
               )}
-              {singleItem.result === 'ROOM_CONFLICT' && freeRooms.length > 0 && (
-                <div className="row" style={{ ['--gap' as string]: '6px' }}>
+              {singleItem.result === 'ROOM_CONFLICT' && lockedRoom && (
+                <p className="hint" style={{ margin: 0 }}>Phòng của lớp đang bận giờ này — chọn ngày/giờ khác.</p>
+              )}
+              {singleItem.result === 'ROOM_CONFLICT' && !lockedRoom && freeRooms.length > 0 && (
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
                   <span className="small muted">Phòng đang trống:</span>
                   {freeRooms.map((r) => (
                     <button key={r.roomId} type="button" className="btn btn-sm btn-outline" onClick={() => pickRoom(String(r.roomId))}>

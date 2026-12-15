@@ -17,11 +17,39 @@ public sealed class CoachFeatureServicesTests
 
     // ── Kế hoạch tập luyện ──────────────────────────────────────────────────
     private readonly IWorkoutPlanRepository _planRepo = Substitute.For<IWorkoutPlanRepository>();
+    private readonly IClassSessionRepository _planSessionRepo = Substitute.For<IClassSessionRepository>();
+    private const int ClassId = 7;
+
+    private static List<WorkoutPlanExerciseDto> Ex() => [new WorkoutPlanExerciseDto { ExerciseName = "Squat", Sets = 3, Reps = 12 }];
+
+    private WorkoutPlanService NewPlanService() => new(_planRepo, _planSessionRepo);
+
+    /// <summary>
+    /// HLV dạy lớp <paramref name="classId"/>: mọi học viên trong <paramref name="classMemberIds"/> đều có buổi sắp tới,
+    /// trừ người nằm trong <paramref name="pastOnlyMemberIds"/> (chỉ đặt các buổi đã qua).
+    /// </summary>
+    private void CoachTeaches(int classId, long[] classMemberIds, long[]? pastOnlyMemberIds = null, int upcomingSessions = 4)
+    {
+        var pastOnly = pastOnlyMemberIds ?? [];
+        var next = DateTimeOffset.UtcNow.AddDays(2);
+        var last = DateTimeOffset.UtcNow.AddDays(-5);
+        var all = classMemberIds.Concat(pastOnly).ToArray();
+        _planSessionRepo.GetCoachClassesAsync(CoachId, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns([(classId, "Boxing cơ bản", all.Length, classMemberIds.Length, upcomingSessions, "Boxing", "BEGINNER")]);
+        _planSessionRepo.GetCoachClassMemberActivityAsync(CoachId, classId, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(classMemberIds.Select(id => (id, (DateTimeOffset?)next, (DateTimeOffset?)null))
+                .Concat(pastOnly.Select(id => (id, (DateTimeOffset?)null, (DateTimeOffset?)last)))
+                .ToList());
+        _planSessionRepo.GetCoachMemberIdsAsync(CoachId, Arg.Any<CancellationToken>())
+            .Returns(all);
+    }
+
+    private void CoachTeaches(int classId, params long[] classMemberIds) => CoachTeaches(classId, classMemberIds, null);
 
     [Fact]
     public async Task CreateWorkoutPlan_Valid_ReturnsDraftWithExercises()
     {
-        var sut = new WorkoutPlanService(_planRepo);
+        CoachTeaches(ClassId, MemberId);
         var request = new CreateWorkoutPlanRequest
         {
             MemberId = MemberId,
@@ -29,33 +57,178 @@ public sealed class CoachFeatureServicesTests
             Exercises = [new WorkoutPlanExerciseDto { ExerciseName = "Squat", Sets = 3, Reps = 12 }],
         };
 
-        var result = await sut.CreateAsync(request, CoachId);
+        var result = await NewPlanService().CreateAsync(request, CoachId);
 
         result.IsSuccess.Should().BeTrue(result.ErrorMessage);
-        result.Data!.Status.Should().Be(WorkoutPlanStatus.Draft);
-        result.Data.MemberId.Should().Be(MemberId);
-        result.Data.Exercises.Should().ContainSingle(e => e.ExerciseName == "Squat" && e.Sets == 3);
+        var plan = result.Data!.Should().ContainSingle().Subject;
+        plan.Status.Should().Be(WorkoutPlanStatus.Draft);
+        plan.MemberId.Should().Be(MemberId);
+        plan.Exercises.Should().ContainSingle(e => e.ExerciseName == "Squat" && e.Sets == 3);
         await _planRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task CreateWorkoutPlan_NoTarget_ReturnsValidationError()
     {
-        var sut = new WorkoutPlanService(_planRepo);
-
-        var result = await sut.CreateAsync(new CreateWorkoutPlanRequest { Title = "Kế hoạch" }, CoachId);
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest { Title = "Kế hoạch" }, CoachId);
 
         result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
     }
 
     [Fact]
+    public async Task CreateWorkoutPlan_WholeClass_CreatesOneClassPlan()
+    {
+        CoachTeaches(ClassId, MemberId, MemberId + 1);
+
+        var result = await NewPlanService().CreateAsync(
+            new CreateWorkoutPlanRequest { ClassId = ClassId, Title = "Boxing tuần 1", Exercises = Ex() }, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        var plan = result.Data!.Should().ContainSingle().Subject;
+        plan.ClassId.Should().Be(ClassId);
+        plan.MemberId.Should().BeNull();
+        await _planRepo.Received(1).AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_SeveralMembersOfClass_CreatesOnePlanEach()
+    {
+        CoachTeaches(ClassId, MemberId, MemberId + 1, MemberId + 2);
+
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest
+        {
+            ClassId = ClassId,
+            MemberIds = [MemberId, MemberId + 2, MemberId],
+            Title = "Bổ trợ sức bền",
+            Exercises = Ex(),
+        }, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        result.Data!.Select(p => p.MemberId).Should().BeEquivalentTo(new long?[] { MemberId, MemberId + 2 });
+        result.Data!.Should().OnlyContain(p => p.ClassId == ClassId);
+        await _planRepo.Received(2).AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+        await _planRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_ClassNotTaughtByCoach_ReturnsForbidden()
+    {
+        CoachTeaches(ClassId, MemberId);
+
+        var result = await NewPlanService().CreateAsync(
+            new CreateWorkoutPlanRequest { ClassId = ClassId + 1, Title = "X", Exercises = Ex() }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        await _planRepo.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_MemberNotInClass_ReturnsForbidden()
+    {
+        CoachTeaches(ClassId, MemberId);
+
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest
+        {
+            ClassId = ClassId,
+            MemberIds = [MemberId, MemberId + 99],
+            Title = "X",
+            Exercises = Ex(),
+        }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        await _planRepo.DidNotReceive().AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_MemberWithOnlyPastSessions_ReturnsValidationError()
+    {
+        CoachTeaches(ClassId, [MemberId], pastOnlyMemberIds: [MemberId + 1]);
+
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest
+        {
+            ClassId = ClassId,
+            MemberIds = [MemberId, MemberId + 1],
+            Title = "X",
+            Exercises = Ex(),
+        }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _planRepo.DidNotReceive().AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_ClassWithoutUpcomingSessions_ReturnsValidationError()
+    {
+        CoachTeaches(ClassId, [], pastOnlyMemberIds: [MemberId], upcomingSessions: 0);
+
+        var result = await NewPlanService().CreateAsync(
+            new CreateWorkoutPlanRequest { ClassId = ClassId, Title = "X", Exercises = Ex() }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _planRepo.DidNotReceive().AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetVisibleToMember_HidesArchivedAndDraft()
+    {
+        _planRepo.GetByMemberAsync(MemberId, Arg.Any<CancellationToken>()).Returns([
+            new WorkoutPlan { Id = 1, CoachId = CoachId, MemberId = MemberId, Title = "A", Status = WorkoutPlanStatus.Active },
+            new WorkoutPlan { Id = 2, CoachId = CoachId, MemberId = MemberId, Title = "B", Status = WorkoutPlanStatus.Archived },
+            new WorkoutPlan { Id = 3, CoachId = CoachId, MemberId = MemberId, Title = "C", Status = WorkoutPlanStatus.Draft },
+            new WorkoutPlan { Id = 4, CoachId = CoachId, MemberId = MemberId, Title = "D", Status = WorkoutPlanStatus.Completed },
+        ]);
+
+        var result = await NewPlanService().GetVisibleToMemberAsync(MemberId);
+
+        result.Data!.Select(p => p.PlanId).Should().BeEquivalentTo(new long[] { 1, 4 });
+    }
+
+    [Fact]
+    public async Task DeleteWorkoutPlan_Archived_Removes()
+    {
+        var plan = new WorkoutPlan { Id = 1, CoachId = CoachId, Title = "X", Status = WorkoutPlanStatus.Archived };
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(plan);
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        _planRepo.Received(1).Remove(plan);
+        await _planRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(WorkoutPlanStatus.Active)]
+    [InlineData(WorkoutPlanStatus.Draft)]
+    public async Task DeleteWorkoutPlan_NotArchived_ReturnsValidationError(string status)
+    {
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId, Title = "X", Status = status });
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        _planRepo.DidNotReceive().Remove(Arg.Any<WorkoutPlan>());
+    }
+
+    [Fact]
+    public async Task DeleteWorkoutPlan_OfAnotherCoach_ReturnsForbidden()
+    {
+        _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId + 1, Title = "X", Status = WorkoutPlanStatus.Archived });
+
+        var result = await NewPlanService().DeleteAsync(1, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        _planRepo.DidNotReceive().Remove(Arg.Any<WorkoutPlan>());
+    }
+
+    [Fact]
     public async Task GetWorkoutPlan_OfAnotherCoach_ReturnsForbidden()
     {
-        var sut = new WorkoutPlanService(_planRepo);
         _planRepo.GetByIdAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
             .Returns(new WorkoutPlan { Id = 1, CoachId = CoachId + 1, Title = "X" });
 
-        var result = await sut.GetByIdAsync(1, CoachId);
+        var result = await NewPlanService().GetByIdAsync(1, CoachId);
 
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
     }
