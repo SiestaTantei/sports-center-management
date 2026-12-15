@@ -1,78 +1,82 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Copy, Plus, Search, Sparkles, StickyNote, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle, ArrowLeft, ArrowRight, CalendarDays, Check, Copy, Plus, Search, Sparkles, Target, Trash2, Users,
+} from 'lucide-react';
 import { aiApi, catalogApi, coachApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
-import type { AiClassRecommendationResponse, AiExercise, AiStudentPlan, AiWorkoutRecommendationResponse, CreateWorkoutPlanRequest, WorkoutPlanExercise } from '../api/types';
-import { addDays, dmy, hm, parseDateOnly, toDateOnly } from '../lib/format';
+import type { AiExercise, UserResponse, WorkoutDayCode, WorkoutPlanExercise } from '../api/types';
+import { addDays, dmy, goalLabel, hm, levelLabel, parseDateOnly, toDateOnly } from '../lib/format';
 import { Dialog, Spinner, useToast } from './ui';
+import { Stepper } from './kit';
 import { DAY_LABELS, dayCodeOfDate } from './WorkoutSchedule';
 
 /** Học viên tối thiểu để chọn sẵn người nhận kế hoạch (mở từ hồ sơ học viên). */
 export interface PlanMemberOption { userId: number; fullName: string }
 
-type TargetKind = 'CLASS' | 'MEMBERS';
+/* ─────────────────────────────────────────────────────────────────────────
+ * Kiểu dữ liệu nháp
+ * ───────────────────────────────────────────────────────────────────────── */
 
-interface ExerciseDraft {
-  name: string;
-  sets: string;
-  reps: string;
-  minutes: string;
-}
+/** Cả lớp (1 kế hoạch chung) · Một học viên · Nhiều học viên (mỗi người 1 kế hoạch riêng). */
+type Target = 'CLASS' | 'ONE' | 'MANY';
 
-interface SessionDraft {
-  id: number;
-  date: string;
-  startTime: string;
-  note: string;
-  exercises: ExerciseDraft[];
-  /** Lấy từ lịch lớp (true) hay HLV tự thêm (tập bù / buổi ngoài lịch). */
-  fromSchedule: boolean;
-}
+interface ExerciseDraft { name: string; sets: string; reps: string; minutes: string; note: string }
 
-const emptyExercise = (): ExerciseDraft => ({ name: '', sets: '', reps: '', minutes: '' });const hasExercise = (s: SessionDraft) => s.exercises.some((e) => e.name.trim());
-const sessionKey = (s: Pick<SessionDraft, 'date' | 'startTime'>) => `${s.date}|${s.startTime}`;
-const DEFAULT_TIME = '18:00';
-const DEFAULT_WEEKS = 4;
-const MAX_RANGE_DAYS = 90;
+/** Một khung buổi cố định của lớp trong khoảng ngày (VD Thứ 2 18:00) và các ngày rơi vào khung đó. */
+interface Slot { key: string; day: WorkoutDayCode; time: string; dates: string[] }
 
-const AI_DAY_ORDER = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-function groupAiByDay(exercises: AiExercise[]): Array<[string, AiExercise[]]> {
-  const map = new Map<string, AiExercise[]>();
-  for (const e of exercises) {
-    const k = e.dayOfWeek || 'OTHER';
-    if (!map.has(k)) map.set(k, []);
-    map.get(k)!.push(e);
+/** Giáo án nháp của một đối tượng: bài tập theo từng khung buổi + mô tả. */
+interface PlanDraft { bySlot: Record<string, ExerciseDraft[]>; description: string; fromAi: boolean }
+
+const CLASS_KEY = 'CLASS';
+const LOOKAHEAD_DAYS = 90;
+const DAY_ORDER: WorkoutDayCode[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const STEPS = ['Lớp & đối tượng', 'Soạn giáo án', 'Xem lại & lưu'];
+
+const emptyExercise = (): ExerciseDraft => ({ name: '', sets: '', reps: '', minutes: '', note: '' });
+const emptyDraft = (): PlanDraft => ({ bySlot: {}, description: '', fromAi: false });
+const filled = (xs: ExerciseDraft[] | undefined) => (xs ?? []).filter((e) => e.name.trim());
+const draftCount = (d: PlanDraft | undefined) => (d ? Object.values(d.bySlot).reduce((n, xs) => n + filled(xs).length, 0) : 0);
+const num = (s: string) => (s.trim() ? Number(s) : null);
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Trọng tâm: suy ra từ mục tiêu trong hồ sơ (cùng quy ước với backend), luôn trong phạm vi bộ môn của lớp.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+const FOCUS_LABEL: Record<string, string> = { MIXED: 'Tổng hợp', STRENGTH: 'Sức mạnh', CARDIO: 'Cardio · đốt mỡ', FLEXIBILITY: 'Dẻo dai · phục hồi' };
+function focusFromGoal(goal?: string | null): string {
+  switch (goal) {
+    case 'WEIGHT_LOSS': case 'ENDURANCE': return 'CARDIO';
+    case 'MUSCLE_GAIN': case 'STRENGTH': return 'STRENGTH';
+    case 'FLEXIBILITY': case 'REHAB': return 'FLEXIBILITY';
+    default: return 'MIXED';
   }
-  return [...map.entries()].sort((a, b) => AI_DAY_ORDER.indexOf(a[0]) - AI_DAY_ORDER.indexOf(b[0]));
 }
-function aiMeta(e: AiExercise): string {
-  const parts: string[] = [];
-  if (e.sets) parts.push(`${e.sets} hiệp`);
-  if (e.reps) parts.push(`${e.reps} lần`);
-  if (e.durationMinutes) parts.push(`${e.durationMinutes} phút`);
-  return parts.join(' · ') || '—';
+const goalText = (g?: string | null) => (g ? goalLabel[g] ?? g : 'Chưa khai báo');
+const levelText = (l?: string | null) => (l ? levelLabel[l] ?? l : 'Chưa khai báo');
+
+/** Mục tiêu phổ biến nhất trong lớp (dùng cho giáo án chung). */
+function topGoal(members: UserResponse[]): { goal: string; count: number } | null {
+  const counts = new Map<string, number>();
+  for (const m of members) {
+    const g = m.memberProfile?.fitnessGoal;
+    if (g) counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? { goal: best[0], count: best[1] } : null;
 }
 
-/** Nhóm bài của 1 học viên theo thứ (giữ index gốc để sửa/xoá). */
-function groupStudentExercises(exercises: AiExercise[]): Array<{ day: string; items: Array<{ e: AiExercise; i: number }> }> {
-  const buckets = new Map<string, Array<{ e: AiExercise; i: number }>>();
-  exercises.forEach((e, i) => {
-    const day = e.dayOfWeek && AI_DAY_ORDER.includes(e.dayOfWeek) ? e.dayOfWeek : 'MON';
-    if (!buckets.has(day)) buckets.set(day, []);
-    buckets.get(day)!.push({ e, i });
-  });
-  return [...buckets.entries()]
-    .sort((a, b) => AI_DAY_ORDER.indexOf(a[0]) - AI_DAY_ORDER.indexOf(b[0]))
-    .map(([day, items]) => ({ day, items }));
-}
+/* ─────────────────────────────────────────────────────────────────────────
+ * Dialog chính
+ * ───────────────────────────────────────────────────────────────────────── */
 
 /**
- * Tạo kế hoạch tập:
- * 1. Chọn lớp HLV dạy.
- * 2. Áp dụng cho cả lớp, hoặc tick 1 / nhiều học viên của lớp (mỗi người 1 kế hoạch riêng).
- * 3. Buổi tập tự lấy từ lịch học của lớp trong khoảng ngày đã chọn; HLV nhập bài cho từng buổi,
- *    có thể bỏ buổi hoặc thêm buổi ngoài lịch (tập bù).
+ * Tạo kế hoạch tập luyện theo 3 bước:
+ * 1. Chọn lớp (lịch, thời lượng lấy từ lớp — chỉ xem) và đối tượng: cả lớp / một / nhiều học viên.
+ * 2. Soạn giáo án theo từng buổi trong tuần của lớp (tự nhập hoặc AI gợi ý); mục tiêu, trình độ, trọng tâm
+ *    lấy từ hồ sơ học viên — chỉ xem.
+ * 3. Xem lại rồi lưu. Bài của mỗi buổi trong tuần được trải lên mọi buổi học thật của lớp trong khoảng ngày.
  */
 export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   onClose: () => void;
@@ -80,840 +84,821 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
 }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const idRef = useRef(1);
 
-  const today = toDateOnly(new Date());
+  const [step, setStep] = useState(0);
 
+  // Bước 1
   const [classId, setClassId] = useState('');
-  const [targetKind, setTargetKind] = useState<TargetKind>(initialMember ? 'MEMBERS' : 'CLASS');
-  const [selected, setSelected] = useState<number[]>(initialMember ? [initialMember.userId] : []);
+  const [target, setTarget] = useState<Target>(initialMember ? 'ONE' : 'CLASS');
+  const [oneId, setOneId] = useState<number | ''>(initialMember?.userId ?? '');
+  const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
+  // Bước 2
+  const [drafts, setDrafts] = useState<Record<string, PlanDraft>>({});
+  const [activeKey, setActiveKey] = useState<string>('');
+  const [notes, setNotes] = useState('');
+
+  // Bước 3
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [savedKeys, setSavedKeys] = useState<string[]>([]);
 
-  const [fromDate, setFromDate] = useState(today);
-  const [toDate, setToDate] = useState(toDateOnly(addDays(new Date(), DEFAULT_WEEKS * 7 - 1)));
-  const [sessions, setSessions] = useState<SessionDraft[]>([]);
-
-  // AI gợi ý (theo từng học viên): mục tiêu/trình độ/hướng + đánh giá & yêu cầu của HLV.
-  const [aiMemberId, setAiMemberId] = useState<number | ''>('');
-  const [aiGoal, setAiGoal] = useState('');
-  const [aiLevel, setAiLevel] = useState('');
-  const [aiFocus, setAiFocus] = useState('MIXED');
-  const [aiDays, setAiDays] = useState(3);
-  const [aiNotes, setAiNotes] = useState('');
-  const [aiResult, setAiResult] = useState<AiWorkoutRecommendationResponse>();
-  const [aiMode, setAiMode] = useState<'CLASS' | 'MEMBER'>('CLASS');
-  const [aiClassResult, setAiClassResult] = useState<AiClassRecommendationResponse>();
-  const [aiStudents, setAiStudents] = useState<AiStudentPlan[]>([]);
-  const [selStudentId, setSelStudentId] = useState<number | null>(null);
+  /* ── Dữ liệu lớp ─────────────────────────────────────────────────────── */
 
   const classesQ = useQuery({ queryKey: ['coach-my-classes'], queryFn: coachApi.myClasses });
   const classes = classesQ.data ?? [];
   const classIdNum = classId ? Number(classId) : null;
+  const cls = classes.find((c) => c.classId === classIdNum) ?? null;
 
   const classMembersQ = useQuery({
     queryKey: ['coach-class-members', classIdNum],
     queryFn: () => coachApi.classMembers(classIdNum!),
     enabled: classIdNum != null,
   });
-  const classMembers = classMembersQ.data ?? [];
+  const classMembers = useMemo(() => classMembersQ.data ?? [], [classMembersQ.data]);
+  const memberById = useMemo(() => new Map(classMembers.map((m) => [m.userId, m] as const)), [classMembers]);
 
-  const memberList = useMemo(() => {
-    const kw = search.trim().toLowerCase();
-    if (!kw) return classMembers;
-    return classMembers.filter((u) =>
-      u.fullName.toLowerCase().includes(kw) || u.phone.includes(kw) || (u.email ?? '').toLowerCase().includes(kw));
-  }, [classMembers, search]);
-
-  // Chỉ tính học viên đã tick mà thuộc lớp đang chọn (đổi lớp qua lại không mất lựa chọn).
-  const selectedInClass = useMemo(() => {
-    const ids = new Set(classMembers.map((m) => m.userId));
-    return selected.filter((id) => ids.has(id));
-  }, [selected, classMembers]);
-
-  const initialMemberMissing = initialMember != null && classMembersQ.data != null
-    && !classMembersQ.data.some((m) => m.userId === initialMember.userId);
-
-  const rangeDays = fromDate && toDate
-    ? Math.round((parseDateOnly(toDate).getTime() - parseDateOnly(fromDate).getTime()) / 86_400_000)
-    : -1;
-  const rangeError = !fromDate || !toDate
-    ? 'Hãy chọn ngày bắt đầu và ngày kết thúc.'
-    : rangeDays < 0
-    ? 'Ngày kết thúc phải sau ngày bắt đầu.'
-    : rangeDays > MAX_RANGE_DAYS ? `Khoảng ngày tối đa ${MAX_RANGE_DAYS} ngày.` : null;
-
+  const today = toDateOnly(new Date());
   const scheduleQ = useQuery({
-    queryKey: ['coach-class-schedule', classIdNum, fromDate, toDate],
+    queryKey: ['coach-class-schedule', classIdNum, today],
     queryFn: () => catalogApi.mySchedule({
       classId: classIdNum!,
-      fromDate: parseDateOnly(fromDate).toISOString(),
-      toDate: addDays(parseDateOnly(toDate), 1).toISOString(),
+      fromDate: parseDateOnly(today).toISOString(),
+      toDate: addDays(parseDateOnly(today), LOOKAHEAD_DAYS).toISOString(),
       pageSize: 100,
     }),
-    enabled: classIdNum != null && !rangeError,
+    enabled: classIdNum != null,
   });
 
-  const scheduleTruncated = scheduleQ.data != null
-    && scheduleQ.data.pagination.totalCount > scheduleQ.data.items.length;
+  /** Buổi học thật sắp tới của lớp (không gồm buổi đã huỷ). */
+  const upcoming = useMemo(() => (scheduleQ.data?.items ?? [])
+    .filter((s) => s.status !== 'CANCELLED')
+    .map((s) => ({ date: toDateOnly(new Date(s.startTime)), time: hm(s.startTime), minutes: Math.round((+new Date(s.endTime) - +new Date(s.startTime)) / 60000) }))
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)), [scheduleQ.data]);
+  const firstDate = upcoming[0]?.date ?? '';
+  const lastDate = upcoming[upcoming.length - 1]?.date ?? '';
+  const durationMinutes = upcoming[0]?.minutes ?? 0;
 
-  // Buổi của lịch lớp mà HLV đã bỏ: không thêm lại khi lịch được tải lại (refetch khi quay lại tab).
-  const dismissedRef = useRef(new Set<string>());
+  // Khoảng ngày mặc định = toàn bộ lịch sắp tới của lớp; HLV chỉ được thu hẹp.
+  useEffect(() => { setFromDate(firstDate); setToDate(lastDate); }, [firstDate, lastDate]);
 
-  // Đổ buổi học của lớp vào danh sách buổi tập; giữ bài đã nhập nếu buổi trùng ngày + giờ,
-  // giữ các buổi HLV tự thêm.
-  useEffect(() => {
-    if (!scheduleQ.data) return;
-    const classSessions = scheduleQ.data.items
-      .filter((s) => s.status !== 'CANCELLED')
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-    setSessions((prev) => {
-      const byKey = new Map(prev.map((s) => [sessionKey(s), s] as const));
-      const seen = new Set<string>();
-      const fromSchedule: SessionDraft[] = [];
-      for (const cs of classSessions) {
-        const date = toDateOnly(new Date(cs.startTime));
-        const startTime = hm(cs.startTime);
-        const key = sessionKey({ date, startTime });
-        if (seen.has(key) || dismissedRef.current.has(key)) continue;
-        seen.add(key);
-        const old = byKey.get(key);
-        fromSchedule.push(old
-          ? { ...old, fromSchedule: true }
-          : { id: idRef.current++, date, startTime, note: '', exercises: [emptyExercise()], fromSchedule: true });
-      }
-      const scheduleKeys = new Set(fromSchedule.map(sessionKey));
-      const manual = prev.filter((s) => !s.fromSchedule && !scheduleKeys.has(sessionKey(s)));
-      return [...fromSchedule, ...manual].sort((a, b) => sessionKey(a).localeCompare(sessionKey(b)));
-    });
-  }, [scheduleQ.data]);
+  const inRange = useMemo(() => upcoming.filter((s) => s.date >= fromDate && s.date <= toDate), [upcoming, fromDate, toDate]);
+  const slots: Slot[] = useMemo(() => {
+    const map = new Map<string, Slot>();
+    for (const s of inRange) {
+      const day = dayCodeOfDate(s.date);
+      if (!day) continue;
+      const key = `${day}|${s.time}`;
+      if (!map.has(key)) map.set(key, { key, day, time: s.time, dates: [] });
+      map.get(key)!.dates.push(s.date);
+    }
+    return [...map.values()].sort((a, b) => DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day) || a.time.localeCompare(b.time));
+  }, [inRange]);
+  const scheduleText = slots.map((s) => `${DAY_LABELS[s.day]} ${s.time}`).join(', ');
+  const rangeError = fromDate && toDate && toDate < fromDate ? 'Ngày kết thúc phải sau ngày bắt đầu.' : null;
+
+  /* ── Đối tượng ───────────────────────────────────────────────────────── */
+
+  const targetKeys: string[] = target === 'CLASS'
+    ? [CLASS_KEY]
+    : target === 'ONE'
+      ? (oneId !== '' && memberById.has(oneId) ? [String(oneId)] : [])
+      : selected.filter((id) => memberById.has(id)).map(String);
+
+  const nameOf = (key: string) => (key === CLASS_KEY ? `Cả lớp ${cls?.className ?? ''}`.trim() : memberById.get(Number(key))?.fullName ?? key);
+
+  const initialMemberMissing = initialMember != null && classMembersQ.data != null && !memberById.has(initialMember.userId);
+  const memberList = useMemo(() => {
+    const kw = search.trim().toLowerCase();
+    return kw ? classMembers.filter((u) => u.fullName.toLowerCase().includes(kw) || u.phone.includes(kw)) : classMembers;
+  }, [classMembers, search]);
 
   function pickClass(value: string) {
     setClassId(value);
+    setSelected([]);
     setSearch('');
-    // Lịch lớp cũ không còn đúng; giữ lại buổi HLV tự thêm.
-    dismissedRef.current = new Set();
-    setSessions((xs) => xs.filter((s) => !s.fromSchedule));
+    setDrafts({});
+    setSavedKeys([]);
+    if (initialMember == null) setOneId('');
   }
 
-  const create = useMutation({
-    mutationFn: (body: CreateWorkoutPlanRequest) => coachApi.workoutPlans.create(body),
-    onSuccess: (plans) => {
-      toast(plans.length > 1
-        ? `Đã tạo ${plans.length} kế hoạch (mỗi học viên 1 bản) và đưa lên lịch tập.`
-        : 'Đã tạo kế hoạch và đưa lên lịch tập.');
-      qc.invalidateQueries({ queryKey: ['coach-plans'] });
-      for (const plan of plans) {
-        if (plan.memberId != null) {
-          qc.invalidateQueries({ queryKey: ['coach-member-plans', plan.memberId] });
-          qc.invalidateQueries({ queryKey: ['coach-member-schedule', plan.memberId] });
-        }
-        if (plan.classId != null) qc.invalidateQueries({ queryKey: ['coach-class-plans', plan.classId] });
-        // Kế hoạch cả lớp hiện trên lịch của mọi học viên trong lớp.
-        if (plan.memberId == null) qc.invalidateQueries({ queryKey: ['coach-member-schedule'] });
+  const step1Error = classIdNum == null
+    ? 'Hãy chọn lớp.'
+    : scheduleQ.isLoading
+      ? 'Đang tải lịch lớp…'
+      : upcoming.length === 0
+        ? 'Lớp chưa có buổi học nào trong 90 ngày tới. Hãy nhờ quản lý xếp lịch trước khi tạo kế hoạch.'
+        : rangeError ?? (slots.length === 0
+          ? 'Không có buổi học nào trong khoảng ngày đã chọn.'
+          : target === 'ONE' && targetKeys.length === 0
+            ? 'Hãy chọn học viên.'
+            : target === 'MANY' && targetKeys.length < 2
+              ? 'Hãy chọn ít nhất 2 học viên (chọn 1 người thì dùng "Một học viên").'
+              : null);
+
+  function goToCompose() {
+    if (step1Error) { toast(step1Error, 'error'); return; }
+    // Tạo sẵn nháp rỗng cho từng đối tượng; giữ nháp cũ nếu quay lại.
+    setDrafts((prev) => {
+      const next: Record<string, PlanDraft> = {};
+      for (const k of targetKeys) next[k] = prev[k] ?? emptyDraft();
+      return next;
+    });
+    if (!targetKeys.includes(activeKey)) setActiveKey(targetKeys[0]);
+    setStep(1);
+  }
+
+  /* ── Sửa nháp ────────────────────────────────────────────────────────── */
+
+  const isSaved = (key: string) => savedKeys.includes(key);
+
+  function patchDraft(key: string, fn: (d: PlanDraft) => PlanDraft) {
+    if (isSaved(key)) return;
+    setDrafts((xs) => ({ ...xs, [key]: fn(xs[key] ?? emptyDraft()) }));
+  }
+  function slotRows(key: string, slotKey: string): ExerciseDraft[] {
+    const rows = drafts[key]?.bySlot[slotKey];
+    return rows && rows.length > 0 ? rows : [emptyExercise()];
+  }
+  function setSlotRows(key: string, slotKey: string, rows: ExerciseDraft[]) {
+    patchDraft(key, (d) => ({ ...d, bySlot: { ...d.bySlot, [slotKey]: rows } }));
+  }
+  /** Chép bài của một buổi sang các buổi khác trong tuần còn trống. */
+  function copySlotToEmpty(key: string, slotKey: string) {
+    const src = filled(drafts[key]?.bySlot[slotKey]);
+    patchDraft(key, (d) => {
+      const bySlot = { ...d.bySlot };
+      for (const s of slots) if (s.key !== slotKey && filled(bySlot[s.key]).length === 0) bySlot[s.key] = src.map((e) => ({ ...e }));
+      return { ...d, bySlot };
+    });
+  }
+  /** Chép cả giáo án của học viên đang xem sang các học viên chưa có bài (chế độ nhiều học viên). */
+  function copyDraftToEmptyMembers(key: string) {
+    const src = drafts[key];
+    if (!src) return;
+    setDrafts((xs) => {
+      const next = { ...xs };
+      for (const k of targetKeys) {
+        if (k === key || isSaved(k) || draftCount(next[k]) > 0) continue;
+        next[k] = {
+          bySlot: Object.fromEntries(Object.entries(src.bySlot).map(([s, rows]) => [s, rows.map((e) => ({ ...e }))])),
+          description: next[k]?.description ?? '',
+          fromAi: src.fromAi,
+        };
       }
-      onClose();
-    },
-    onError: (e) => toast(errorMessage(e), 'error'),
-  });
+      return next;
+    });
+    toast('Đã chép sang các học viên chưa có bài.');
+  }
+
+  /* ── AI gợi ý ────────────────────────────────────────────────────────── */
+
+  const toDraftRows = (list: AiExercise[]): ExerciseDraft[] => list.map((e) => ({
+    name: e.exerciseName ?? '',
+    sets: e.sets != null ? String(e.sets) : '',
+    reps: e.reps != null ? String(e.reps) : '',
+    minutes: e.durationMinutes != null ? String(e.durationMinutes) : '',
+    note: e.note ?? '',
+  }));
 
   const recommend = useMutation({
-    mutationFn: () => aiApi.recommendForMember({
-      memberId: Number(aiMemberId),
-      daysPerWeek: aiDays,
-      focus: aiFocus,
-      goal: aiGoal || undefined,
-      level: aiLevel || undefined,
-      notes: aiNotes.trim() || undefined,
-    }),
-    onSuccess: (r) => { setAiResult(r); toast('AI đã gợi ý kế hoạch. Xem lại rồi bấm “Áp dụng vào buổi tập”.'); },
-    onError: (e) => toast(errorMessage(e), 'error'),
-  });
-
-  const recommendClass = useMutation({
-    mutationFn: () => aiApi.recommendForClass({
+    mutationFn: (keys: string[]) => aiApi.recommendForClass({
       classId: classIdNum!,
-      daysPerWeek: aiDays,
-      focus: aiFocus,
-      notes: aiNotes.trim() || undefined,
+      shared: target === 'CLASS',
+      memberIds: target === 'CLASS' ? undefined : keys.map(Number),
+      notes: notes.trim() || undefined,
     }),
     onSuccess: (r) => {
-      // Hỗ trợ cả cấu trúc mới (students) lẫn cũ (members) để chắc chắn có dữ liệu hiển thị.
-      const rawStudents: AiStudentPlan[] = Array.isArray(r?.students) && r.students.length > 0
-        ? r.students
-        : Array.isArray((r as any)?.members)
-          ? (r as any).members.map((m: any) => ({
-              memberId: m.memberId,
-              fullName: m.fullName,
-              registeredSessions: m.registeredSessions ?? 0,
-              existingPlans: m.existingPlans ?? 0,
-              conflictCount: m.conflictCount ?? 0,
-              rationale: '',
-              exercises: m.exercises ?? [],
-            }))
-          : [];
-      const students = rawStudents.map((s) => ({ ...s, exercises: (s.exercises ?? []).map((e) => ({ ...e })) }));
-      setAiClassResult(r);
-      setAiStudents(students);
-      setSelStudentId(students[0]?.memberId ?? null);
-      toast(students.length > 0
-        ? `AI đã tạo kế hoạch riêng cho ${students.length} học viên. Chọn từng người để xem/chỉnh rồi lưu.`
-        : 'AI chưa trả về kế hoạch. Kiểm tra đã có học viên trong lớp và API đã khởi động lại với key mới.');
+      const students = r.students ?? [];
+      if (students.length === 0) { toast('AI chưa trả về giáo án. Hãy thử lại.', 'error'); return; }
+      setDrafts((xs) => {
+        const next = { ...xs };
+        for (const st of students) {
+          const key = target === 'CLASS' ? CLASS_KEY : String(st.memberId);
+          if (!(key in next) || isSaved(key)) continue;
+          const bySlot: Record<string, ExerciseDraft[]> = {};
+          for (const s of slots) bySlot[s.key] = toDraftRows((st.exercises ?? []).filter((e) => e.dayOfWeek === s.day));
+          next[key] = { bySlot, description: st.rationale ?? '', fromAi: true };
+        }
+        return next;
+      });
+      toast(target === 'MANY' ? `AI đã soạn giáo án cho ${students.length} học viên. Xem và chỉnh từng người.` : 'AI đã soạn giáo án. Xem lại và chỉnh nếu cần.');
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
 
-  function patchStudentExercise(memberId: number, index: number, patch: Partial<AiExercise>) {
-    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
-      ? { ...s, exercises: s.exercises.map((e, i) => (i === index ? { ...e, ...patch } : e)) }
-      : s)));
-  }
-  function addStudentExercise(memberId: number, day = 'MON') {
-    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
-      ? { ...s, exercises: [...s.exercises, { dayOfWeek: day, exerciseName: '', sets: null, reps: null, durationMinutes: null, note: null }] }
-      : s)));
-  }
-  function removeStudentExercise(memberId: number, index: number) {
-    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
-      ? { ...s, exercises: s.exercises.filter((_, i) => i !== index) }
-      : s)));
+  function runAi() {
+    const keys = targetKeys.filter((k) => !isSaved(k));
+    if (keys.length === 0) { toast('Mọi kế hoạch đã được lưu.'); return; }
+    if (keys.some((k) => draftCount(drafts[k]) > 0)
+      && !window.confirm('AI sẽ thay thế các bài bạn đã nhập (trừ kế hoạch đã lưu). Tiếp tục?')) return;
+    recommend.mutate(keys);
   }
 
-  /** Chuyển bài AI của 1 học viên thành danh sách bài có ngày (map thứ → buổi của lớp). */
-  function flatFromStudent(exercises: AiExercise[]): WorkoutPlanExercise[] {
-    const sessionDates = sessions
-      .filter((s) => s.date)
-      .map((s) => ({ date: s.date, startTime: s.startTime, day: dayCodeOfDate(s.date) }));
-    return exercises
-      .filter((e) => e.exerciseName.trim())
-      .map((e) => {
-        const match = sessionDates.find((sd) => sd.day === e.dayOfWeek);
-        const date = match?.date ?? fromDate;
-        const st = match?.startTime || e.startTime || DEFAULT_TIME;
-        return {
-          date,
-          startTime: st.length === 5 ? `${st}:00` : st,
-          dayNote: null,
-          dayOfWeek: e.dayOfWeek || dayCodeOfDate(date),
-          exerciseName: e.exerciseName.trim(),
-          sets: e.sets ?? null,
-          reps: e.reps ?? null,
-          durationMinutes: e.durationMinutes ?? null,
-          notes: e.note ?? null,
-        } as WorkoutPlanExercise;
-      });
+  /* ── Lưu ─────────────────────────────────────────────────────────────── */
+
+  /** Trải bài của từng khung buổi lên mọi ngày học thật của khung đó trong khoảng ngày. */
+  function flatten(d: PlanDraft | undefined): WorkoutPlanExercise[] {
+    if (!d) return [];
+    const items = slots.flatMap((s) => s.dates.flatMap((date) => filled(d.bySlot[s.key]).map((e) => ({
+      date,
+      startTime: `${s.time}:00`,
+      dayOfWeek: s.day,
+      dayNote: null,
+      exerciseName: e.name.trim(),
+      sets: num(e.sets),
+      reps: num(e.reps),
+      durationMinutes: num(e.minutes),
+      notes: e.note.trim() || null,
+    }))));
+    return items.sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+  }
+  const planRange = (items: WorkoutPlanExercise[]) => (items.length
+    ? { start: items[0].date!, end: items[items.length - 1].date! }
+    : null);
+
+  const baseTitle = title.trim();
+  const titleFor = (key: string) => (target === 'MANY' ? `${baseTitle} — ${nameOf(key)}` : baseTitle);
+
+  async function saveOne(key: string) {
+    const items = flatten(drafts[key]);
+    const r = planRange(items);
+    if (!r) throw new Error(`${nameOf(key)}: chưa có bài tập nào.`);
+    await coachApi.workoutPlans.create({
+      classId: classIdNum,
+      memberIds: key === CLASS_KEY ? null : [Number(key)],
+      title: titleFor(key),
+      description: drafts[key]?.description.trim() || null,
+      startDate: r.start,
+      endDate: r.end,
+      status: 'ACTIVE',
+      exercises: items,
+    });
+    setSavedKeys((xs) => [...xs, key]);
+    if (key !== CLASS_KEY) {
+      qc.invalidateQueries({ queryKey: ['coach-member-plans', Number(key)] });
+      qc.invalidateQueries({ queryKey: ['coach-member-schedule', Number(key)] });
+    }
   }
 
-  const saveOneStudent = useMutation({
-    mutationFn: (memberId: number) => {
-      const st = aiStudents.find((s) => s.memberId === memberId);
-      if (!st) throw new Error('Không tìm thấy học viên.');
-      return coachApi.workoutPlans.create({
-        classId: classIdNum,
-        memberIds: [memberId],
-        title: `${title.trim() || 'Kế hoạch AI'} — ${st.fullName}`,
-        description: st.rationale?.trim() || null,
-        startDate: range?.start ?? null,
-        endDate: range?.end ?? null,
-        status: 'ACTIVE',
-        exercises: flatFromStudent(st.exercises),
-      });
-    },
-    onSuccess: () => {
-      toast('Đã lưu kế hoạch cho học viên.');
-      qc.invalidateQueries({ queryKey: ['coach-plans'] });
-    },
-    onError: (e) => toast(errorMessage(e), 'error'),
-  });
-
-  const saveAllStudents = useMutation({
+  const unsavedKeys = targetKeys.filter((k) => !isSaved(k));
+  const save = useMutation({
     mutationFn: async () => {
       let n = 0;
-      for (const st of aiStudents) {
-        if (flatFromStudent(st.exercises).length === 0) continue;
-        await coachApi.workoutPlans.create({
-          classId: classIdNum,
-          memberIds: [st.memberId],
-          title: `${title.trim() || 'Kế hoạch AI'} — ${st.fullName}`,
-          description: st.rationale?.trim() || null,
-          startDate: range?.start ?? null,
-          endDate: range?.end ?? null,
-          status: 'ACTIVE',
-          exercises: flatFromStudent(st.exercises),
-        });
-        n++;
-      }
+      for (const k of unsavedKeys) { await saveOne(k); n++; }
       return n;
     },
     onSuccess: (n) => {
-      toast(n > 0 ? `Đã lưu ${n} kế hoạch cho các học viên.` : 'Không có buổi nào để lưu.');
       qc.invalidateQueries({ queryKey: ['coach-plans'] });
+      if (target === 'CLASS') qc.invalidateQueries({ queryKey: ['coach-member-schedule'] });
+      toast(n > 1 ? `Đã tạo ${n} kế hoạch và đưa lên lịch tập.` : 'Đã tạo kế hoạch và đưa lên lịch tập.');
+      onClose();
     },
-    onError: (e) => toast(errorMessage(e), 'error'),
+    onError: (e) => {
+      // Các kế hoạch đã lưu trước lỗi vẫn được đánh dấu ✓; HLV sửa rồi bấm lưu lại phần còn thiếu.
+      qc.invalidateQueries({ queryKey: ['coach-plans'] });
+      toast(errorMessage(e), 'error');
+    },
   });
 
-  /** Đổ bài tập AI gợi ý vào các buổi: khớp theo thứ; buổi không khớp thứ thì chia đều theo thứ tự. */
-  function applyExercisesToSessions(exercises: AiExercise[], who: string, summary: string, rationale: string) {
-    const byDay = new Map<string, AiExercise[]>();
-    for (const e of exercises) {
-      const k = e.dayOfWeek || 'OTHER';
-      if (!byDay.has(k)) byDay.set(k, []);
-      byDay.get(k)!.push(e);
-    }
-    const dayPlans = [...byDay.values()];
-    if (dayPlans.length === 0) { toast('Gợi ý AI rỗng, thử lại.', 'error'); return; }
-    let idx = 0;
-    setSessions((xs) => xs.map((s) => {
-      const code = dayCodeOfDate(s.date);
-      const plan = byDay.get(code ?? '') ?? dayPlans[idx++ % dayPlans.length];
-      return {
-        ...s,
-        exercises: plan.map((e) => ({
-          name: e.exerciseName,
-          sets: e.sets != null ? String(e.sets) : '',
-          reps: e.reps != null ? String(e.reps) : '',
-          minutes: e.durationMinutes != null ? String(e.durationMinutes) : '',
-        })),
-      };
-    }));
-    if (!title.trim()) setTitle(`Kế hoạch AI — ${who}`);
-    if (!description.trim()) setDescription(`${summary} ${rationale}`.trim());
-    toast('Đã áp dụng gợi ý AI vào các buổi. HLV chỉnh lại rồi bấm Tạo.');
-  }
-  function applyAiPlan() {
-    if (aiResult) applyExercisesToSessions(aiResult.exercises, aiResult.memberName, aiResult.summary, aiResult.rationale);
+  const emptyTargets = targetKeys.filter((k) => draftCount(drafts[k]) === 0);
+  const step2Error = emptyTargets.length > 0
+    ? (target === 'MANY' ? `Còn ${emptyTargets.length} học viên chưa có bài: ${emptyTargets.map(nameOf).join(', ')}.` : 'Hãy nhập ít nhất 1 bài tập (hoặc dùng AI gợi ý).')
+    : null;
+
+  function goToReview() {
+    if (step2Error) { toast(step2Error, 'error'); return; }
+    if (!title.trim() && cls) setTitle(`${cls.className} · ${dmy(fromDate)} – ${dmy(toDate)}`);
+    setStep(2);
   }
 
-  const validSessions = useMemo(() => sessions.filter((s) => s.date && hasExercise(s)), [sessions]);
-  const emptySessionCount = sessions.length - validSessions.length;
-
-  const flatExercises: WorkoutPlanExercise[] = useMemo(() => validSessions.flatMap((s) =>
-    s.exercises
-      .filter((e) => e.name.trim())
-      .map((e) => ({
-        date: s.date,
-        // TimeOnly của .NET cần "HH:mm:ss"; input type=time trả "HH:mm".
-        startTime: s.startTime ? (s.startTime.length === 5 ? `${s.startTime}:00` : s.startTime) : null,
-        dayNote: s.note.trim() || null,
-        dayOfWeek: dayCodeOfDate(s.date),
-        exerciseName: e.name.trim(),
-        sets: e.sets ? Number(e.sets) : null,
-        reps: e.reps ? Number(e.reps) : null,
-        durationMinutes: e.minutes ? Number(e.minutes) : null,
-        notes: null,
-      }))), [validSessions]);
-
-  const range = useMemo(() => {
-    const dates = validSessions.map((s) => s.date).sort();
-    return dates.length ? { start: dates[0], end: dates[dates.length - 1] } : null;
-  }, [validSessions]);
-
-  const targetValid = classIdNum != null && (targetKind === 'CLASS' || selectedInClass.length > 0);
-  const canSubmit = title.trim().length > 0 && targetValid && flatExercises.length > 0;
-
-  function toggleMember(id: number) {
-    setSelected((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
+  function submit() {
+    if (!baseTitle) { toast('Hãy nhập tiêu đề kế hoạch.', 'error'); return; }
+    save.mutate();
   }
 
-  const allVisibleSelected = memberList.length > 0 && memberList.every((m) => selected.includes(m.userId));
-  function toggleAllVisible() {
-    const ids = memberList.map((m) => m.userId);
-    setSelected((xs) => (allVisibleSelected
-      ? xs.filter((id) => !ids.includes(id))
-      : [...new Set([...xs, ...ids])]));
-  }
+  /* ── Hiển thị ────────────────────────────────────────────────────────── */
 
-  function patchSession(id: number, patch: Partial<SessionDraft>) {
-    setSessions((xs) => xs.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-  }
-
-  function patchExercise(sessionId: number, index: number, patch: Partial<ExerciseDraft>) {
-    setSessions((xs) => xs.map((s) => s.id === sessionId
-      ? { ...s, exercises: s.exercises.map((e, i) => (i === index ? { ...e, ...patch } : e)) }
-      : s));
-  }
-
-  function addExercise(sessionId: number) {
-    setSessions((xs) => xs.map((s) => (s.id === sessionId ? { ...s, exercises: [...s.exercises, emptyExercise()] } : s)));
-  }
-
-  function removeExercise(sessionId: number, index: number) {
-    setSessions((xs) => xs.map((s) => s.id === sessionId
-      ? { ...s, exercises: s.exercises.filter((_, i) => i !== index) }
-      : s));
-  }
-
-  /** Chép bài của một buổi sang các buổi chưa nhập bài (không ghi đè buổi đã có). */
-  function copyToEmpty(sessionId: number) {
-    setSessions((xs) => {
-      const src = xs.find((s) => s.id === sessionId);
-      if (!src) return xs;
-      const exercises = src.exercises.filter((e) => e.name.trim());
-      return xs.map((s) => (s.id !== sessionId && !hasExercise(s)
-        ? { ...s, exercises: exercises.map((e) => ({ ...e })) }
-        : s));
-    });
-  }
-
-  function addManualSession() {
-    setSessions((xs) => {
-      const last = xs[xs.length - 1];
-      const base = last?.date ? addDays(parseDateOnly(last.date), 1) : parseDateOnly(fromDate || today);
-      return [...xs, {
-        id: idRef.current++, date: toDateOnly(base), startTime: last?.startTime || DEFAULT_TIME,
-        note: 'Tập bù', exercises: [emptyExercise()], fromSchedule: false,
-      }];
-    });
-  }
-
-  function removeSession(id: number) {
-    const target = sessions.find((s) => s.id === id);
-    if (target?.fromSchedule) dismissedRef.current.add(sessionKey(target));
-    setSessions((xs) => xs.filter((s) => s.id !== id));
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!canSubmit) {
-      toast(classIdNum == null
-        ? 'Hãy chọn lớp.'
-        : targetKind === 'MEMBERS' && selectedInClass.length === 0
-          ? 'Hãy chọn ít nhất 1 học viên, hoặc áp dụng cho cả lớp.'
-          : 'Cần nhập tiêu đề và bài tập cho ít nhất 1 buổi.', 'error');
-      return;
-    }
-    create.mutate({
-      classId: classIdNum,
-      memberIds: targetKind === 'MEMBERS' ? selectedInClass : null,
-      title: title.trim(),
-      description: description.trim() || null,
-      startDate: range?.start ?? null,
-      endDate: range?.end ?? null,
-      status: 'ACTIVE',
-      exercises: flatExercises,
-    });
-  }
-
-  const submitLabel = targetKind === 'MEMBERS' && selectedInClass.length > 1
-    ? `Tạo ${selectedInClass.length} kế hoạch & đưa lên lịch`
-    : 'Tạo & đưa lên lịch';
+  const busy = save.isPending || recommend.isPending;
+  const actions = (
+    <>
+      {step === 0 ? (
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Huỷ</button>
+      ) : (
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setStep(step - 1)}>
+          <ArrowLeft size={16} aria-hidden="true" /> Quay lại
+        </button>
+      )}
+      {step === 0 && (
+        <button type="button" className="btn btn-primary" disabled={!!step1Error} onClick={goToCompose}>
+          Tiếp: soạn giáo án <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      )}
+      {step === 1 && (
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={goToReview}>
+          Tiếp: xem lại <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      )}
+      {step === 2 && (
+        <button type="button" className="btn btn-primary" disabled={busy || unsavedKeys.length === 0} onClick={submit}>
+          {save.isPending ? <Spinner /> : <Check size={16} aria-hidden="true" />}
+          {unsavedKeys.length > 1 ? ` Lưu ${unsavedKeys.length} kế hoạch & đưa lên lịch` : ' Lưu & đưa lên lịch'}
+        </button>
+      )}
+    </>
+  );
 
   return (
-    <Dialog open wide onClose={onClose} title="Tạo kế hoạch tập luyện"
-      actions={<>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Huỷ</button>
-        <button type="submit" form="plan-form" className="btn btn-primary" disabled={create.isPending}>
-          {create.isPending ? <Spinner /> : <Plus size={16} aria-hidden="true" />} {submitLabel}
-        </button>
-      </>}>
-      <form id="plan-form" className="stack" onSubmit={submit} noValidate style={{ ['--gap' as string]: '12px' }}>
-        <div className="field">
-          <label className="label" htmlFor="wp-title">Tiêu đề *</label>
-          <input id="wp-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Giảm cân 4 tuần" />
-        </div>
+    <Dialog open wide onClose={onClose} title="Tạo kế hoạch tập luyện" actions={actions}>
+      <div className="stack" style={{ ['--gap' as string]: '16px' }}>
+        <Stepper steps={STEPS} current={step} />
 
-        {/* 1. Lớp */}
-        <div className="field">
-          <label className="label" htmlFor="wp-class">Lớp *</label>
-          <select id="wp-class" className="select" value={classId} onChange={(e) => pickClass(e.target.value)}>
-            <option value="">— Chọn lớp bạn dạy —</option>
-            {classes.map((c) => <option key={c.classId} value={c.classId}>{c.className} ({c.memberCount} học viên)</option>)}
-          </select>
-          {classesQ.isSuccess && classes.length === 0 && <span className="small muted">Bạn chưa được phân công lớp nào.</span>}
-        </div>
-
-        {/* 2. Đối tượng */}
-        {classIdNum != null && (
-          <div className="field">
-            <label className="label">Áp dụng cho *</label>
-            <div className="segmented" role="group" aria-label="Đối tượng áp dụng">
-              <button type="button" aria-pressed={targetKind === 'CLASS'} onClick={() => setTargetKind('CLASS')}>Cả lớp</button>
-              <button type="button" aria-pressed={targetKind === 'MEMBERS'} onClick={() => setTargetKind('MEMBERS')}>Chọn học viên</button>
+        {/* ═════════ BƯỚC 1 · LỚP & ĐỐI TƯỢNG ═════════ */}
+        {step === 0 && (
+          <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+            <div className="field">
+              <label className="label" htmlFor="wp-class">Lớp *</label>
+              <select id="wp-class" className="select" value={classId} onChange={(e) => pickClass(e.target.value)}>
+                <option value="">— Chọn lớp bạn dạy —</option>
+                {classes.map((c) => <option key={c.classId} value={c.classId}>{c.className} ({c.memberCount} học viên)</option>)}
+              </select>
+              {classesQ.isSuccess && classes.length === 0 && <span className="small muted">Bạn chưa được phân công lớp nào.</span>}
             </div>
 
-            {targetKind === 'CLASS' ? (
-              <span className="small muted">Mọi học viên của lớp đều thấy kế hoạch, kể cả người vào lớp sau.</span>
-            ) : (
-              <div className="stack" style={{ ['--gap' as string]: '8px', marginTop: 8 }}>
-                {initialMemberMissing && (
-                  <span className="small" style={{ color: 'var(--danger)' }}>
-                    {initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.
+            {cls && (
+              <section className="card stack" style={{ ['--gap' as string]: '10px', padding: 14, background: 'var(--surface-2)' }} aria-label="Thông tin lớp">
+                <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+                  <span className="eyebrow"><CalendarDays size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> Thông tin lớp · lấy từ lịch lớp</span>
+                  <span className="small muted">Chỉ xem</span>
+                </div>
+                <InfoGrid items={[
+                  ['Bộ môn', cls.sportName],
+                  ['Trình độ lớp', levelText(cls.level)],
+                  ['Lịch cố định', scheduleQ.isLoading ? 'Đang tải…' : scheduleText || '—'],
+                  ['Số buổi/tuần', slots.length ? `${new Set(slots.map((s) => s.day)).size} buổi` : '—'],
+                  ['Thời lượng', durationMinutes ? `${durationMinutes} phút/buổi` : '—'],
+                ]} />
+                {upcoming.length > 0 && (
+                  <div className="grid-auto" style={{ ['--min' as string]: '160px', gap: 10 }}>
+                    <div className="field">
+                      <label className="label" style={{ fontSize: 12 }} htmlFor="wp-from">Áp dụng từ ngày</label>
+                      <input id="wp-from" className="input" type="date" value={fromDate} min={firstDate} max={lastDate} onChange={(e) => setFromDate(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label className="label" style={{ fontSize: 12 }} htmlFor="wp-to">Đến ngày</label>
+                      <input id="wp-to" className="input" type="date" value={toDate} min={fromDate || firstDate} max={lastDate} onChange={(e) => setToDate(e.target.value)} />
+                    </div>
+                  </div>
+                )}
+                {upcoming.length > 0 && !rangeError && (
+                  <span className="small muted">
+                    Kế hoạch phủ <b>{inRange.length} buổi học</b> của lớp. Mặc định là toàn bộ lịch đã xếp ({dmy(firstDate)} – {dmy(lastDate)}); bạn chỉ có thể thu hẹp.
                   </span>
                 )}
-                <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
-                  <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
-                  <input className="input" placeholder="Tìm theo tên/SĐT trong lớp" value={search} onChange={(e) => setSearch(e.target.value)} />
+                {scheduleQ.isSuccess && upcoming.length === 0 && (
+                  <div className="alert alert-warn" role="alert">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    <span>Lớp chưa có buổi học nào trong 90 ngày tới. Hãy nhờ quản lý xếp lịch trước khi tạo kế hoạch.</span>
+                  </div>
+                )}
+                {rangeError && <span className="small" style={{ color: 'var(--danger)' }}>{rangeError}</span>}
+              </section>
+            )}
+
+            {cls && upcoming.length > 0 && (
+              <div className="field">
+                <label className="label">Áp dụng cho *</label>
+                <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 8 }} role="radiogroup" aria-label="Đối tượng áp dụng">
+                  <TargetOption value="CLASS" current={target} onPick={setTarget} title="Cả lớp"
+                    hint="1 giáo án chung. Mọi học viên thấy, kể cả người vào lớp sau." />
+                  <TargetOption value="ONE" current={target} onPick={setTarget} title="Một học viên"
+                    hint="Giáo án riêng theo hồ sơ của 1 người." />
+                  <TargetOption value="MANY" current={target} onPick={setTarget} title="Nhiều học viên"
+                    hint="Mỗi người 1 giáo án riêng, soạn và sửa riêng." />
                 </div>
 
-                {classMembersQ.isLoading && <span className="small muted">Đang tải học viên…</span>}
-                {classMembersQ.isSuccess && classMembers.length === 0 && (
+                {initialMemberMissing && (
+                  <span className="small" style={{ color: 'var(--danger)' }}>{initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.</span>
+                )}
+                {classMembersQ.isSuccess && classMembers.length === 0 && target !== 'CLASS' && (
                   <span className="small muted">Lớp chưa có học viên nào đặt buổi.</span>
                 )}
 
-                {classMembers.length > 0 && (
-                  <div className="stack" style={{ ['--gap' as string]: '2px', maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line-soft)', borderRadius: 10, padding: 8 }}>
-                    {memberList.length === 0 ? (
-                      <span className="small muted">Không tìm thấy học viên phù hợp.</span>
-                    ) : (
-                      <label className="row" style={{ ['--gap' as string]: '8px', padding: '8px 8px', cursor: 'pointer', borderBottom: '1px solid var(--line-soft)' }}>
-                        <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} />
-                        <span className="strong" style={{ fontSize: 14 }}>Chọn tất cả ({memberList.length})</span>
-                      </label>
-                    )}
-                    {memberList.map((m) => {
-                      const checked = selected.includes(m.userId);
-                      return (
-                        <label key={m.userId} className="row" style={{ ['--gap' as string]: '8px', padding: '8px 8px', borderRadius: 8, cursor: 'pointer', background: checked ? 'var(--primary-soft)' : 'transparent' }}>
-                          <input type="checkbox" checked={checked} onChange={() => toggleMember(m.userId)} />
-                          <span className="strong" style={{ fontSize: 14 }}>{m.fullName}</span>
-                          <span className="small muted">{m.phone}</span>
-                        </label>
-                      );
-                    })}
+                {target === 'ONE' && classMembers.length > 0 && (
+                  <div className="stack" style={{ ['--gap' as string]: '8px', marginTop: 8 }}>
+                    <select className="select" aria-label="Học viên" value={oneId} onChange={(e) => setOneId(e.target.value ? Number(e.target.value) : '')}>
+                      <option value="">— Chọn học viên —</option>
+                      {classMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
+                    </select>
+                    {oneId !== '' && memberById.has(oneId) && <ProfileCard member={memberById.get(oneId)!} sport={cls.sportName} />}
                   </div>
                 )}
-                {selectedInClass.length > 0 && (
+
+                {target === 'MANY' && classMembers.length > 0 && (
+                  <div className="stack" style={{ ['--gap' as string]: '8px', marginTop: 8 }}>
+                    <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
+                      <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
+                      <input className="input" placeholder="Tìm theo tên/SĐT trong lớp" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    </div>
+                    <div className="stack" style={{ ['--gap' as string]: '2px', maxHeight: 240, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 6 }}>
+                      {memberList.length === 0 && <span className="small muted" style={{ padding: 8 }}>Không tìm thấy học viên phù hợp.</span>}
+                      {memberList.map((m) => {
+                        const checked = selected.includes(m.userId);
+                        return (
+                          <label key={m.userId} className="row-between" style={{ ['--gap' as string]: '8px', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: checked ? 'var(--primary-soft)' : 'transparent' }}>
+                            <span className="row" style={{ ['--gap' as string]: '8px' }}>
+                              <input type="checkbox" checked={checked}
+                                onChange={() => setSelected((xs) => (checked ? xs.filter((x) => x !== m.userId) : [...xs, m.userId]))} />
+                              <span className="strong" style={{ fontSize: 14 }}>{m.fullName}</span>
+                            </span>
+                            <span className="small muted">{goalText(m.memberProfile?.fitnessGoal)} · {levelText(m.memberProfile?.experienceLevel)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <span className="small muted">Đã chọn {targetKeys.length} học viên — mỗi người nhận 1 kế hoạch riêng.</span>
+                  </div>
+                )}
+
+                {target === 'CLASS' && (
                   <span className="small muted">
-                    Đã chọn {selectedInClass.length} học viên{selectedInClass.length > 1 ? ' — mỗi người nhận 1 kế hoạch riêng, sửa riêng được.' : '.'}
+                    {classMembers.length > 0 ? `Lớp hiện có ${classMembers.length} học viên.` : 'Lớp chưa có học viên; kế hoạch vẫn hiện cho người vào lớp sau.'}
                   </span>
                 )}
               </div>
             )}
+
+            {step1Error && classIdNum != null && !scheduleQ.isLoading && upcoming.length > 0 && (
+              <span className="small muted">{step1Error}</span>
+            )}
           </div>
         )}
 
-        {/* AI gợi ý theo từng học viên */}
-        {classIdNum != null && (
-          <div className="card stack" style={{ ['--gap' as string]: '10px' }}>
-            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-              <span className="label" style={{ margin: 0 }}><Sparkles size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /> AI gợi ý kế hoạch</span>
-              <div className="segmented" role="group" aria-label="Phạm vi gợi ý AI">
-                <button type="button" aria-pressed={aiMode === 'CLASS'} onClick={() => setAiMode('CLASS')}>Cả lớp</button>
-                <button type="button" aria-pressed={aiMode === 'MEMBER'} onClick={() => setAiMode('MEMBER')}>Một học viên</button>
-              </div>
-            </div>
-            <div className="grid-auto" style={{ ['--min' as string]: '150px' }}>
-              {aiMode === 'MEMBER' && (
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }}>Học viên</label>
-                <select className="select" value={aiMemberId} onChange={(e) => setAiMemberId(e.target.value ? Number(e.target.value) : '')}>
-                  <option value="">— Chọn học viên —</option>
-                  {classMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
-                </select>
-              </div>
-              )}
-              {aiMode === 'MEMBER' && (
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }}>Mục tiêu</label>
-                <select className="select" value={aiGoal} onChange={(e) => setAiGoal(e.target.value)}>
-                  <option value="">Theo hồ sơ</option>
-                  <option value="WEIGHT_LOSS">Giảm cân</option>
-                  <option value="MUSCLE_GAIN">Tăng cơ</option>
-                  <option value="STRENGTH">Sức mạnh</option>
-                  <option value="ENDURANCE">Sức bền</option>
-                  <option value="FLEXIBILITY">Dẻo dai</option>
-                </select>
-              </div>
-              )}
-              {aiMode === 'MEMBER' && (
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }}>Trình độ</label>
-                <select className="select" value={aiLevel} onChange={(e) => setAiLevel(e.target.value)}>
-                  <option value="">Theo hồ sơ</option>
-                  <option value="BEGINNER">Mới bắt đầu</option>
-                  <option value="INTERMEDIATE">Trung cấp</option>
-                  <option value="ADVANCED">Nâng cao</option>
-                </select>
-              </div>
-              )}
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }}>Trọng tâm</label>
-                <select className="select" value={aiFocus} onChange={(e) => setAiFocus(e.target.value)}>
-                  <option value="MIXED">Tổng hợp</option>
-                  <option value="STRENGTH">Sức mạnh</option>
-                  <option value="CARDIO">Cardio</option>
-                  <option value="FLEXIBILITY">Dẻo dai</option>
-                  <option value="BALANCE">Thăng bằng</option>
-                </select>
-              </div>
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }}>Số buổi/tuần</label>
-                <select className="select" value={aiDays} onChange={(e) => setAiDays(Number(e.target.value))}>
-                  {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} buổi</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label className="label" style={{ fontSize: 12 }}>Đánh giá &amp; yêu cầu của HLV</label>
-              <textarea className="input" style={{ height: 'auto', minHeight: 52, paddingTop: 10, paddingBottom: 10 }}
-                value={aiNotes} onChange={(e) => setAiNotes(e.target.value)}
-                placeholder="VD: vai yếu tránh động tác nặng vai; muốn tăng cardio nhẹ nhàng; ưu tiên giảm mỡ bụng…" />
-            </div>
-            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-              <span className="small muted">{aiMode === 'MEMBER' ? (aiMemberId ? 'AI sẽ tạo kế hoạch mẫu cho học viên đã chọn.' : 'Chọn học viên để gợi ý.') : 'AI sẽ tạo giáo án chung cho cả lớp.'}</span>
-              <button type="button" className="btn btn-primary" disabled={(aiMode === 'MEMBER' ? !aiMemberId : !classIdNum) || (aiMode === 'MEMBER' ? recommend.isPending : recommendClass.isPending)} onClick={() => (aiMode === 'MEMBER' ? recommend.mutate() : recommendClass.mutate())}>
-                {(aiMode === 'MEMBER' ? recommend.isPending : recommendClass.isPending) ? <Spinner label="AI đang tạo" /> : <Sparkles size={16} aria-hidden="true" />} AI gợi ý
-              </button>
-            </div>
+        {/* ═════════ BƯỚC 2 · SOẠN GIÁO ÁN ═════════ */}
+        {step === 1 && cls && (
+          <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+            <ContextBar
+              className={cls.className}
+              schedule={scheduleText}
+              duration={durationMinutes}
+              sessions={inRange.length}
+              from={fromDate}
+              to={toDate}
+            />
 
-            {aiMode === 'CLASS' && aiClassResult && (
-              <div className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line-soft)', paddingTop: 10 }}>
-                <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-                  <span className="strong">{aiClassResult.className} · {aiClassResult.daysPerWeek} buổi/tuần · {aiClassResult.level}</span>
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <select className="select" style={{ minWidth: 190 }} value={selStudentId ?? ''}
-                      onChange={(e) => setSelStudentId(Number(e.target.value) || null)}>
-                      {aiStudents.map((s) => <option key={s.memberId} value={s.memberId}>{s.fullName} ({s.exercises.length} bài)</option>)}
-                    </select>
-                    <button type="button" className="btn btn-secondary" disabled={saveAllStudents.isPending}
-                      onClick={() => saveAllStudents.mutate()}>
-                      {saveAllStudents.isPending ? <Spinner /> : null} Lưu tất cả
-                    </button>
-                  </div>
-                </div>
+            <section className="card stack" style={{ ['--gap' as string]: '10px', padding: 14 }} aria-label="AI gợi ý">
+              <div className="field">
+                <label className="label" htmlFor="wp-notes">Yêu cầu của HLV <span className="muted" style={{ fontWeight: 400 }}>(không bắt buộc)</span></label>
+                <textarea id="wp-notes" className="input" style={{ height: 'auto', minHeight: 56, paddingTop: 10, paddingBottom: 10 }}
+                  value={notes} onChange={(e) => setNotes(e.target.value)}
+                  placeholder={target === 'MANY'
+                    ? 'VD: Vy giảm 20% số lần; Hùng tránh động tác nặng vai…'
+                    : 'VD: vai yếu, tránh động tác nặng vai; tăng cardio nhẹ nhàng…'} />
+              </div>
+              <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+                <span className="small muted">
+                  AI dùng lịch lớp, bộ môn, mục tiêu và trình độ trong hồ sơ cùng yêu cầu trên. Bạn cũng có thể tự nhập bài ở dưới.
+                </span>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={runAi}>
+                  {recommend.isPending ? <Spinner label="AI đang soạn" /> : <Sparkles size={16} aria-hidden="true" />}
+                  {target === 'MANY' ? ` AI soạn cho ${unsavedKeys.length} học viên` : ' AI gợi ý giáo án'}
+                </button>
+              </div>
+            </section>
 
-                {aiStudents.map((s) => s.memberId === selStudentId && (
-                  <div key={s.memberId} className="stack" style={{ ['--gap' as string]: '8px' }}>
-                    <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span className="badge badge-neutral">{s.registeredSessions} buổi đã đăng ký</span>
-                      {s.existingPlans > 0 && <span className="badge badge-neutral">{s.existingPlans} KH riêng</span>}
-                      {s.conflictCount > 0 && <span className="badge badge-danger">{s.conflictCount} trùng giờ</span>}
-                      <button type="button" className="btn btn-sm btn-primary" style={{ marginLeft: 'auto' }}
-                        disabled={saveOneStudent.isPending} onClick={() => saveOneStudent.mutate(s.memberId)}>
-                        {saveOneStudent.isPending ? <Spinner /> : null} Lưu học viên này
+            {target === 'MANY' ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 230px) minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
+                <nav className="stack" style={{ ['--gap' as string]: '4px', position: 'sticky', top: 0 }} aria-label="Học viên">
+                  <span className="eyebrow"><Users size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> Học viên ({targetKeys.length})</span>
+                  {targetKeys.map((k) => {
+                    const n = draftCount(drafts[k]);
+                    const active = k === activeKey;
+                    return (
+                      <button key={k} type="button" onClick={() => setActiveKey(k)} aria-current={active ? 'true' : undefined}
+                        style={{
+                          textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer',
+                          border: `1px solid ${active ? 'var(--primary)' : 'var(--line)'}`,
+                          background: active ? 'var(--primary-soft)' : 'var(--surface)',
+                        }}>
+                        <div className="strong" style={{ fontSize: 14 }}>{nameOf(k)}</div>
+                        <StatusBadge saved={isSaved(k)} count={n} />
                       </button>
-                    </div>
-                    {s.rationale && <span className="small muted">AI: {s.rationale}</span>}
-
-                    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-                      {groupStudentExercises(s.exercises).map(({ day, items }) => (
-                        <div key={day} className="stack" style={{ ['--gap' as string]: '4px' }}>
-                          <div className="row-between" style={{ alignItems: 'center' }}>
-                            <span className="eyebrow" style={{ margin: 0 }}>{DAY_LABELS[day as keyof typeof DAY_LABELS] ?? day}</span>
-                            <button type="button" className="btn btn-sm btn-ghost" onClick={() => addStudentExercise(s.memberId, day)}>
-                              <Plus size={14} aria-hidden="true" /> Thêm bài
-                            </button>
-                          </div>
-                          <div style={{ overflowX: 'auto', minWidth: '100%' }}>
-                            <table style={{ minWidth: 720, borderCollapse: 'collapse', fontSize: 12.5 }}>
-                              <thead>
-                                <tr className="muted" style={{ textAlign: 'left' }}>
-                                  <th style={{ padding: '4px 4px', minWidth: 140 }}>Bài tập</th>
-                                  <th style={{ padding: '4px 6px', width: 80 }}>Hiệp</th>
-                                  <th style={{ padding: '4px 6px', width: 80 }}>Lần</th>
-                                  <th style={{ padding: '4px 6px', width: 80 }}>Phút</th>
-                                  <th style={{ padding: '4px 4px', minWidth: 120 }}>Ghi chú</th>
-                                  <th style={{ padding: '4px 4px', width: 34 }} />
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {items.map(({ e, i }) => (
-                                  <tr key={i}>
-                                    <td style={{ padding: '3px 4px', minWidth: 140 }}>
-                                      <input className="input" style={{ minWidth: 120 }} value={e.exerciseName} onChange={(ev) => patchStudentExercise(s.memberId, i, { exerciseName: ev.target.value })} />
-                                    </td>
-                                    <td style={{ padding: '3px 6px' }}>
-                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.sets ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { sets: ev.target.value ? Number(ev.target.value) : null })} />
-                                    </td>
-                                    <td style={{ padding: '3px 6px' }}>
-                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.reps ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { reps: ev.target.value ? Number(ev.target.value) : null })} />
-                                    </td>
-                                    <td style={{ padding: '3px 6px' }}>
-                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.durationMinutes ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { durationMinutes: ev.target.value ? Number(ev.target.value) : null })} />
-                                    </td>
-                                    <td style={{ padding: '3px 4px' }}>
-                                      <input className="input" value={e.note ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { note: ev.target.value })} />
-                                    </td>
-                                    <td style={{ padding: '3px 4px' }}>
-                                      <button type="button" className="icon-btn" aria-label="Xoá bài" onClick={() => removeStudentExercise(s.memberId, i)}><Trash2 size={15} /></button>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                {aiStudents.length === 0 && <span className="small muted">AI chưa tạo được kế hoạch. Thử lại với prompt nêu rõ tên học viên và yêu cầu riêng.</span>}
-              </div>
-            )}
-            {aiMode === 'MEMBER' && aiResult && (
-              <div className="stack" style={{ ['--gap' as string]: '8px', borderTop: '1px solid var(--line-soft)', paddingTop: 10 }}>
-                <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-                  <span className="strong">{aiResult.memberName} · {aiResult.recommendedDaysPerWeek} buổi/tuần · {aiResult.level}</span>
-                  <button type="button" className="btn btn-secondary" onClick={applyAiPlan}>Áp dụng vào buổi tập</button>
-                </div>
-                <span className="small muted">{aiResult.summary}</span>
-
-                {aiResult.enrolledClasses && aiResult.enrolledClasses.length > 0 && (
-                  <div className="stack" style={{ ['--gap' as string]: '4px' }}>
-                    <span className="small muted">Lớp học viên đã đăng ký (bấm để chọn lớp nếu bạn phụ trách):</span>
-                    <div className="row" style={{ ['--gap' as string]: '6px', flexWrap: 'wrap' }}>
-                      {aiResult.enrolledClasses.map((ec) => {
-                        const coached = classes.some((c) => c.classId === ec.classId);
-                        return (
-                          <button key={ec.classId} type="button" className="chip" disabled={!coached}
-                            title={coached ? 'Chọn lớp này' : 'Bạn không phụ trách lớp này'}
-                            onClick={() => { if (coached) { pickClass(String(ec.classId)); toast(`Đã chọn lớp ${ec.className}`); } }}>
-                            {ec.code} · {ec.className}{ec.level ? ` (${ec.level})` : ''}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                    );
+                  })}
+                </nav>
+                {activeKey && (
+                  <DraftEditor
+                    key={activeKey}
+                    member={memberById.get(Number(activeKey))}
+                    sport={cls.sportName}
+                    slots={slots}
+                    duration={durationMinutes}
+                    draft={drafts[activeKey]}
+                    saved={isSaved(activeKey)}
+                    rows={(s) => slotRows(activeKey, s)}
+                    setRows={(s, rows) => setSlotRows(activeKey, s, rows)}
+                    copySlot={(s) => copySlotToEmpty(activeKey, s)}
+                    setDescription={(v) => patchDraft(activeKey, (d) => ({ ...d, description: v }))}
+                    extraAction={draftCount(drafts[activeKey]) > 0 && targetKeys.some((k) => k !== activeKey && !isSaved(k) && draftCount(drafts[k]) === 0) ? (
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => copyDraftToEmptyMembers(activeKey)}>
+                        <Copy size={14} aria-hidden="true" /> Chép sang học viên chưa có bài
+                      </button>
+                    ) : null}
+                  />
                 )}
-
-                <div className="stack" style={{ ['--gap' as string]: '6px' }}>
-                  {groupAiByDay(aiResult.exercises).map(([day, list]) => (
-                    <div key={day} className="stack" style={{ ['--gap' as string]: '2px' }}>
-                      <span className="eyebrow" style={{ margin: 0 }}>{DAY_LABELS[day as keyof typeof DAY_LABELS] ?? day}</span>
-                      {list.map((e, i) => (
-                        <div key={i} className="row-between small" style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--surface-2)' }}>
-                          <span className="strong">{e.exerciseName}</span>
-                          <span className="muted">{aiMeta(e)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
               </div>
+            ) : (
+              <DraftEditor
+                member={target === 'ONE' ? memberById.get(Number(targetKeys[0])) : undefined}
+                classFocus={target === 'CLASS' ? topGoal(classMembers) : undefined}
+                classSize={classMembers.length}
+                sport={cls.sportName}
+                slots={slots}
+                duration={durationMinutes}
+                draft={drafts[targetKeys[0]]}
+                saved={isSaved(targetKeys[0])}
+                rows={(s) => slotRows(targetKeys[0], s)}
+                setRows={(s, rows) => setSlotRows(targetKeys[0], s, rows)}
+                copySlot={(s) => copySlotToEmpty(targetKeys[0], s)}
+                setDescription={(v) => patchDraft(targetKeys[0], (d) => ({ ...d, description: v }))}
+              />
             )}
           </div>
         )}
 
-        <div className="field">
-          <label className="label" htmlFor="wp-desc">Mô tả</label>
-          <textarea id="wp-desc" className="input" style={{ height: 'auto', minHeight: 60, paddingTop: 12, paddingBottom: 12 }}
-            value={description} onChange={(e) => setDescription(e.target.value)} />
-        </div>
-
-        {/* 3. Buổi tập theo lịch lớp */}
-        {classIdNum != null && (
-          <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-              <span className="label" style={{ margin: 0 }}>Buổi tập theo lịch lớp *</span>
-              <span className="small muted">Ngày giờ lấy từ lịch học của lớp; nhập bài cho từng buổi</span>
+        {/* ═════════ BƯỚC 3 · XEM LẠI & LƯU ═════════ */}
+        {step === 2 && cls && (
+          <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+            <div className="field">
+              <label className="label" htmlFor="wp-title">Tiêu đề kế hoạch *</label>
+              <input id="wp-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Giảm cân 4 tuần" />
+              {target === 'MANY' && <span className="small muted">Mỗi kế hoạch được thêm tên học viên phía sau, VD “{baseTitle || '…'} — {nameOf(targetKeys[0])}”.</span>}
             </div>
 
-            <div className="grid-auto" style={{ ['--min' as string]: '150px' }}>
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }} htmlFor="wp-from">Từ ngày</label>
-                <input id="wp-from" className="input" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              </div>
-              <div className="field">
-                <label className="label" style={{ fontSize: 12 }} htmlFor="wp-to">Đến ngày</label>
-                <input id="wp-to" className="input" type="date" value={toDate} min={fromDate} onChange={(e) => setToDate(e.target.value)} />
-              </div>
+            <ContextBar className={cls.className} schedule={scheduleText} duration={durationMinutes} sessions={inRange.length} from={fromDate} to={toDate} />
+
+            <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+                <thead>
+                  <tr className="muted small" style={{ textAlign: 'left', borderBottom: '1px solid var(--line)' }}>
+                    <th style={{ padding: '10px 14px' }}>Áp dụng cho</th>
+                    <th style={{ padding: '10px 14px' }}>Bài / tuần</th>
+                    <th style={{ padding: '10px 14px' }}>Buổi trên lịch</th>
+                    <th style={{ padding: '10px 14px' }}>Thời gian</th>
+                    <th style={{ padding: '10px 14px' }}>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {targetKeys.map((k) => {
+                    const items = flatten(drafts[k]);
+                    const r = planRange(items);
+                    const sessionsUsed = new Set(items.map((x) => `${x.date} ${x.startTime}`)).size;
+                    return (
+                      <tr key={k} style={{ borderBottom: '1px solid var(--line)' }}>
+                        <td style={{ padding: '10px 14px' }} className="strong">{nameOf(k)}</td>
+                        <td style={{ padding: '10px 14px' }}>{draftCount(drafts[k])} bài</td>
+                        <td style={{ padding: '10px 14px' }}>{sessionsUsed} buổi</td>
+                        <td style={{ padding: '10px 14px' }}>{r ? `${dmy(r.start)} – ${dmy(r.end)}` : '—'}</td>
+                        <td style={{ padding: '10px 14px' }}>
+                          {isSaved(k) ? <span className="badge badge-success">Đã lưu ✓</span> : <span className="badge badge-neutral">Chưa lưu</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            {rangeError && <span className="small" style={{ color: 'var(--danger)' }}>{rangeError}</span>}
-            {scheduleQ.isFetching && <span className="small muted">Đang lấy lịch học của lớp…</span>}
-            {scheduleTruncated && (
-              <span className="small" style={{ color: 'var(--danger)' }}>
-                Lớp có quá nhiều buổi trong khoảng này, chỉ lấy {scheduleQ.data!.items.length} buổi đầu. Hãy thu hẹp khoảng ngày.
-              </span>
-            )}
-            {scheduleQ.isError && <span className="small" style={{ color: 'var(--danger)' }}>{errorMessage(scheduleQ.error)}</span>}
-            {scheduleQ.isSuccess && !scheduleQ.isFetching && !sessions.some((s) => s.fromSchedule) && (
-              <span className="small muted">Lớp không có buổi học nào trong khoảng này. Đổi khoảng ngày hoặc thêm buổi ngoài lịch.</span>
-            )}
 
-            {sessions.length > 0 && (
-              <span className="small muted">
-                {sessions.length} buổi · {validSessions.length} buổi đã có bài
-                {range && <> · kế hoạch {dmy(range.start)} → {dmy(range.end)}</>}
-                {emptySessionCount > 0 && <> · buổi chưa nhập bài sẽ không được lưu</>}
-              </span>
-            )}
-
-            {sessions.map((s, si) => {
-              const code = dayCodeOfDate(s.date);
-              return (
-                <div key={s.id} className="card stack" style={{ ['--gap' as string]: '8px', padding: 12 }}>
-                  <div className="row-between" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
-                    <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
-                      <span className="badge badge-info">
-                        Buổi {si + 1}{code ? ` · ${DAY_LABELS[code]}` : ''}{s.fromSchedule ? ` · ${dmy(s.date)} ${s.startTime}` : ''}
-                      </span>
-                      {!s.fromSchedule && <span className="badge badge-warn">Ngoài lịch lớp</span>}
-                    </div>
-                    <div className="row" style={{ ['--gap' as string]: '4px' }}>
-                      {hasExercise(s) && sessions.length > 1 && (
-                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => copyToEmpty(s.id)}
-                          title="Chép bài của buổi này sang các buổi chưa nhập bài">
-                          <Copy size={14} aria-hidden="true" /> Chép sang buổi trống
-                        </button>
-                      )}
-                      <button type="button" className="icon-btn" aria-label="Bỏ buổi này khỏi kế hoạch" onClick={() => removeSession(s.id)}>
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {!s.fromSchedule && (
-                    <div className="grid-auto" style={{ ['--min' as string]: '150px' }}>
-                      <div className="field">
-                        <label className="label" style={{ fontSize: 12 }}>Ngày *</label>
-                        <input className="input" type="date" value={s.date} onChange={(e) => patchSession(s.id, { date: e.target.value })} />
-                      </div>
-                      <div className="field">
-                        <label className="label" style={{ fontSize: 12 }}>Giờ bắt đầu</label>
-                        <input className="input" type="time" value={s.startTime} onChange={(e) => patchSession(s.id, { startTime: e.target.value })} />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="field">
-                    <label className="label" style={{ fontSize: 12 }}><StickyNote size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> Ghi chú cho buổi này</label>
-                    <input className="input" value={s.note} onChange={(e) => patchSession(s.id, { note: e.target.value })}
-                      placeholder="VD: tập trung kỹ thuật, kiểm tra thể lực…" />
-                  </div>
-
-                  <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-                    {s.exercises.map((ex, ei) => (
-                      <div key={ei} className="card" style={{ padding: 12, display: 'grid', gap: 8, gridTemplateColumns: '1.4fr .8fr .9fr 1fr auto', alignItems: 'end' }}>
-                        <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Tên bài</label>
-                          <input className="input" value={ex.name} onChange={(ev) => patchExercise(s.id, ei, { name: ev.target.value })} placeholder="Squat" />
-                        </div>
-                        <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Số hiệp</label>
-                          <input className="input" type="number" min={0} value={ex.sets} onChange={(ev) => patchExercise(s.id, ei, { sets: ev.target.value })} />
-                        </div>
-                        <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Lần mỗi hiệp</label>
-                          <input className="input" type="number" min={0} value={ex.reps} onChange={(ev) => patchExercise(s.id, ei, { reps: ev.target.value })} />
-                        </div>
-                        <div className="field">
-                          <label className="label" style={{ fontSize: 12 }}>Thời gian (phút)</label>
-                          <input className="input" type="number" min={0} value={ex.minutes} onChange={(ev) => patchExercise(s.id, ei, { minutes: ev.target.value })} />
-                        </div>
-                        <button type="button" className="icon-btn" aria-label="Xoá bài tập" disabled={s.exercises.length === 1}
-                          onClick={() => removeExercise(s.id, ei)}>
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    ))}
-
-                    <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => addExercise(s.id)}>
-                      <CalendarPlus size={15} aria-hidden="true" /> Thêm bài tập
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={addManualSession}>
-              <CalendarPlus size={15} aria-hidden="true" /> Thêm buổi ngoài lịch (tập bù)
-            </button>
+            <span className="small muted">
+              Kế hoạch được đặt trạng thái <b>Đang áp dụng</b> và hiện ngay trên lịch tập của học viên.
+              {target === 'CLASS' && ' Kế hoạch chung hiện cho mọi học viên của lớp.'}
+            </span>
           </div>
         )}
-      </form>
+      </div>
     </Dialog>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Thành phần con
+ * ───────────────────────────────────────────────────────────────────────── */
+
+function InfoGrid({ items }: { items: Array<[string, string]> }) {
+  return (
+    <dl className="grid-auto" style={{ ['--min' as string]: '150px', gap: '8px 16px', margin: 0 }}>
+      {items.map(([k, v]) => (
+        <div key={k} style={{ minWidth: 0 }}>
+          <dt className="small muted">{k}</dt>
+          <dd className="strong" style={{ margin: 0, fontSize: 14 }}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function TargetOption({ value, current, onPick, title, hint }: {
+  value: Target; current: Target; onPick: (t: Target) => void; title: string; hint: string;
+}) {
+  const on = value === current;
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={() => onPick(value)}
+      style={{
+        textAlign: 'left', padding: '12px 14px', borderRadius: 12, cursor: 'pointer',
+        border: `2px solid ${on ? 'var(--primary)' : 'var(--line)'}`,
+        background: on ? 'var(--primary-soft)' : 'var(--surface)',
+      }}>
+      <div className="row" style={{ ['--gap' as string]: '8px' }}>
+        <span aria-hidden="true" style={{
+          width: 16, height: 16, borderRadius: '50%', flex: 'none',
+          border: `2px solid ${on ? 'var(--primary)' : 'var(--field)'}`,
+          boxShadow: on ? 'inset 0 0 0 3px var(--surface)' : undefined,
+          background: on ? 'var(--primary)' : 'transparent',
+        }} />
+        <span className="strong" style={{ fontSize: 15 }}>{title}</span>
+      </div>
+      <div className="small muted" style={{ marginTop: 4 }}>{hint}</div>
+    </button>
+  );
+}
+
+function StatusBadge({ saved, count }: { saved: boolean; count: number }) {
+  if (saved) return <span className="badge badge-success" style={{ marginTop: 4 }}>Đã lưu ✓</span>;
+  if (count > 0) return <span className="badge badge-info" style={{ marginTop: 4 }}>{count} bài</span>;
+  return <span className="badge badge-neutral" style={{ marginTop: 4 }}>Chưa có bài</span>;
+}
+
+function ContextBar({ className, schedule, duration, sessions, from, to }: {
+  className: string; schedule: string; duration: number; sessions: number; from: string; to: string;
+}) {
+  return (
+    <div className="alert alert-info" style={{ alignItems: 'center' }}>
+      <CalendarDays size={16} aria-hidden="true" style={{ flex: 'none' }} />
+      <span>
+        <b>{className}</b> · {schedule}{duration ? ` · ${duration} phút/buổi` : ''} · áp dụng cho <b>{sessions} buổi</b> từ {dmy(from)} đến {dmy(to)}.
+        Bài của mỗi buổi trong tuần được lặp lại cho mọi tuần.
+      </span>
+    </div>
+  );
+}
+
+/** Hồ sơ học viên — chỉ xem. Muốn đổi mục tiêu/trình độ thì sửa trong hồ sơ. */
+function ProfileCard({ member, sport }: { member: UserResponse; sport: string }) {
+  const p = member.memberProfile;
+  const focus = focusFromGoal(p?.fitnessGoal);
+  return (
+    <section className="card stack" style={{ ['--gap' as string]: '8px', padding: 14, background: 'var(--surface-2)' }} aria-label={`Hồ sơ ${member.fullName}`}>
+      <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+        <span className="eyebrow">Hồ sơ học viên · {member.fullName}</span>
+        <span className="small muted">Chỉ xem · sửa trong hồ sơ học viên</span>
+      </div>
+      <InfoGrid items={[
+        ['Mục tiêu', goalText(p?.fitnessGoal)],
+        ['Trình độ', levelText(p?.experienceLevel)],
+        ...(p?.heightCm || p?.weightKg ? [['Chiều cao · cân nặng', `${p?.heightCm ?? '—'} cm · ${p?.weightKg ?? '—'} kg`] as [string, string]] : []),
+      ]} />
+      <FocusLine focus={focus} reason={`theo mục tiêu ${goalText(p?.fitnessGoal)}`} sport={sport} />
+      {p?.medicalNotes?.trim() && (
+        <div className="alert alert-warn">
+          <AlertTriangle size={16} aria-hidden="true" style={{ flex: 'none' }} />
+          <span><b>Lưu ý sức khoẻ:</b> {p.medicalNotes}</span>
+        </div>
+      )}
+      {!p && <span className="small muted">Học viên chưa khai báo hồ sơ — AI dùng mức Cơ bản, mục tiêu Thể lực chung.</span>}
+    </section>
+  );
+}
+
+function FocusLine({ focus, reason, sport }: { focus: string; reason: string; sport: string }) {
+  return (
+    <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <Target size={15} aria-hidden="true" />
+      <span className="small">
+        <b>Trọng tâm: {FOCUS_LABEL[focus]}</b> <span className="muted">— {reason}, trong phạm vi bộ môn {sport}. Muốn điều chỉnh, ghi vào “Yêu cầu của HLV”.</span>
+      </span>
+    </div>
+  );
+}
+
+/** Soạn giáo án của một đối tượng: hồ sơ (chỉ xem) + bài tập theo từng buổi trong tuần của lớp. */
+function DraftEditor({
+  member, classFocus, classSize = 0, sport, slots, duration, draft, saved, rows, setRows, copySlot, setDescription, extraAction,
+}: {
+  member?: UserResponse;
+  classFocus?: { goal: string; count: number } | null;
+  classSize?: number;
+  sport: string;
+  slots: Slot[];
+  duration: number;
+  draft?: PlanDraft;
+  saved: boolean;
+  rows: (slotKey: string) => ExerciseDraft[];
+  setRows: (slotKey: string, rows: ExerciseDraft[]) => void;
+  copySlot: (slotKey: string) => void;
+  setDescription: (v: string) => void;
+  extraAction?: ReactNode;
+}) {
+  return (
+    <div className="stack" style={{ ['--gap' as string]: '12px', minWidth: 0 }}>
+      {member && <ProfileCard member={member} sport={sport} />}
+      {classFocus !== undefined && (
+        <section className="card" style={{ padding: 14, background: 'var(--surface-2)' }}>
+          <FocusLine
+            focus={focusFromGoal(classFocus?.goal)}
+            reason={classFocus
+              ? `theo mục tiêu phổ biến nhất của lớp (${goalText(classFocus.goal)}, ${classFocus.count}/${classSize} học viên)`
+              : 'lớp chưa có học viên khai báo mục tiêu'}
+            sport={sport} />
+        </section>
+      )}
+
+      {saved && (
+        <div className="alert alert-success"><Check size={16} aria-hidden="true" /><span>Kế hoạch này đã được lưu. Muốn sửa, hãy mở kế hoạch trong danh sách sau khi đóng hộp thoại.</span></div>
+      )}
+
+      <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+        <span className="label" style={{ margin: 0 }}>Bài tập theo buổi trong tuần</span>
+        <div className="row" style={{ ['--gap' as string]: '6px', alignItems: 'center' }}>
+          {draft?.fromAi && <span className="badge badge-lime"><Sparkles size={12} aria-hidden="true" /> AI gợi ý · đã có thể chỉnh</span>}
+          {extraAction}
+        </div>
+      </div>
+
+      {slots.map((s) => {
+        const list = rows(s.key);
+        const minutes = list.reduce((n, e) => n + (Number(e.minutes) || 0), 0);
+        const hasAny = list.some((e) => e.name.trim());
+        return (
+          <section key={s.key} className="card stack" style={{ ['--gap' as string]: '8px', padding: 12 }} aria-label={`${DAY_LABELS[s.day]} ${s.time}`}>
+            <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+              <div className="row" style={{ ['--gap' as string]: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="badge badge-info">{DAY_LABELS[s.day]} · {s.time}</span>
+                <span className="small muted">lặp lại {s.dates.length} buổi ({dmy(s.dates[0])} – {dmy(s.dates[s.dates.length - 1])})</span>
+              </div>
+              <div className="row" style={{ ['--gap' as string]: '6px', alignItems: 'center' }}>
+                {duration > 0 && minutes > 0 && (
+                  <span className={`small ${minutes > duration ? '' : 'muted'}`} style={minutes > duration ? { color: 'var(--danger)' } : undefined}>
+                    {minutes}/{duration} phút{minutes > duration ? ' · vượt thời lượng buổi' : ''}
+                  </span>
+                )}
+                {!saved && hasAny && slots.length > 1 && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => copySlot(s.key)} title="Chép bài của buổi này sang các buổi trống">
+                    <Copy size={14} aria-hidden="true" /> Chép sang buổi trống
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 13.5 }}>
+                <thead>
+                  <tr className="muted small" style={{ textAlign: 'left' }}>
+                    <th style={{ padding: '4px 4px' }}>Bài tập</th>
+                    <th style={{ padding: '4px 4px', width: 76 }}>Hiệp</th>
+                    <th style={{ padding: '4px 4px', width: 76 }}>Lần</th>
+                    <th style={{ padding: '4px 4px', width: 76 }}>Phút</th>
+                    <th style={{ padding: '4px 4px' }}>Ghi chú</th>
+                    <th style={{ width: 36 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((e, i) => {
+                    const patch = (p: Partial<ExerciseDraft>) => setRows(s.key, list.map((x, j) => (j === i ? { ...x, ...p } : x)));
+                    return (
+                      <tr key={i}>
+                        <td style={{ padding: '3px 4px' }}><input className="input" aria-label="Tên bài tập" disabled={saved} value={e.name} placeholder="VD: Squat" onChange={(ev) => patch({ name: ev.target.value })} /></td>
+                        <td style={{ padding: '3px 4px' }}><input className="input" aria-label="Số hiệp" disabled={saved} type="number" min={0} value={e.sets} placeholder="–" onChange={(ev) => patch({ sets: ev.target.value })} /></td>
+                        <td style={{ padding: '3px 4px' }}><input className="input" aria-label="Số lần" disabled={saved} type="number" min={0} value={e.reps} placeholder="–" onChange={(ev) => patch({ reps: ev.target.value })} /></td>
+                        <td style={{ padding: '3px 4px' }}><input className="input" aria-label="Số phút" disabled={saved} type="number" min={0} value={e.minutes} placeholder="–" onChange={(ev) => patch({ minutes: ev.target.value })} /></td>
+                        <td style={{ padding: '3px 4px' }}><input className="input" aria-label="Ghi chú" disabled={saved} value={e.note} onChange={(ev) => patch({ note: ev.target.value })} /></td>
+                        <td style={{ padding: '3px 4px' }}>
+                          <button type="button" className="icon-btn" aria-label="Xoá bài tập" disabled={saved || list.length === 1}
+                            onClick={() => setRows(s.key, list.filter((_, j) => j !== i))}><Trash2 size={15} /></button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!saved && (
+              <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setRows(s.key, [...list, emptyExercise()])}>
+                <Plus size={14} aria-hidden="true" /> Thêm bài
+              </button>
+            )}
+          </section>
+        );
+      })}
+
+      <div className="field">
+        <label className="label" htmlFor={`wp-desc-${member?.userId ?? 'class'}`}>Mô tả / nhận xét <span className="muted" style={{ fontWeight: 400 }}>(học viên đọc được)</span></label>
+        <textarea id={`wp-desc-${member?.userId ?? 'class'}`} className="input" disabled={saved}
+          style={{ height: 'auto', minHeight: 56, paddingTop: 10, paddingBottom: 10 }}
+          value={draft?.description ?? ''} onChange={(e) => setDescription(e.target.value)}
+          placeholder="VD: Tập trung kỹ thuật thở, tăng dần cường độ sau 2 tuần." />
+      </div>
+    </div>
   );
 }

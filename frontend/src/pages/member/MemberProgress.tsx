@@ -5,7 +5,7 @@ import { CalendarCheck2, Dumbbell, Flame, Percent, Star } from 'lucide-react';
 import { bookingsApi, coachApi } from '../../api/endpoints';
 import type { Booking, SessionResultResponse, WorkoutPlanResponse, WorkoutPlanStatus } from '../../api/types';
 import { ErrorBox, Skeleton, SkeletonRows } from '../../components/ui';
-import { exerciseMeta, groupExercisesByDay } from '../../components/WorkoutSchedule';
+import { exerciseMeta, groupExercisesWeekly } from '../../components/WorkoutSchedule';
 import { Avatar, EmptyState, PageHeader, SectionHead, SportTag, Stars, StatCard, StateBadge, bookingState, sportKey, sportShort } from '../../components/kit';
 import { addDays, dmy, dow, hm, startOfWeek } from '../../lib/format';
 
@@ -243,12 +243,15 @@ function PlanCard({ p }: { p: WorkoutPlanResponse }) {
       <div className="row-between">
         <div>
           <h3 className="card-title">{p.title}</h3>
-          <span className="small muted">{p.startDate ? dmy(p.startDate) : 'Chưa đặt ngày'} – {p.endDate ? dmy(p.endDate) : 'chưa đặt ngày'}</span>
+          <span className="small muted">
+            {p.memberId == null ? 'Giáo án chung của lớp · ' : 'Giáo án riêng · '}
+            {p.startDate ? `${dmy(p.startDate)} – ${p.endDate ? dmy(p.endDate) : '…'}` : 'Chưa đặt ngày'}
+          </span>
         </div>
         <span className={`badge badge-${tone}`}>{label}</span>
       </div>
       {p.description && <p className="muted" style={{ margin: 0 }}>{p.description}</p>}
-      {groupExercisesByDay(p.exercises).map((g) => (
+      {groupExercisesWeekly(p.exercises).map((g) => (
         <div key={g.key} className="stack" style={{ ['--gap' as string]: '6px' }}>
           <span className="eyebrow">{g.label}</span>
           {g.note && <span className="small" style={{ color: 'var(--warn)' }}>Ghi chú: {g.note}</span>}

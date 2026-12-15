@@ -295,7 +295,7 @@ export const aiApi = {
   recommendForMember: (body: { memberId: number; daysPerWeek?: number; focus?: string; goal?: string; level?: string; notes?: string }) =>
     api<AiWorkoutRecommendationResponse>('/ai/workout-recommendation', { method: 'POST', body }),
   /** Flow 5 — HLV xin gợi ý kế hoạch tập cho CẢ LỚP. */
-  recommendForClass: (body: { classId: number; daysPerWeek?: number; focus?: string; notes?: string }) =>
+  recommendForClass: (body: { classId: number; memberIds?: number[]; shared?: boolean; focus?: string; notes?: string }) =>
     api<AiClassRecommendationResponse>('/ai/class-workout-recommendation', { method: 'POST', body }),
   /** Flow 5 — Hội viên tự xin gợi ý. */
   recommendForSelf: (q: { daysPerWeek?: number; focus?: string; goal?: string; level?: string } = {}) =>

@@ -27,6 +27,20 @@ public sealed class WorkoutPlanService(
         catch { return []; }
     }
 
+    /// <summary>Kiểm tra khoảng ngày và danh sách bài tập; trả về thông báo lỗi hoặc null nếu hợp lệ.</summary>
+    private static string? ValidatePlanContent(DateOnly? start, DateOnly? end, IReadOnlyList<WorkoutPlanExerciseDto>? exercises)
+    {
+        if (start is { } s && end is { } e && e < s)
+            return "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.";
+        if (exercises is null || exercises.Count == 0)
+            return "Kế hoạch cần có ít nhất một bài tập.";
+        if (exercises.Any(x => string.IsNullOrWhiteSpace(x.ExerciseName)))
+            return "Tên bài tập không được để trống.";
+        if (exercises.Any(x => x.Sets < 0 || x.Reps < 0 || x.DurationMinutes < 0))
+            return "Số hiệp, số lần và số phút không được âm.";
+        return null;
+    }
+
     private static string SerializeExercises(List<WorkoutPlanExerciseDto>? items) =>
         JsonSerializer.Serialize(items ?? [], JsonOpts);
 
@@ -67,6 +81,9 @@ public sealed class WorkoutPlanService(
             not WorkoutPlanStatus.Completed and not WorkoutPlanStatus.Archived)
             return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(ErrorCodes.ValidationError, "Trạng thái kế hoạch không hợp lệ.");
 
+        if (ValidatePlanContent(request.StartDate, request.EndDate, request.Exercises) is { } contentError)
+            return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(ErrorCodes.ValidationError, contentError);
+
         // HLV chỉ được giao kế hoạch cho lớp mình dạy và học viên trong lớp/buổi mình dạy.
         if (request.ClassId is { } classId)
         {
@@ -86,6 +103,22 @@ public sealed class WorkoutPlanService(
                     request.ClassId is null
                         ? "Có học viên không thuộc lớp bạn phụ trách."
                         : "Có học viên không thuộc lớp đã chọn.");
+        }
+
+        // Không tạo kế hoạch trùng: cùng lớp + cùng học viên (hoặc cả lớp) đã có kế hoạch ACTIVE chồng khoảng ngày.
+        if (status == WorkoutPlanStatus.Active && request.ClassId is { } dupClassId)
+        {
+            var overlapping = await planRepo.GetActiveOverlappingAsync(
+                dupClassId, memberIds, request.StartDate, request.EndDate, ct);
+            if (overlapping.Count > 0)
+            {
+                var first = overlapping[0];
+                return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                    ErrorCodes.Conflict,
+                    memberIds.Count == 0
+                        ? $"Lớp đã có kế hoạch chung đang áp dụng trong khoảng ngày này (\"{first.Title}\"). Hãy sửa kế hoạch đó hoặc lưu trữ nó trước."
+                        : $"{overlapping.Select(p => p.MemberId).Distinct().Count()} học viên đã có kế hoạch đang áp dụng ở lớp này trong khoảng ngày trùng (VD \"{first.Title}\"). Hãy sửa kế hoạch cũ hoặc lưu trữ nó trước.");
+            }
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -139,6 +172,7 @@ public sealed class WorkoutPlanService(
         if (plan.CoachId != coachId)
             return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.Forbidden, "Bạn không có quyền cập nhật kế hoạch này.");
 
+        var wasActive = plan.Status == WorkoutPlanStatus.Active;
         if (!string.IsNullOrWhiteSpace(request.Title)) plan.Title = request.Title.Trim();
         if (request.Description is not null) plan.Description = request.Description.Trim();
         if (!string.IsNullOrWhiteSpace(request.Status))
@@ -151,8 +185,30 @@ public sealed class WorkoutPlanService(
             }
             plan.Status = status;
         }
-        if (request.StartDate.HasValue) plan.StartDate = request.StartDate.Value;
-        if (request.EndDate.HasValue) plan.EndDate = request.EndDate.Value;
+        var newStart = request.StartDate ?? plan.StartDate;
+        var newEnd = request.EndDate ?? plan.EndDate;
+        // Chỉ kiểm tra phần được gửi lên, để vẫn lưu trữ/đổi trạng thái được kế hoạch cũ có dữ liệu chưa chuẩn.
+        if ((request.StartDate.HasValue || request.EndDate.HasValue) && newStart is { } ns && newEnd is { } ne && ne < ns)
+            return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.ValidationError, "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.");
+        if (request.Exercises is not null && ValidatePlanContent(null, null, request.Exercises) is { } contentError)
+            return ServiceResult<WorkoutPlanResponse>.Failure(ErrorCodes.ValidationError, contentError);
+
+        // Kích hoạt lại / dời ngày kế hoạch đang áp dụng: không được chồng lên kế hoạch ACTIVE khác của cùng đối tượng.
+        var datesChanged = request.StartDate.HasValue || request.EndDate.HasValue;
+        if (plan.Status == WorkoutPlanStatus.Active && plan.ClassId is { } classId && (!wasActive || datesChanged))
+        {
+            var others = (await planRepo.GetActiveOverlappingAsync(
+                    classId, plan.MemberId is { } mid ? [mid] : [], newStart, newEnd, ct))
+                .Where(p => p.Id != plan.Id)
+                .ToList();
+            if (others.Count > 0)
+                return ServiceResult<WorkoutPlanResponse>.Failure(
+                    ErrorCodes.Conflict,
+                    $"Đã có kế hoạch đang áp dụng cho {(plan.MemberId is null ? "cả lớp" : "học viên này")} trong khoảng ngày trùng (\"{others[0].Title}\"). Hãy lưu trữ kế hoạch đó trước.");
+        }
+
+        plan.StartDate = newStart;
+        plan.EndDate = newEnd;
         if (request.Exercises is not null) plan.Exercises = SerializeExercises(request.Exercises);
 
         plan.UpdatedAt = DateTimeOffset.UtcNow;
@@ -171,7 +227,9 @@ public sealed class WorkoutPlanService(
     public async Task<ServiceResult<IReadOnlyList<WorkoutPlanResponse>>> GetVisibleToMemberAsync(
         long memberId, CancellationToken ct = default)
     {
-        var plans = await planRepo.GetByMemberAsync(memberId, ct);
+        // Gồm cả giáo án chung của các lớp học viên đang tham gia (MemberId = null).
+        var classIds = await sessionRepo.GetClassIdsForMemberAsync(memberId, ct);
+        var plans = await planRepo.GetForMemberIncludingClassesAsync(memberId, classIds, ct);
         return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Success(plans
             .Where(p => p.Status is not WorkoutPlanStatus.Archived and not WorkoutPlanStatus.Draft)
             .Select(ToResponse)

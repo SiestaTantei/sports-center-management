@@ -7,7 +7,7 @@ import type { WorkoutPlanResponse, WorkoutPlanStatus } from '../../api/types';
 import { dmy } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { CreateWorkoutPlanDialog } from '../../components/WorkoutPlanDialog';
-import { exerciseMeta, groupExercisesByDay } from '../../components/WorkoutSchedule';
+import { exerciseMeta, groupExercisesWeekly, weeklyExerciseCount } from '../../components/WorkoutSchedule';
 
 const planStatusMap: Record<string, [string, string]> = {
   DRAFT: ['Nháp', 'neutral'],
@@ -87,7 +87,7 @@ function PlanCard({ plan, memberNames, classNames }: {
     : plan.classId != null
       ? `Lớp ${classNames.get(plan.classId) ?? `#${plan.classId}`}`
       : '—';
-  const groups = groupExercisesByDay(plan.exercises);
+  const groups = groupExercisesWeekly(plan.exercises);
 
   return (
     <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
@@ -98,7 +98,7 @@ function PlanCard({ plan, memberNames, classNames }: {
             <StatusBadge map={planStatusMap} value={plan.status} />
           </div>
           <div className="small muted" style={{ marginTop: 2 }}>
-            {target} · {plan.exercises.length} bài tập
+            {target} · {weeklyExerciseCount(plan.exercises)} bài/tuần
             {plan.startDate && ` · ${dmy(plan.startDate)} → ${plan.endDate ? dmy(plan.endDate) : '…'}`}
           </div>
         </div>

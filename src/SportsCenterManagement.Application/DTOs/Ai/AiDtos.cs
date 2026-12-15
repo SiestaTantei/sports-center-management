@@ -37,17 +37,30 @@ public sealed class AiExerciseDto
     public string? Note { get; init; }
 }
 
+/// <summary>Một khung buổi cố định của lớp (thứ + giờ bắt đầu, giờ Việt Nam).</summary>
+public sealed class AiScheduleSlotDto
+{
+    public string DayOfWeek { get; init; } = default!;   // MON | TUE | ...
+    public TimeOnly StartTime { get; init; }
+}
+
 /// <summary>Yêu cầu gợi ý kế hoạch cho CẢ LỚP (HLV).</summary>
 public sealed class AiClassRecommendationRequest
 {
     [Range(1, int.MaxValue)]
     public int ClassId { get; init; }
 
+    /// <summary>Không còn dùng: số buổi/tuần lấy từ lịch thật của lớp.</summary>
     [Range(1, 7)]
     public int DaysPerWeek { get; init; } = 3;
+    /// <summary>Ghi đè trọng tâm (MIXED|STRENGTH|CARDIO|FLEXIBILITY). Bỏ trống = suy ra từ mục tiêu trong hồ sơ.</summary>
     public string? Focus { get; init; }
     /// <summary>Yêu cầu thêm của HLV (có thể nêu riêng từng học viên, vd "Vy 2 buổi, reps giảm 20%").</summary>
     public string? Notes { get; init; }
+    /// <summary>Chỉ gợi ý cho các học viên này (phải thuộc lớp). Bỏ trống = mọi học viên của lớp.</summary>
+    public List<long>? MemberIds { get; init; }
+    /// <summary>true = một giáo án CHUNG cho cả lớp (trả về 1 phần tử với MemberId = 0).</summary>
+    public bool Shared { get; init; }
 }
 
 /// <summary>Thông tin một học viên trong lớp (để HLV cân nhắc khi lên kế hoạch cả lớp).</summary>
@@ -83,7 +96,12 @@ public sealed class AiClassRecommendationResponse
     public string ClassName { get; init; } = default!;
     public string? Sport { get; init; }
     public string Level { get; init; } = default!;
+    /// <summary>Số thứ trong tuần có buổi học — lấy từ lịch thật của lớp.</summary>
     public int DaysPerWeek { get; init; }
+    /// <summary>Thời lượng mỗi buổi của lớp (phút).</summary>
+    public int DurationMinutes { get; init; }
+    /// <summary>Lịch cố định của lớp (thứ + giờ) mà bài tập đã được xếp vào.</summary>
+    public List<AiScheduleSlotDto> ScheduleSlots { get; init; } = [];
     public string Summary { get; init; } = default!;
     public string Rationale { get; init; } = default!;
     public string Disclaimer { get; init; } = default!;

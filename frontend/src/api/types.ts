@@ -685,7 +685,12 @@ export interface AiClassRecommendationResponse {
   className: string;
   sport?: string | null;
   level: string;
+  /** Số thứ trong tuần có buổi học — lấy từ lịch thật của lớp. */
   daysPerWeek: number;
+  /** Thời lượng mỗi buổi của lớp (phút). */
+  durationMinutes: number;
+  /** Lịch cố định của lớp mà bài tập đã được xếp vào. */
+  scheduleSlots: { dayOfWeek: string; startTime: string }[];
   summary: string;
   rationale: string;
   disclaimer: string;

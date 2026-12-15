@@ -109,6 +109,36 @@ export function groupExercisesByDay(exercises: WorkoutPlanExercise[]): ExerciseD
   });
 }
 
+export interface WeeklyExerciseGroup extends ExerciseDayGroup {
+  /** Số buổi có cùng thứ + giờ + bài tập (gộp thành 1 nhóm). */
+  repeat: number;
+  firstDate?: string | null;
+  lastDate?: string | null;
+}
+
+/**
+ * Gộp các buổi giống hệt nhau (cùng thứ, giờ, ghi chú và danh sách bài) thành 1 nhóm "lặp lại N buổi",
+ * để kế hoạch trải theo tuần hiển thị gọn như giáo án mẫu. Buổi khác biệt (tập bù, đã chỉnh riêng)
+ * vẫn hiện riêng theo ngày.
+ */
+export function groupExercisesWeekly(exercises: WorkoutPlanExercise[]): WeeklyExerciseGroup[] {
+  const merged = new Map<string, WeeklyExerciseGroup>();
+  for (const g of groupExercisesByDay(exercises)) {
+    if (!g.date) { merged.set(g.key, { ...g, repeat: 1 }); continue; }
+    const sig = [g.day, formatTime(g.time), g.note ?? '', JSON.stringify(g.exercises.map((e) =>
+      [e.exerciseName, e.sets ?? null, e.reps ?? null, e.durationMinutes ?? null, e.notes ?? null]))].join('|');
+    const m = merged.get(sig);
+    if (m) { m.repeat++; m.lastDate = g.date; } else merged.set(sig, { ...g, key: sig, repeat: 1, firstDate: g.date, lastDate: g.date });
+  }
+  return [...merged.values()].map((g) => (g.repeat > 1 && g.day
+    ? { ...g, label: `${DAY_LABELS[g.day as WorkoutDayCode]}${g.time ? ` · ${formatTime(g.time)}` : ''} · lặp ${g.repeat} buổi (${dmy(g.firstDate)} – ${dmy(g.lastDate)})` }
+    : g));
+}
+
+/** Số bài trong một tuần mẫu (không đếm lặp lại theo ngày). */
+export const weeklyExerciseCount = (exercises: WorkoutPlanExercise[]) =>
+  groupExercisesWeekly(exercises).reduce((n, g) => n + g.exercises.length, 0);
+
 /** Danh sách lịch tập theo ngày (dùng chung cho HLV xem học viên và học viên xem của mình). */
 export function WorkoutDayList({ days, emptyText }: { days?: WorkoutScheduleDay[]; emptyText?: string }) {
   if (!days || days.length === 0) {
