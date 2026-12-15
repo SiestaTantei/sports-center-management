@@ -256,7 +256,9 @@ public sealed class AiWorkoutService(
         string focus, int days, string? notes, bool avoidMonday)
     {
         var studentDays = info.Reg > 0 ? Math.Clamp(info.Reg, 1, 7) : days;
-        var (ex, _, _) = BuildPlan(info.Goal ?? "GENERAL_FITNESS", info.Level, focus, studentDays, null, notes);
+        var goal = info.Goal ?? "GENERAL_FITNESS";
+        var (ex, _, _) = BuildPlan(goal, info.Level, focus, studentDays, null, notes,
+            [], null, null, ExercisePool(goal, focus));
         return new AiStudentPlanDto
         {
             MemberId = info.MemberId,
