@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'lucide-react';
 import { bookingsApi, membershipApi, usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Subscription, UserResponse } from '../../api/types';
+import type { Subscription, SubscriptionStatus, UserResponse } from '../../api/types';
 import { bookingStatus, dmy, hm, initials, subscriptionStatus } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
@@ -278,6 +278,8 @@ function MemberDetailDialog({
   const [medical, setMedical] = useState(member.memberProfile?.medicalNotes ?? '');
   const [freezeTarget, setFreezeTarget] = useState<Subscription>();
   const [freezeReason, setFreezeReason] = useState('');
+  const [planFilter, setPlanFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | ''>('');
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<number>();
 
   // Chỉ nạp hồ sơ vào form một lần: dữ liệu tự tải lại (realtime / quay lại tab) không ghi đè nội dung đang sửa.
@@ -299,6 +301,12 @@ function MemberDetailDialog({
     queryKey: ['member-subs', member.userId],
     queryFn: () => membershipApi.subscriptions({ memberId: member.userId, pageSize: 10 }),
   });
+  const availablePlans = Array.from(new Map<number, string>(
+    (subs.data?.items ?? []).map((s): [number, string] => [s.planId, s.planName]),
+  ).entries());
+  const filteredSubscriptions = (subs.data?.items ?? []).filter((s) =>
+    (!planFilter || s.planId === Number(planFilter)) && (!statusFilter || s.status === statusFilter),
+  );
 
   const bookings = useQuery({
     queryKey: ['member-bookings', member.userId],
@@ -405,6 +413,24 @@ function MemberDetailDialog({
         {/* 1. DANH SÁCH GÓI TẬP & TRẠNG THÁI */}
         <div className="stack" style={{ ['--gap' as string]: '8px' }}>
           <span className="label">1. Gói tập &amp; Thời hạn sử dụng</span>
+          {!!subs.data?.items.length && (
+            <div className="member-subscription-filters">
+              <label className="field">
+                <span className="small muted">Lọc theo gói tập</span>
+                <select className="select" value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
+                  <option value="">Tất cả gói tập</option>
+                  {availablePlans.map(([planId, planName]) => <option key={planId} value={planId}>{planName}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="small muted">Lọc theo trạng thái</span>
+                <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as SubscriptionStatus | '')}>
+                  <option value="">Tất cả trạng thái</option>
+                  {Object.entries(subscriptionStatus).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           {subs.isLoading ? <SkeletonRows rows={2} />
             : !subs.data?.items.length ? (
               <div className="alert alert-warn">
@@ -413,8 +439,10 @@ function MemberDetailDialog({
                   Đăng ký gói ngay
                 </Link>
               </div>
-            ) : subs.data.items.map((s) => (
-              <div key={s.subscriptionId} className="row-between" style={{ padding: '12px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
+            ) : (
+              filteredSubscriptions.length ? <div className="member-plan-grid">
+                {filteredSubscriptions.map((s) => (
+                  <div key={s.subscriptionId} className="row-between" style={{ padding: '12px 12px', borderRadius: 10, border: '1px solid var(--line)' }}>
                 <div>
                   <div className="row" style={{ ['--gap' as string]: '8px' }}>
                     <span className="strong">{s.planName}</span>
@@ -465,8 +493,10 @@ function MemberDetailDialog({
                     </>
                   )}
                 </div>
-              </div>
-            ))}
+                  </div>
+                ))}
+              </div> : <div className="small muted">Không có gói tập phù hợp với bộ lọc đã chọn.</div>
+            )}
 
           {freezeTarget && (
             <div className="row" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>

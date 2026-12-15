@@ -55,21 +55,39 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
     public async Task<IReadOnlyList<ClassOccupancyRow>> GetClassOccupancyAsync(
         DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.Database.SqlQuery<ClassOccupancyRow>($"""
-            SELECT session_id        AS "SessionId",
-                   class_code        AS "ClassCode",
-                   class_name        AS "ClassName",
-                   sport_name        AS "SportName",
-                   coach_name        AS "CoachName",
-                   room_name         AS "RoomName",
-                   start_time        AS "StartTime",
-                   end_time          AS "EndTime",
-                   session_status    AS "SessionStatus",
-                   enrolled_count    AS "EnrolledCount",
-                   max_capacity      AS "MaxCapacity",
-                   fill_rate_percent AS "FillRatePercent"
-            FROM vw_class_occupancy
-            WHERE DATE(start_time AT TIME ZONE {Tz}) BETWEEN {from} AND {to}
-            ORDER BY start_time
+            SELECT cs.id                    AS "SessionId",
+                   c.code                   AS "ClassCode",
+                   c.name                   AS "ClassName",
+                   s.name                   AS "SportName",
+                   u.full_name              AS "CoachName",
+                   r.name                   AS "RoomName",
+                   cs.start_time            AS "StartTime",
+                   cs.end_time              AS "EndTime",
+                   cs.status                AS "SessionStatus",
+                   cs.enrolled_count        AS "EnrolledCount",
+                   cs.max_capacity          AS "MaxCapacity",
+                   CASE WHEN cs.max_capacity > 0
+                        THEN ROUND((cs.enrolled_count::numeric / cs.max_capacity) * 100, 2)
+                        ELSE 0
+                   END                      AS "FillRatePercent",
+                   COALESCE(attendance.attended_count, 0)::int AS "AttendedCount",
+                   CASE WHEN cs.max_capacity > 0
+                        THEN ROUND((COALESCE(attendance.attended_count, 0)::numeric / cs.max_capacity) * 100, 2)
+                        ELSE 0
+                   END                      AS "AttendanceRatePercent"
+            FROM class_sessions cs
+            JOIN classes c ON c.id = cs.class_id
+            JOIN sports s ON s.id = c.sport_id
+            JOIN users u ON u.id = cs.coach_id
+            JOIN rooms r ON r.id = cs.room_id
+            LEFT JOIN (
+                SELECT session_id, COUNT(*) AS attended_count
+                FROM class_bookings
+                WHERE status = 'ATTENDED'
+                GROUP BY session_id
+            ) attendance ON attendance.session_id = cs.id
+            WHERE DATE(cs.start_time AT TIME ZONE {Tz}) BETWEEN {from} AND {to}
+            ORDER BY cs.start_time
             """).ToListAsync(ct);
 
     public async Task<IReadOnlyList<MembershipOverviewRow>> GetMembershipOverviewAsync(CancellationToken ct = default) =>

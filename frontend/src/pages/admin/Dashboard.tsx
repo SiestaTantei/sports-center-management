@@ -77,20 +77,27 @@ export default function Dashboard() {
 
       <div className="split">
         <section className="main card stack" aria-labelledby="lap-day" style={{ ['--gap' as string]: '16px' }}>
-          <h2 id="lap-day" className="card-title">Tỷ lệ lấp đầy buổi học (±7 ngày)</h2>
+          <h2 id="lap-day" className="card-title">Lấp đầy theo đăng ký &amp; tham dự thực tế (±7 ngày)</h2>
           {occ.isLoading ? <SkeletonRows rows={4} />
             : occ.isError ? <ErrorBox error={occ.error} onRetry={() => occ.refetch()} />
             : !occ.data?.length ? <Empty title="Chưa có buổi học trong khoảng này" />
             : [...occ.data].sort((a, b) => b.fillRatePercent - a.fillRatePercent).slice(0, 8).map((o) => {
-              const pct = Math.round(o.fillRatePercent);
+              const fillPct = Math.round(o.fillRatePercent);
+              const attendanceAvailable = Number.isFinite(o.attendedCount) && Number.isFinite(o.attendanceRatePercent);
+              const attendancePct = attendanceAvailable ? Math.round(o.attendanceRatePercent) : undefined;
               return (
                 <div key={o.sessionId} className="stack" style={{ ['--gap' as string]: '8px' }}>
                   <div className="row-between small" style={{ flexWrap: 'nowrap' }}>
                     <span style={{ minWidth: 0 }}><strong>{o.className}</strong> <span className="muted">· {dow(o.startTime)} {dmy(o.startTime).slice(0, 5)} {hm(o.startTime)}</span>
                       {o.sessionStatus === 'CANCELLED' && <span className="badge badge-danger" style={{ marginLeft: 8 }}>Huỷ</span>}</span>
-                    <span className="strong nowrap mono">{o.enrolledCount}/{o.maxCapacity} · {pct}%</span>
+                    <span className="strong nowrap mono">{o.enrolledCount}/{o.maxCapacity} · {fillPct}%</span>
                   </div>
-                  <div className="bar" style={{ height: 10 }}><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
+                  <div className="bar" style={{ height: 8 }} aria-label={`Lấp đầy theo đăng ký ${fillPct}%`}><span style={{ width: `${Math.min(100, fillPct)}%` }} /></div>
+                  <div className="row-between small">
+                    <span className="muted">Đã điểm danh</span>
+                    <span className="strong nowrap mono">{attendanceAvailable ? `${o.attendedCount}/${o.maxCapacity} · ${attendancePct}%` : 'Chưa có dữ liệu'}</span>
+                  </div>
+                  {attendanceAvailable && <div className="bar" style={{ height: 8 }} aria-label={`Tham dự thực tế ${attendancePct}%`}><span style={{ width: `${Math.min(100, attendancePct!)}%`, background: 'var(--success)' }} /></div>}
                 </div>
               );
             })}

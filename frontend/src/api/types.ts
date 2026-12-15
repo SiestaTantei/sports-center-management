@@ -577,6 +577,7 @@ export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod
 export interface ClassOccupancy {
   sessionId: number; className: string; sportName: string; coachName: string; roomName: string;
   startTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
+  attendedCount: number; attendanceRatePercent: number;
 }
 export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
 

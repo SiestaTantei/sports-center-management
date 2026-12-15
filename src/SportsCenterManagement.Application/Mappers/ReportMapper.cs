@@ -40,6 +40,8 @@ public static class ReportMapper
         EnrolledCount   = r.EnrolledCount,
         MaxCapacity     = r.MaxCapacity,
         FillRatePercent = r.FillRatePercent,
+        AttendedCount   = r.AttendedCount,
+        AttendanceRatePercent = r.AttendanceRatePercent,
     };
 
     public static MembershipOverviewResponse ToResponse(MembershipOverviewRow r) => new()

@@ -242,6 +242,40 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .table.stacked tbody tr:hover td { background: none; }
 .table.stacked td .row > * { min-width: 0; }
 
+/* Giao dịch dạng thẻ: giữ nguyên chiều ngang, giảm chiều cao từng giao dịch. */
+.payment-summary-label { display: none; }
+.payment-summary > div:nth-child(2) { display: none; }
+.table.payments-table.stacked tr {
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding: 8px 12px;
+}
+.table.payments-table.stacked td:nth-child(-n+4) { grid-column: span 5; grid-row: 1; }
+.table.payments-table.stacked td:nth-child(5) { grid-column: 1 / span 5; grid-row: 2; }
+.table.payments-table.stacked td:nth-child(6) { grid-column: 6 / span 5; grid-row: 2; }
+.table.payments-table.stacked td:nth-child(7) { grid-column: 11 / span 5; grid-row: 2; }
+.table.payments-table.stacked td:nth-child(8) { display: none; }
+.table.payments-table.stacked td:nth-child(9) { grid-column: 16 / span 5; grid-row: 2; }
+.table.payments-table.stacked td[data-label]::before {
+  display: block;
+  margin: 0 0 2px;
+  font-size: 10px;
+  line-height: 1.25;
+}
+.table.payments-table.stacked td { font-size: 14px; line-height: 1.25; }
+.table.payments-table.stacked td.payment-amount-status::before { display: none; }
+.table.payments-table.stacked .payment-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.table.payments-table.stacked .payment-summary > div:nth-child(2) { display: block; }
+.table.payments-table.stacked .payment-summary-label { display: block; margin-bottom: 2px; font-size: 10px; font-weight: 700; line-height: 1.25; text-transform: uppercase; color: var(--forest-2); }
+.table.payments-table.stacked td:last-child .row { justify-content: flex-start !important; flex-wrap: wrap !important; gap: 4px !important; }
+.table.payments-table.stacked td:last-child .btn { min-height: 32px; padding: 4px 8px; }
+@media (max-width: 767px) {
+  .table.payments-table.stacked tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table.payments-table.stacked td:nth-child(-n+7) { grid-column: auto; grid-row: auto; }
+  .table.payments-table.stacked td:last-child { grid-column: 1 / -1; grid-row: auto; }
+  .table.payments-table.stacked .payment-summary { grid-template-columns: 1fr; }
+}
+
 /* ── Progress ──────────────────────────────────────────────────────────── */
 .bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
@@ -1013,6 +1047,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .ai-chat-form .input { flex: 1; height: 42px; font-size: 14px; }
 .ai-chat-form .btn { padding: 0 14px; min-width: 46px; }
+.member-subscription-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.member-subscription-filters .field { min-width: 0; gap: 5px; }
+.member-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .member-subscription-filters { grid-template-columns: minmax(0, 1fr); }
+  .member-plan-grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 720px) {
   .ai-fab { right: 16px; bottom: 84px; }
   .ai-chat { right: 0; left: 0; bottom: 0; width: auto; height: 82vh; border-radius: 16px 16px 0 0; }

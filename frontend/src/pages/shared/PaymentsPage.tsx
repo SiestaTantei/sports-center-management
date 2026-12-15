@@ -102,7 +102,7 @@ export default function PaymentsPage() {
           : (
             <>
               <div className="table-wrap">
-                <table className="table">
+                <table className="table payments-table">
                   <thead><tr><th>Thời gian</th><th>Mã</th><th>Hội viên</th><th>Gói</th><th>Phương thức</th><th>Người thu tại quầy</th><th className="num">Số tiền</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
                   <tbody>
                     {q.data.items.map((p) => (
@@ -113,8 +113,19 @@ export default function PaymentsPage() {
                         <td>{p.planName}</td>
                         <td className="nowrap">{methodLabel[p.paymentMethod]}{p.gatewayRef && <div className="small muted">{p.gatewayRef}</div>}</td>
                         <td>{p.recordedByName ?? '—'}</td>
-                        <td className="num strong">{vnd(p.amount)}</td>
-                        <td><StatusBadge map={paymentStatus} value={p.status} /></td>
+                        <td className="payment-amount-status">
+                          <div className="payment-summary">
+                            <div>
+                              <span className="payment-summary-label">Số tiền</span>
+                              <strong>{vnd(p.amount)}</strong>
+                            </div>
+                            <div>
+                              <span className="payment-summary-label">Trạng thái</span>
+                              <StatusBadge map={paymentStatus} value={p.status} />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="payment-status-column"><StatusBadge map={paymentStatus} value={p.status} /></td>
                         <td className="right nowrap">
                           <div className="row" style={{ justifyContent: 'flex-end', ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
                             {p.invoiceId && (
