@@ -37,6 +37,14 @@ public static class AuthenticationExtensions
 
                 options.Events = new JwtBearerEvents
                 {
+                    // WebSocket/SSE của SignalR không gửi được header Authorization ⇒ nhận token qua query.
+                    OnMessageReceived = context =>
+                    {
+                        var token = context.Request.Query["access_token"];
+                        if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                            context.Token = token;
+                        return Task.CompletedTask;
+                    },
                     OnChallenge = context =>
                     {
                         // Trả JSON thay vì HTML khi 401

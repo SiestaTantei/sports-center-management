@@ -115,6 +115,17 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<ClassSession>> GetUpcomingScheduledByClassAsync(
+        int classId, DateTimeOffset fromUtc, CancellationToken ct = default)
+    {
+        var from = fromUtc.ToUniversalTime();
+        return await Set
+            .Include(s => s.Room)
+            .Where(s => s.ClassId == classId && s.Status == SessionStatus.Scheduled && s.StartTime >= from)
+            .OrderBy(s => s.StartTime)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<(int ClassId, DateTimeOffset StartTime)>> GetSessionStartsAsync(
         IReadOnlyCollection<int> classIds,
         DateTimeOffset fromUtc,

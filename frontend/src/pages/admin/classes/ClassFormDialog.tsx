@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ArrowRightLeft } from 'lucide-react';
 import { catalogApi } from '../../../api/endpoints';
 import { errorMessage } from '../../../api/client';
-import type { ClassItem, ClassLevel, ClassUpsertRequest, Room } from '../../../api/types';
-import { levelLabel } from '../../../lib/format';
+import type { ClassItem, ClassLevel, ClassUpsertRequest, Room, RoomMoveResult } from '../../../api/types';
+import { dmy, dow, hm, levelLabel, toDateOnly } from '../../../lib/format';
 import { suggestClassCode } from '../../../lib/scheduling';
-import { Dialog, Spinner, useToast } from '../../../components/ui';
+import { Dialog, Spinner, useDebounced, useToast } from '../../../components/ui';
 import { QuickAddRoom } from './QuickAddRoom';
 import { coachOptionLabel, useCatalogRefs, useInvalidateSchedule, useRankedCoaches } from './shared';
 
 const LEVELS: ClassLevel[] = ['ALL', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
 const DURATIONS = [45, 60, 90, 120];
+
+const MOVE_TEXT: Record<RoomMoveResult, [string, string]> = {
+  MOVE: ['Chuyển', 'success'],
+  ROOM_CONFLICT: ['Trùng giờ', 'danger'],
+  OVER_CAPACITY: ['Quá sức chứa', 'danger'],
+};
 
 type Form = {
   name: string; code: string; sportId: string; coachId: string; roomId: string;
@@ -49,11 +56,13 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
   const refs = useCatalogRefs();
   const [f, setF] = useState<Form>(() => fromClass(editing));
   const [codeTouched, setCodeTouched] = useState(false);
+  const today = toDateOnly(new Date());
+  const [moveFrom, setMoveFrom] = useState(today);
   const isEdit = !!editing;
 
   // Chỉ nạp lại khi mở hộp thoại / đổi lớp — không reset khi danh sách lớp refetch.
   useEffect(() => {
-    if (open) { setF(fromClass(editing)); setCodeTouched(!!editing); }
+    if (open) { setF(fromClass(editing)); setCodeTouched(!!editing); setMoveFrom(toDateOnly(new Date())); }
   }, [open, editing?.classId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -92,7 +101,24 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
       : room && capacity > room.capacity ? `Phòng ${room.name} chỉ chứa ${room.capacity}.` : '',
     duration: !Number.isInteger(duration) || duration < 1 || duration > 300 ? 'Từ 1 đến 300 phút.' : '',
   }), [f, capacity, duration, room, isEdit]);
-  const valid = Object.values(errors).every((e) => !e);
+
+  // Đổi phòng mặc định của lớp đã có phòng ⇒ các buổi sắp tới (từ ngày áp dụng) chuyển theo.
+  const roomChanged = isEdit && !!editing!.defaultRoomId && !!f.roomId && f.roomId !== String(editing!.defaultRoomId);
+  const moveFromValid = /^\d{4}-\d{2}-\d{2}$/.test(moveFrom) && moveFrom >= today;
+  const previewKey = useDebounced(roomChanged && moveFromValid ? `${f.roomId}|${moveFrom}` : '', 300);
+  const movePreview = useQuery({
+    queryKey: ['room-move-preview', editing?.classId, previewKey],
+    queryFn: () => {
+      const [roomId, from] = previewKey.split('|');
+      return catalogApi.roomMovePreview(editing!.classId, Number(roomId), from);
+    },
+    enabled: open && !!previewKey,
+    retry: false,
+    staleTime: 0,
+  });
+  const preview = roomChanged && previewKey === `${f.roomId}|${moveFrom}` ? movePreview.data : undefined;
+
+  const valid = Object.values(errors).every((e) => !e) && (!roomChanged || moveFromValid);
 
   const m = useMutation({
     mutationFn: (_scheduleAfter: boolean) => {
@@ -110,6 +136,7 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
           defaultCoachId: f.coachId ? Number(f.coachId) : 0,
           defaultRoomId: f.roomId ? Number(f.roomId) : 0,
           status: f.status,
+          ...(roomChanged ? { moveSessionsFrom: moveFrom } : {}),
         });
       }
       return catalogApi.createClass({
@@ -120,7 +147,13 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
       });
     },
     onSuccess: (cls, scheduleAfter) => {
-      toast(isEdit ? `Đã lưu lớp ${cls.name}.` : `Đã tạo lớp ${cls.name}.`);
+      const mv = cls.roomMove;
+      toast(!isEdit ? `Đã tạo lớp ${cls.name}.`
+        : mv && mv.total > 0
+          ? `Đã lưu lớp ${cls.name} · chuyển ${mv.moved} buổi sang ${mv.roomName}`
+            + (mv.skipped ? ` · ${mv.skipped} buổi giữ phòng cũ (trùng giờ / quá sức chứa).` : '.')
+          : `Đã lưu lớp ${cls.name}.`,
+        mv?.skipped ? 'error' : undefined);
       invalidate();
       onSaved(cls, scheduleAfter);
     },
@@ -143,7 +176,8 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
           </button>
         )}
         <button type="submit" form="class-form" className="btn btn-primary" disabled={!valid || m.isPending}>
-          {m.isPending && <Spinner />} {isEdit ? 'Lưu thay đổi' : 'Tạo & xếp lịch ngay'}
+          {m.isPending && <Spinner />}{' '}
+          {!isEdit ? 'Tạo & xếp lịch ngay' : preview?.moved ? `Lưu & chuyển ${preview.moved} buổi` : 'Lưu thay đổi'}
         </button>
       </>}>
       <form id="class-form" className="form-grid" onSubmit={submit(!isEdit)}>
@@ -198,6 +232,54 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
           <QuickAddRoom defaultCapacity={capacity > 0 ? capacity : undefined}
             onCreated={(r) => pickRoom(String(r.roomId), r)} />
         </div>
+
+        {roomChanged && (
+          <div className="field" style={{ gridColumn: '1 / -1' }}>
+            <div className="alert alert-warn" style={{ alignItems: 'flex-start' }}>
+              <ArrowRightLeft size={18} aria-hidden="true" />
+              <div className="stack" style={{ ['--gap' as string]: '8px', flex: 1 }}>
+                <span>
+                  Đổi phòng <strong>{editing!.defaultRoomName ?? 'cũ'}</strong> → <strong>{room?.name}</strong>:
+                  các buổi chưa diễn ra của lớp sẽ chuyển sang phòng mới. Hội viên đã đặt sẽ nhận thông báo.
+                </span>
+                <div className="row" style={{ ['--gap' as string]: '8px' }}>
+                  <label className="label" htmlFor="cf-move-from" style={{ margin: 0 }}>Áp dụng từ ngày</label>
+                  <input id="cf-move-from" className="input" type="date" min={today} value={moveFrom}
+                    style={{ width: 170 }} onChange={(e) => setMoveFrom(e.target.value)} />
+                </div>
+                {!moveFromValid ? (
+                  <span className="field-error">Chọn ngày từ hôm nay trở đi.</span>
+                ) : movePreview.isError ? (
+                  <span className="field-error">{errorMessage(movePreview.error)}</span>
+                ) : !preview ? (
+                  <span className="row small muted"><Spinner label="Đang kiểm tra" /> Đang kiểm tra lịch phòng mới…</span>
+                ) : preview.total === 0 ? (
+                  <span className="small">Không có buổi sắp tới nào cần chuyển — chỉ đổi phòng mặc định.</span>
+                ) : (
+                  <>
+                    <span className="small">
+                      <strong>{preview.moved}</strong> / {preview.total} buổi sẽ chuyển sang {preview.roomName}
+                      {preview.skipped > 0 && <> · <strong>{preview.skipped}</strong> buổi không chuyển được (giữ phòng cũ, xử lý bằng “Sửa buổi”)</>}.
+                    </span>
+                    <details open={preview.skipped > 0}>
+                      <summary className="small" style={{ cursor: 'pointer' }}>Xem {preview.total} buổi</summary>
+                      <ul className="stack" style={{ ['--gap' as string]: '4px', margin: '8px 0 0', padding: 0, listStyle: 'none', maxHeight: 180, overflowY: 'auto' }}>
+                        {preview.items.map((i) => (
+                          <li key={i.sessionId} className="row small" style={{ ['--gap' as string]: '8px' }}>
+                            <span className={`badge badge-${MOVE_TEXT[i.result][1]}`}>{MOVE_TEXT[i.result][0]}</span>
+                            <span className="strong">{dow(i.startTime)} {dmy(i.startTime)} {hm(i.startTime)}–{hm(i.endTime)}</span>
+                            <span className="muted">{i.enrolledCount > 0 ? `${i.enrolledCount} người đã đặt` : 'Chưa ai đặt'}</span>
+                            {i.message && <span className="muted">· {i.message}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="field">
           <label className="label" htmlFor="cf-cap">Sức chứa *</label>

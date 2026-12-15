@@ -22,6 +22,7 @@ public sealed class ReceptionistModuleTests
     private readonly ISupportRequestRepository _supportRepo = Substitute.For<ISupportRequestRepository>();
     private readonly IUserRepository          _userRepo    = Substitute.For<IUserRepository>();
     private readonly IAuditLogRepository      _auditRepo   = Substitute.For<IAuditLogRepository>();
+    private readonly IPaymentRepository       _paymentRepo = Substitute.For<IPaymentRepository>();
 
     public ReceptionistModuleTests()
     {
@@ -136,7 +137,7 @@ public sealed class ReceptionistModuleTests
     [Fact]
     public async Task MembershipService_UnfreezeAsync_ExtendsEndDateByFrozenDays()
     {
-        var sut   = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
         var today = VietnamClock.Today;
         var sub   = new Subscription
         {
@@ -201,7 +202,7 @@ public sealed class ReceptionistModuleTests
     [Fact]
     public async Task MembershipService_CreateSubscription_WhenMemberHasFrozenSub_QueuesAfterFrozenEndDate()
     {
-        var sut    = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var sut    = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
         var member = CreateMember(7);
         var today  = VietnamClock.Today;
         var plan   = new MembershipPlan { Id = 2, Code = "M1", Name = "Gói 30 ngày", DurationDays = 30, Price = 500_000, IsActive = true };
@@ -319,7 +320,7 @@ public sealed class ReceptionistModuleTests
     [Fact]
     public async Task MembershipService_UnfreezeAsync_ShiftsQueuedRenewalByFrozenDays()
     {
-        var sut   = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
         var today = VietnamClock.Today;
         var frozen = new Subscription
         {
@@ -352,7 +353,7 @@ public sealed class ReceptionistModuleTests
     [Fact]
     public async Task MembershipService_SubscribeSelf_WhenMemberHasFrozenSub_QueuesAfterFrozenEndDate()
     {
-        var sut    = new MembershipService(_planRepo, _subRepo, _userRepo, _auditRepo);
+        var sut    = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
         var member = CreateMember(7);
         var today  = VietnamClock.Today;
         var plan   = new MembershipPlan { Id = 2, Code = "M1", Name = "Gói 30 ngày", DurationDays = 30, Price = 500_000, IsActive = true };

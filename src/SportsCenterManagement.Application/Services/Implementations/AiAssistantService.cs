@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Ai;
 using SportsCenterManagement.Application.Services.Interfaces;
@@ -39,7 +40,7 @@ public sealed class AiAssistantService(
             var _ when IsMembership(lower)       => await MembershipAnswer(userId, ct),
             var _ when IsAvailableClasses(lower) => await AvailableClassesAnswer(userId, ct),
             var _ when IsSchedule(lower)         => await ScheduleAnswer(userId, ct),
-            var _ when IsWorkout(lower)          => await WorkoutAnswerAsync(userId, ct),
+            var _ when IsWorkout(lower)          => await WorkoutAnswerAsync(userId, message, request.History, ct),
             var _ when IsCenter(lower)           => CenterAnswer(),
             var _ when IsEscalate(lower)         => EscalateAnswer(),
             _                                    => UnknownAnswer(),
@@ -138,7 +139,9 @@ public sealed class AiAssistantService(
 
     private static bool IsWorkout(string s) =>
         s.Contains("bài tập") || s.Contains("gợi ý") || s.Contains("đề xuất") ||
-        s.Contains("tập luyện") || s.Contains("giảm cân") || s.Contains("tăng cơ");
+        s.Contains("tập luyện") || s.Contains("giảm cân") || s.Contains("tăng cơ") ||
+        s.Contains("cardio") || s.Contains("sức bền") || s.Contains("sức mạnh") ||
+        s.Contains("dẻo dai") || s.Contains("phục hồi") || s.Contains("cường độ");
 
     private static bool IsCenter(string s) =>
         s.Contains("giờ mở") || s.Contains("địa chỉ") || s.Contains("phí") ||
@@ -171,11 +174,25 @@ public sealed class AiAssistantService(
             null, false,
             [Nav("Xem gói tập", "/app/plans", "primary"), Nav("Xem lịch lớp", "/app/schedule")]);
 
-    private async Task<Reply> WorkoutAnswerAsync(long memberId, CancellationToken ct)
+    private async Task<Reply> WorkoutAnswerAsync(
+        long memberId, string message, IReadOnlyList<AiChatTurn>? history, CancellationToken ct)
     {
-        // Flow 6 dùng lại Flow 5: tạo kế hoạch tập thật cho hội viên thay vì đá sang trang HLV.
+        // Nhu cầu nêu trong câu hỏi hiện tại được ưu tiên; câu nối tiếp kế thừa mục tiêu từ lượt hội viên gần nhất.
+        var goal = ResolveWorkoutValue(message, history, ResolveGoalFromText);
+        var focus = ResolveWorkoutValue(message, history, ResolveFocusFromText);
+        var level = ResolveWorkoutValue(message, history, ResolveLevelFromText);
+        var days = ResolveDaysPerWeek(message, history) ?? 3;
+
+        // Flow 6 dùng cùng bộ sinh kế hoạch cá nhân hóa của Flow 5.
         var rec = await workoutService.RecommendForSelfAsync(
-            memberId, new AiWorkoutRecommendationRequest { DaysPerWeek = 3 }, ct);
+            memberId, new AiWorkoutRecommendationRequest
+            {
+                Goal = goal,
+                Focus = focus,
+                Level = level,
+                DaysPerWeek = days,
+                Notes = message,
+            }, ct);
 
         if (!rec.IsSuccess || rec.Data is null)
             return new("WORKOUT",
@@ -211,10 +228,66 @@ public sealed class AiAssistantService(
                 sb.AppendLine($"   - {e.ExerciseName}{(meta.Length > 0 ? $" — {meta}" : "")}{note}");
             }
         }
+        if (!string.IsNullOrWhiteSpace(r.Rationale))
+            sb.AppendLine().AppendLine($"Vì sao phù hợp: {r.Rationale}");
         sb.AppendLine().Append("Muốn đổi mục tiêu hoặc số buổi/tuần thì cứ nói với tôi nhé.");
 
         return new("WORKOUT", sb.ToString().TrimEnd(), null, false,
             [Nav("Xem tiến độ tập", "/app/progress", "primary"), Nav("Xem lịch lớp", "/app/schedule")]);
+    }
+
+    private static string? ResolveWorkoutValue(
+        string currentMessage, IReadOnlyList<AiChatTurn>? history, Func<string, string?> resolver)
+    {
+        var value = resolver(currentMessage.ToLowerInvariant());
+        if (value is not null) return value;
+        return history?.Where(turn => turn.Role.Equals("user", StringComparison.OrdinalIgnoreCase))
+            .TakeLast(6)
+            .Reverse()
+            .Select(turn => resolver(turn.Content.ToLowerInvariant()))
+            .FirstOrDefault(resolved => resolved is not null);
+    }
+
+    private static string? ResolveGoalFromText(string text)
+    {
+        if (text.Contains("giảm cân") || text.Contains("đốt mỡ") || text.Contains("weight loss")) return "WEIGHT_LOSS";
+        if (text.Contains("tăng cơ") || text.Contains("muscle gain")) return "MUSCLE_GAIN";
+        if (text.Contains("sức bền") || text.Contains("endurance")) return "ENDURANCE";
+        if (text.Contains("dẻo dai") || text.Contains("linh hoạt") || text.Contains("flexibility")) return "FLEXIBILITY";
+        if (text.Contains("phục hồi") || text.Contains("rehab")) return "REHAB";
+        if (text.Contains("sức mạnh") || text.Contains("strength")) return "STRENGTH";
+        if (text.Contains("thể lực chung") || text.Contains("general fitness")) return "GENERAL_FITNESS";
+        return null;
+    }
+
+    private static string? ResolveFocusFromText(string text)
+    {
+        if (text.Contains("cardio") || text.Contains("tim mạch")) return "CARDIO";
+        if (text.Contains("sức mạnh") || text.Contains("tạ")) return "STRENGTH";
+        if (text.Contains("dẻo dai") || text.Contains("giãn cơ") || text.Contains("yoga")) return "FLEXIBILITY";
+        if (text.Contains("thăng bằng") || text.Contains("balance")) return "BALANCE";
+        return null;
+    }
+
+    private static string? ResolveLevelFromText(string text)
+    {
+        if (text.Contains("mới bắt đầu") || text.Contains("beginner")) return "BEGINNER";
+        if (text.Contains("trung cấp") || text.Contains("intermediate")) return "INTERMEDIATE";
+        if (text.Contains("nâng cao") || text.Contains("advanced")) return "ADVANCED";
+        return null;
+    }
+
+    private static int? ResolveDaysPerWeek(string currentMessage, IReadOnlyList<AiChatTurn>? history)
+    {
+        var messages = new[] { currentMessage }
+            .Concat(history?.Where(turn => turn.Role.Equals("user", StringComparison.OrdinalIgnoreCase))
+                .TakeLast(6).Reverse().Select(turn => turn.Content) ?? []);
+        foreach (var message in messages)
+        {
+            var match = Regex.Match(message, @"\b([1-7])\s*(?:buổi|ngày)(?:\s*/\s*tuần)?\b", RegexOptions.IgnoreCase);
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var days)) return days;
+        }
+        return null;
     }
 
     private static string GoalText(string goal) => goal switch
@@ -224,6 +297,7 @@ public sealed class AiAssistantService(
         "STRENGTH" => "tăng sức mạnh",
         "ENDURANCE" => "tăng sức bền",
         "FLEXIBILITY" => "dẻo dai",
+        "REHAB" => "phục hồi vận động",
         _ => "thể lực tổng hợp",
     };
 

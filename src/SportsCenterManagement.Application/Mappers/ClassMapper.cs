@@ -33,6 +33,7 @@ public static class ClassMapper
         ClassId       = session.ClassId,
         ClassCode     = session.Class?.Code ?? string.Empty,
         ClassName     = session.Class?.Name ?? string.Empty,
+        ClassLevel    = session.Class?.Level ?? string.Empty,
         SportId       = session.Class?.SportId ?? 0,
         SportName     = session.Class?.Sport?.Name ?? string.Empty,
         CoachId       = session.CoachId,

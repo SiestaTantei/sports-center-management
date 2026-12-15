@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'lucide-react';
@@ -280,8 +280,11 @@ function MemberDetailDialog({
   const [freezeReason, setFreezeReason] = useState('');
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<number>();
 
+  // Chỉ nạp hồ sơ vào form một lần: dữ liệu tự tải lại (realtime / quay lại tab) không ghi đè nội dung đang sửa.
+  const formLoadedRef = useRef(false);
   useEffect(() => {
-    if (!detail.data) return;
+    if (!detail.data || formLoadedRef.current) return;
+    formLoadedRef.current = true;
     const u = detail.data;
     setFullName(u.fullName);
     setEmail(u.email ?? '');

@@ -13,6 +13,7 @@ public interface IClassService
     Task<ServiceResult<ClassResponse>> GetClassByIdAsync(int classId, CancellationToken ct = default);
     Task<ServiceResult<ClassResponse>> CreateClassAsync(CreateClassRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<ClassResponse>> UpdateClassAsync(int classId, UpdateClassRequest request, long actorId, CancellationToken ct = default);
+    Task<ServiceResult<RoomMoveResponse>> PreviewRoomMoveAsync(int classId, int roomId, DateOnly? fromDate, CancellationToken ct = default);
     Task<ServiceResult> DeactivateClassAsync(int classId, long actorId, CancellationToken ct = default);
     Task<ServiceResult> DeleteClassPermanentlyAsync(int classId, long actorId, CancellationToken ct = default);
 

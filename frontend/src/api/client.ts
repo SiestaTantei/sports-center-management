@@ -68,6 +68,31 @@ async function tryRefresh(): Promise<boolean> {
   return refreshing;
 }
 
+/** Thời điểm hết hạn (ms) đọc từ JWT; không đọc được ⇒ null. */
+function tokenExpiry(token: string): number | null {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Access token còn hạn (tự refresh nếu còn < 30 giây) — cho kết nối SignalR,
+ * vốn không đi qua api() nên không được tự refresh khi gặp 401.
+ */
+export async function freshAccessToken(): Promise<string | undefined> {
+  const token = authStore.get()?.accessToken;
+  if (!token) return undefined;
+  const exp = tokenExpiry(token);
+  if (exp != null && exp - Date.now() < 30_000) {
+    if (!(await tryRefresh())) return undefined;
+    return authStore.get()?.accessToken;
+  }
+  return token;
+}
+
 export async function api<T>(path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, query, auth = true } = opts;
   const headers: Record<string, string> = { Accept: 'application/json' };

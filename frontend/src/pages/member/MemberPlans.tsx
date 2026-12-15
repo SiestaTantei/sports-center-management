@@ -307,10 +307,26 @@ function CurrentPlan({ s }: { s: Subscription }) {
   );
 }
 
+/**
+ * Quyền lợi trên thẻ gói: ưu tiên danh sách quản lý nhập; gói chưa nhập thì dùng phần Mô tả,
+ * chưa có cả mô tả thì tự ghi từ dữ liệu thật của gói ⇒ thẻ không bao giờ trống.
+ */
+function planBenefits(plan: Plan): string[] {
+  const listed = parseBenefits(plan.benefits).slice(0, 4);
+  if (listed.length) return listed;
+  if (plan.description?.trim()) return [plan.description.trim()];
+  return [
+    plan.maxClasses
+      ? `Tối đa ${plan.maxClasses} buổi lớp nhóm trong ${plan.durationDays} ngày`
+      : `Đặt lớp không giới hạn số buổi trong ${plan.durationDays} ngày`,
+    'Tham gia tất cả bộ môn của trung tâm',
+  ];
+}
+
 function PlanOption({ plan, checked, current, saving, best, disabled, onPick }: {
   plan: Plan; checked: boolean; current: boolean; saving?: number; best: boolean; disabled: boolean; onPick: () => void;
 }) {
-  const benefits = parseBenefits(plan.benefits).slice(0, 4);
+  const benefits = planBenefits(plan);
   const m = months(plan);
   return (
     <button type="button" role="radio" aria-checked={checked} disabled={disabled} onClick={onPick} className="plan-opt">

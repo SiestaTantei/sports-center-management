@@ -6,6 +6,7 @@ public sealed class ClassSessionResponse
     public int ClassId { get; init; }
     public string ClassCode { get; init; } = string.Empty;
     public string ClassName { get; init; } = default!;
+    public string ClassLevel { get; init; } = string.Empty;
     public int SportId { get; init; }
     public string SportName { get; init; } = default!;
     public long CoachId { get; init; }

@@ -188,6 +188,7 @@ public sealed class ClassService(
         }
 
         var targetCapacity = request.DefaultCapacity ?? cls.DefaultCapacity;
+        Room? movedToRoom = null;   // phòng mặc định mới (khác phòng cũ) ⇒ chuyển luôn các buổi sắp tới
 
         if (request.DefaultRoomId.HasValue)
         {
@@ -210,6 +211,8 @@ public sealed class ClassService(
                         ErrorCodes.CapacityExceeded,
                         $"Sức chứa mặc định ({targetCapacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
 
+                // Chỉ khi lớp đã có phòng mặc định: lớp chưa có phòng thì các buổi được chọn phòng riêng, giữ nguyên.
+                if (cls.DefaultRoomId.HasValue && room.Id != cls.DefaultRoomId) movedToRoom = room;
                 cls.DefaultRoomId = room.Id;
                 cls.DefaultRoom   = room;
             }
@@ -241,9 +244,52 @@ public sealed class ClassService(
         if (!string.IsNullOrWhiteSpace(request.Status))
             cls.Status = request.Status.Trim().ToUpperInvariant();
 
+        // Đổi phòng mặc định ⇒ chuyển các buổi chưa diễn ra (từ ngày áp dụng) sang phòng mới,
+        // lưu cùng lúc với lớp; buổi trùng phòng / vượt sức chứa được bỏ qua để xử lý riêng.
+        RoomMoveResponse? roomMove = null;
+        if (movedToRoom is not null)
+        {
+            var fromDate = request.MoveSessionsFrom ?? VietnamClock.Today;
+            if (fromDate < VietnamClock.Today)
+                return ServiceResult<ClassResponse>.Failure(
+                    ErrorCodes.ValidationError, "Ngày áp dụng đổi phòng không được ở quá khứ.");
+
+            var (plan, toMove) = await PlanRoomMoveAsync(cls, movedToRoom, fromDate, dryRun: false, ct);
+            roomMove = plan;
+            var nowMove = DateTimeOffset.UtcNow;
+            foreach (var session in toMove)
+            {
+                var oldRoomName = session.Room?.Name ?? "cũ";
+                session.RoomId      = movedToRoom.Id;
+                session.Room        = movedToRoom;
+                session.MaxCapacity = Math.Min(session.MaxCapacity, movedToRoom.Capacity);
+                session.UpdatedAt   = nowMove;
+                sessionRepo.Update(session);
+
+                if (session.EnrolledCount > 0)
+                {
+                    foreach (var memberId in await bookingRepo.GetBookedMemberIdsAsync(session.Id, ct))
+                        await AddScheduleNotificationAsync(
+                            memberId, actorId,
+                            $"Lịch học thay đổi: {cls.Name}",
+                            $"Buổi {cls.Name} lúc {FormatSlot(session.StartTime, session.EndTime)} bạn đã đặt đổi phòng:\n"
+                                + $"Phòng: {oldRoomName} → {movedToRoom.Name}\nChỗ của bạn vẫn được giữ.",
+                            nowMove, ct);
+                }
+            }
+        }
+
         cls.UpdatedAt = DateTimeOffset.UtcNow;
         classRepo.Update(cls);
-        await classRepo.SaveChangesAsync(ct);
+        try
+        {
+            await classRepo.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is ScheduleConflictException || TryExtractExclusionConflict(ex, out _))
+        {
+            return ServiceResult<ClassResponse>.Failure(ErrorCodes.ScheduleConflict,
+                "Lịch phòng mới vừa thay đổi trong lúc chuyển — vui lòng thử lại.");
+        }
 
         await auditLogRepo.LogAsync(
             actorId:    actorId,
@@ -258,11 +304,84 @@ public sealed class ClassService(
                 cls.DefaultRoomId,
                 cls.DefaultCapacity,
                 cls.Status,
+                MovedSessions   = roomMove?.Items.Where(i => i.Result == "MOVE").Select(i => i.SessionId),
+                SkippedSessions = roomMove?.Items.Where(i => i.Result != "MOVE").Select(i => i.SessionId),
             }),
             ct: ct);
 
-        var loaded = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
-        return ServiceResult<ClassResponse>.Success(await ToResponseAsync(loaded, ct));
+        var loaded   = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
+        var response = await ToResponseAsync(loaded, ct);
+        response.RoomMove = roomMove;
+        return ServiceResult<ClassResponse>.Success(response);
+    }
+
+    public async Task<ServiceResult<RoomMoveResponse>> PreviewRoomMoveAsync(
+        int classId, int roomId, DateOnly? fromDate, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        if (cls is null)
+            return ServiceResult<RoomMoveResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
+
+        var room = await roomRepo.GetByIdAsync(roomId, ct);
+        if (room is null)
+            return ServiceResult<RoomMoveResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập.");
+        if (room.Status != RoomStatus.Active)
+            return ServiceResult<RoomMoveResponse>.Failure(ErrorCodes.RoomInactive, $"Phòng tập '{room.Name}' hiện không ở trạng thái ACTIVE.");
+
+        var from = fromDate ?? VietnamClock.Today;
+        if (from < VietnamClock.Today)
+            return ServiceResult<RoomMoveResponse>.Failure(ErrorCodes.ValidationError, "Ngày áp dụng đổi phòng không được ở quá khứ.");
+
+        var (plan, _) = await PlanRoomMoveAsync(cls, room, from, dryRun: true, ct);
+        return ServiceResult<RoomMoveResponse>.Success(plan);
+    }
+
+    /// <summary>
+    /// Xét các buổi SCHEDULED của lớp từ <paramref name="fromDate"/> (giờ VN, không sớm hơn hiện tại):
+    /// buổi đã ở phòng đích bỏ qua; vượt sức chứa phòng mới hoặc trùng giờ phòng mới ⇒ không chuyển.
+    /// </summary>
+    private async Task<(RoomMoveResponse Plan, List<ClassSession> ToMove)> PlanRoomMoveAsync(
+        Class cls, Room room, DateOnly fromDate, bool dryRun, CancellationToken ct)
+    {
+        var fromUtc = NormalizeToUtc(new DateTimeOffset(fromDate.ToDateTime(TimeOnly.MinValue), VietnamClock.Offset));
+        var nowUtc  = DateTimeOffset.UtcNow;
+        if (fromUtc < nowUtc) fromUtc = nowUtc;
+
+        var sessions = await sessionRepo.GetUpcomingScheduledByClassAsync(cls.Id, fromUtc, ct) ?? [];
+        var items  = new List<RoomMoveItem>();
+        var toMove = new List<ClassSession>();
+        foreach (var s in sessions)
+        {
+            if (s.RoomId == room.Id) continue;
+
+            string result; string? message = null;
+            if (s.EnrolledCount > room.Capacity)
+                (result, message) = ("OVER_CAPACITY", $"Đã có {s.EnrolledCount} người đặt, phòng '{room.Name}' chỉ chứa {room.Capacity}.");
+            else if (await sessionRepo.HasRoomConflictAsync(room.Id, s.StartTime, s.EndTime, s.Id, ct))
+                (result, message) = ("ROOM_CONFLICT", $"Phòng '{room.Name}' đã có buổi khác giờ này.");
+            else
+            {
+                result = "MOVE";
+                toMove.Add(s);
+            }
+            items.Add(new RoomMoveItem
+            {
+                SessionId = s.Id, StartTime = s.StartTime, EndTime = s.EndTime,
+                Result = result, Message = message, EnrolledCount = s.EnrolledCount,
+            });
+        }
+
+        return (new RoomMoveResponse
+        {
+            DryRun   = dryRun,
+            RoomId   = room.Id,
+            RoomName = room.Name,
+            FromDate = fromDate,
+            Total    = items.Count,
+            Moved    = toMove.Count,
+            Skipped  = items.Count - toMove.Count,
+            Items    = items,
+        }, toMove);
     }
 
     // Lịch cố định không nhập tay: suy ra từ các buổi đã xếp để luôn khớp với lịch thật.
@@ -759,8 +878,12 @@ public sealed class ClassService(
         if (cls.Sport is not null && !cls.Sport.IsActive)
             return Fail(ErrorCodes.SportInactive, "Bộ môn của lớp học đang ngừng hoạt động.");
 
-        // 2. Phòng (mặc định của lớp nếu không chọn)
-        var roomId = request.RoomId ?? cls.DefaultRoomId;
+        // 2. Phòng: lớp đã có phòng mặc định thì luôn dùng phòng đó (đổi cho cả lớp ở "Sửa lớp",
+        //    chuyển riêng 1 buổi ở "Sửa buổi"); chỉ lớp chưa có phòng mới được chọn ở đây.
+        if (cls.DefaultRoomId.HasValue && request.RoomId.HasValue && request.RoomId != cls.DefaultRoomId)
+            return Fail(ErrorCodes.ValidationError,
+                "Lớp đã có phòng mặc định — xếp lịch phải dùng phòng của lớp. Muốn đổi phòng, hãy sửa lớp.");
+        var roomId = cls.DefaultRoomId ?? request.RoomId;
         if (roomId is null)
             return Fail(ErrorCodes.ValidationError, "Lớp chưa có phòng mặc định — vui lòng chọn phòng.");
         var room = await roomRepo.GetByIdAsync(roomId.Value, ct);

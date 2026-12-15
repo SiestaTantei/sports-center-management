@@ -22,4 +22,32 @@ public sealed class UpdatePlanRequest
     public decimal? Price { get; init; }
 
     public bool? IsActive { get; init; }
+
+    /// <summary>Null = giữ nguyên; mảng (kể cả rỗng) = thay toàn bộ quyền lợi.</summary>
+    [MaxLength(PlanBenefits.MaxItems)]
+    public List<string>? Benefits { get; init; }
+}
+
+/// <summary>Chuẩn hoá danh sách quyền lợi gói → chuỗi JSON lưu cột benefits (jsonb).</summary>
+public static class PlanBenefits
+{
+    public const int MaxItems  = 6;
+    public const int MaxLength = 100;
+
+    /// <summary>Bỏ dòng trống / trùng, cắt khoảng trắng. Trả null + lỗi nếu có dòng quá dài.</summary>
+    public static (string? Json, string? Error) Normalize(IEnumerable<string>? items)
+    {
+        var list = (items ?? [])
+            .Select(s => (s ?? string.Empty).Trim())
+            .Where(s => s.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (list.Count > MaxItems)
+            return (null, $"Tối đa {MaxItems} quyền lợi.");
+        if (list.FirstOrDefault(s => s.Length > MaxLength) is { } tooLong)
+            return (null, $"Mỗi quyền lợi tối đa {MaxLength} ký tự (\"{tooLong[..30]}…\").");
+
+        return (System.Text.Json.JsonSerializer.Serialize(list), null);
+    }
 }

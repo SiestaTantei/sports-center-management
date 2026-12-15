@@ -125,6 +125,8 @@ export interface CreateMembershipPlanRequest {
   durationDays: number;
   maxClasses?: number | null;
   price: number;
+  /** Quyền lợi hiển thị trên thẻ gói (≤ 6 dòng, mỗi dòng ≤ 100 ký tự). */
+  benefits?: string[];
 }
 
 export interface UpdateMembershipPlanRequest {
@@ -134,6 +136,8 @@ export interface UpdateMembershipPlanRequest {
   maxClasses?: number;
   price?: number;
   isActive?: boolean;
+  /** Bỏ trống = giữ nguyên; mảng (kể cả rỗng) = thay toàn bộ. */
+  benefits?: string[];
 }
 
 export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED';
@@ -192,6 +196,8 @@ export interface Payment {
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
   gatewayRef?: string | null;
+  recordedBy?: number | null;
+  recordedByName?: string | null;
   paidAt?: string | null;
   note?: string | null;
   invoiceId?: number | null;
@@ -208,7 +214,7 @@ export interface Checkout {
   status: PaymentStatus;
   expectedStartDate: string;
   expectedEndDate: string;
-  gateway: 'Mock' | 'VietQr' | string;
+  gateway: 'Mock' | 'VietQr' | 'PayOS' | string;
   payUrl?: string | null;
   qrCodeDataUrl: string;
   bankTransfer?: {
@@ -261,6 +267,8 @@ export interface ClassSession {
   classId: number;
   classCode: string;
   className: string;
+  /** Trình độ của lớp mẫu: BEGINNER | INTERMEDIATE | ADVANCED | ALL. */
+  classLevel?: string;
   sportId: number;
   sportName: string;
   coachId: number;
@@ -295,6 +303,8 @@ export interface ClassItem {
   status: 'ACTIVE' | 'INACTIVE';
   /** Lớp đã từng có buổi học (kể cả đã huỷ) — khi đó không được xoá hẳn. */
   hasSessions?: boolean;
+  /** Chỉ có trong response khi vừa đổi phòng mặc định. */
+  roomMove?: RoomMoveResponse | null;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
@@ -319,6 +329,31 @@ export interface ClassUpsertRequest {
   durationMinutes?: number;
   description?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
+  /** Khi đổi phòng mặc định: chuyển các buổi sắp tới từ ngày này (yyyy-MM-dd, mặc định hôm nay). */
+  moveSessionsFrom?: string;
+}
+
+export type RoomMoveResult = 'MOVE' | 'ROOM_CONFLICT' | 'OVER_CAPACITY';
+
+export interface RoomMoveItem {
+  sessionId: number;
+  startTime: string;
+  endTime: string;
+  result: RoomMoveResult;
+  message?: string | null;
+  enrolledCount: number;
+}
+
+/** Chuyển các buổi sắp tới của lớp sang phòng mặc định mới (xem trước / đã áp dụng). */
+export interface RoomMoveResponse {
+  dryRun: boolean;
+  roomId: number;
+  roomName: string;
+  fromDate: string;
+  total: number;
+  moved: number;
+  skipped: number;
+  items: RoomMoveItem[];
 }
 
 export interface BulkSessionsRequest {

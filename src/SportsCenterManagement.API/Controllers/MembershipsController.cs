@@ -84,6 +84,17 @@ public sealed class MembershipsController(IMembershipService membershipService) 
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    // DELETE /api/v1/memberships/plans/{id} — xóa vĩnh viễn gói (CENTER_MANAGER)
+    [HttpDelete("plans/{id:int}")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeletePlan(int id, CancellationToken ct)
+    {
+        var result = await membershipService.DeletePlanAsync(id, CurrentUserId, ct);
+        return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     // =========================================================================
     // SUBSCRIPTIONS
     // =========================================================================

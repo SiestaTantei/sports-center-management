@@ -50,6 +50,10 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
     Task<IReadOnlyList<int>> GetClassIdsWithSessionsAsync(
         IReadOnlyCollection<int> classIds, CancellationToken ct = default);
 
+    /// <summary>Các buổi SCHEDULED của lớp bắt đầu từ <paramref name="fromUtc"/> (tracked, kèm Room) — dùng khi chuyển phòng cả lớp.</summary>
+    Task<IReadOnlyList<ClassSession>> GetUpcomingScheduledByClassAsync(
+        int classId, DateTimeOffset fromUtc, CancellationToken ct = default);
+
     /// <summary>Giờ bắt đầu các buổi chưa huỷ của các lớp, từ <paramref name="fromUtc"/> trở đi — dùng suy ra lịch cố định.</summary>
     Task<IReadOnlyList<(int ClassId, DateTimeOffset StartTime)>> GetSessionStartsAsync(
         IReadOnlyCollection<int> classIds, DateTimeOffset fromUtc, CancellationToken ct = default);

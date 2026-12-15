@@ -33,13 +33,14 @@ public sealed class BookingsController(IBookingService bookingService, INotifica
         var result = await bookingService.CreateBookingAsync(request, CurrentUserId, CurrentRoleCode, ct);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
         var booking = result.Data!;
+        var start = booking.SessionStartTime.ToOffset(VietnamClock.Offset);
         await notificationService.SendAsync(new CreateNotificationRequest
         {
             RecipientUserId = booking.MemberId,
             Title = "Đặt lớp thành công",
-            Message = $"Bạn đã đặt lớp {booking.ClassName} vào {booking.SessionStartTime:dd/MM/yyyy HH:mm}.",
+            Message = $"Bạn đã đặt lớp {booking.ClassName} vào {start:dd/MM/yyyy HH:mm}.",
             Type = NotificationType.Reminder,
-            RelatedUrl = "/app/progress",
+            RelatedUrl = ScheduleUrl(start),
         }, CurrentUserId, ct);
         return CreatedResult("GetBookingById", new { id = booking.BookingId }, booking);
     }
@@ -136,14 +137,18 @@ public sealed class BookingsController(IBookingService bookingService, INotifica
         var result = await bookingService.CancelBookingAsync(id, request, CurrentUserId, CurrentRoleCode, ct);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
         var booking = result.Data!;
+        var start = booking.SessionStartTime.ToOffset(VietnamClock.Offset);
         await notificationService.SendAsync(new CreateNotificationRequest
         {
             RecipientUserId = booking.MemberId,
             Title = "Đã huỷ đặt lớp",
-            Message = $"Lượt đặt lớp {booking.ClassName} vào {booking.SessionStartTime:dd/MM/yyyy HH:mm} đã được huỷ.",
+            Message = $"Lượt đặt lớp {booking.ClassName} vào {start:dd/MM/yyyy HH:mm} đã được huỷ.",
             Type = NotificationType.Reminder,
-            RelatedUrl = "/app/progress",
+            RelatedUrl = ScheduleUrl(start),
         }, CurrentUserId, ct);
         return OkResult(booking, "Đã huỷ đặt chỗ.");
     }
+
+    /// <summary>Link "Xem" của thông báo: trang Lịch lớp, mở đúng ngày học (giờ VN).</summary>
+    private static string ScheduleUrl(DateTimeOffset vnStart) => $"/app/schedule?date={vnStart:yyyy-MM-dd}";
 }

@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SportsCenterManagement.Application\SportsCenterManagement.Application.csproj" />
     <ProjectReference Include="..\..\src\SportsCenterManagement.Domain\SportsCenterManagement.Domain.csproj" />
+    <ProjectReference Include="..\..\src\SportsCenterManagement.Infrastructure\SportsCenterManagement.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

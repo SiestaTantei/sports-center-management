@@ -17,6 +17,7 @@ public sealed class PaymentResponse
     public string Status { get; init; } = default!;
     public string? GatewayRef { get; init; }
     public long? RecordedBy { get; init; }
+    public string? RecordedByName { get; init; }
     public DateTimeOffset? PaidAt { get; init; }
     public string? Note { get; init; }
     public long? InvoiceId { get; init; }

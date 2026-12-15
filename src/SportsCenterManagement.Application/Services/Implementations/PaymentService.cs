@@ -93,7 +93,7 @@ public sealed class PaymentService(
         if (reusable is not null)
         {
             await tx.CommitAsync(ct);
-            return ServiceResult<CheckoutResponse>.Success(BuildCheckout(reusable, reusable.Subscription, plan, isExisting: true));
+            return await BuildCheckoutAsync(reusable, reusable.Subscription, plan, isExisting: true, ct);
         }
 
         // Các đơn chờ khác (đổi ý chọn gói khác / đơn đã quá hạn) ⇒ huỷ để không treo.
@@ -106,8 +106,8 @@ public sealed class PaymentService(
 
         var (payment, subscription) = await CreatePendingOrderAsync(
             member!.Id, plan, PaymentMethod.OnlineGateway, createdBy: memberId,
-            note: gateway.SupportsSimulation
-                ? "Thanh toán online qua cổng (giả lập)."
+            note: gateway.SupportsSimulation ? "Thanh toán online qua cổng (giả lập)."
+                : gateway.SupportsStatusQuery ? $"Thanh toán qua {gateway.Name} — tự xác nhận khi nhận được tiền."
                 : "Chuyển khoản VietQR — chờ lễ tân đối chiếu sao kê.",
             ct);
 
@@ -116,7 +116,7 @@ public sealed class PaymentService(
             ct: ct);
 
         await tx.CommitAsync(ct);
-        return ServiceResult<CheckoutResponse>.Success(BuildCheckout(payment, subscription, plan, isExisting: false));
+        return await BuildCheckoutAsync(payment, subscription, plan, isExisting: false, ct);
     }
 
     public async Task<ServiceResult<PagedResult<PaymentResponse>>> GetMyPaymentsAsync(
@@ -124,7 +124,7 @@ public sealed class PaymentService(
     {
         var (items, total) = await paymentRepo.GetPagedAsync(memberId, null, null, null, null, page, pageSize, ct);
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
-            PagedResult<PaymentResponse>.From(items.Select(PaymentMapper.ToResponse).ToList(), total, page, pageSize));
+            PagedResult<PaymentResponse>.From(items.Select(payment => PaymentMapper.ToResponse(payment)).ToList(), total, page, pageSize));
     }
 
     // =========================================================================
@@ -229,8 +229,25 @@ public sealed class PaymentService(
         var (items, total) = await paymentRepo.GetPagedAsync(
             query.MemberId, query.Status, query.PaymentMethod, from, to, query.Page, query.PageSize, ct);
 
+        var recorderIds = items
+            .Where(payment => payment.RecordedBy.HasValue)
+            .Select(payment => payment.RecordedBy!.Value)
+            .Distinct()
+            .ToArray();
+        var recorderNames = recorderIds.Length == 0
+            ? new Dictionary<long, string>()
+            : (await userRepo.GetByIdsAsync(recorderIds, ct)).ToDictionary(user => user.Id, user => user.FullName);
+
+        var responses = items.Select(payment =>
+        {
+            string? recorderName = null;
+            if (payment.RecordedBy.HasValue)
+                recorderNames.TryGetValue(payment.RecordedBy.Value, out recorderName);
+            return PaymentMapper.ToResponse(payment, recorderName);
+        }).ToList();
+
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
-            PagedResult<PaymentResponse>.From(items.Select(PaymentMapper.ToResponse).ToList(), total, query.Page, query.PageSize));
+            PagedResult<PaymentResponse>.From(responses, total, query.Page, query.PageSize));
     }
 
     // =========================================================================
@@ -246,7 +263,40 @@ public sealed class PaymentService(
         if (!CanAccess(payment, actorId, actorRole))
             return Fail<PaymentResponse>(ErrorCodes.Forbidden, "Bạn không có quyền xem giao dịch này.");
 
+        // Màn hình QR hỏi trạng thái mỗi 2 giây ⇒ tranh thủ hỏi cổng (payOS) xem đã nhận tiền chưa.
+        if (await TrySyncWithGatewayAsync(payment, ct))
+            payment = (await paymentRepo.GetByIdWithDetailsAsync(paymentId, ct))!;
+
         return ServiceResult<PaymentResponse>.Success(PaymentMapper.ToResponse(payment));
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> LastGatewaySync = new();
+
+    /// <summary>
+    /// Dự phòng cho webhook: hỏi cổng trạng thái đơn PENDING, đã nhận tiền thì xác nhận ngay.
+    /// Nhờ vậy vẫn tự xác nhận khi backend chạy localhost (payOS không gọi webhook tới được).
+    /// Mỗi đơn hỏi tối đa 1 lần / 4 giây để không dội API của cổng.
+    /// </summary>
+    private async Task<bool> TrySyncWithGatewayAsync(Payment payment, CancellationToken ct)
+    {
+        if (!gateway.SupportsStatusQuery || payment.Status != PaymentStatus.Pending
+            || payment.PaymentMethod != PaymentMethod.OnlineGateway || string.IsNullOrEmpty(payment.GatewayRef))
+        {
+            if (payment.GatewayRef is not null) LastGatewaySync.TryRemove(payment.GatewayRef, out _);
+            return false;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (LastGatewaySync.TryGetValue(payment.GatewayRef, out var last) && now - last < TimeSpan.FromSeconds(4)) return false;
+        LastGatewaySync[payment.GatewayRef] = now;
+
+        var status = await gateway.GetStatusAsync(payment.GatewayRef, ct);
+        // Link do chính hệ thống tạo với đúng số tiền của đơn ⇒ cổng báo PAID là đã đủ tiền.
+        if (status is not { IsPaid: true }) return false;
+
+        var result = await ProcessGatewayResultAsync(payment.Id, payment.MemberId, success: true, payment.GatewayRef,
+            $"{gateway.Name}: xác nhận qua tra cứu trạng thái.", ct);
+        return result.IsSuccess;
     }
 
     public async Task<ServiceResult<InvoiceResponse>> GetInvoiceByPaymentAsync(
@@ -343,9 +393,71 @@ public sealed class PaymentService(
         if (found is null)
             return Fail<PaymentResponse>(ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch.");
 
+        return await ProcessGatewayResultAsync(found.Id, found.MemberId, request.Result == "SUCCESS",
+            request.GatewayRef, extraNote: null, ct);
+    }
+
+    /// <summary>
+    /// Webhook payOS: kiểm chữ ký object "data", tìm đơn theo orderCode, đủ tiền ⇒ PAID.
+    /// Trả Success(false) cho webhook hợp lệ nhưng không áp dụng được (VD webhook thử orderCode 123)
+    /// để controller vẫn trả 2xx — payOS cần 2xx khi xác nhận URL webhook.
+    /// </summary>
+    public async Task<ServiceResult<bool>> HandlePayOsWebhookAsync(JsonElement body, CancellationToken ct = default)
+    {
+        if (body.ValueKind != JsonValueKind.Object
+            || !body.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
+            || !body.TryGetProperty("signature", out var sig) || sig.ValueKind != JsonValueKind.String
+            || !gateway.VerifyWebhook(data, sig.GetString()!))
+            return Fail<bool>(ErrorCodes.GatewaySignatureInvalid, "Chữ ký webhook không hợp lệ.");
+
+        if (Str(data, "code") != "00"
+            || !data.TryGetProperty("orderCode", out var oc) || !oc.TryGetInt64(out var orderCode))
+            return ServiceResult<bool>.Success(false);
+
+        var gatewayRef = PayOsOrderCode.ToGatewayRef(orderCode);
+        var found = await paymentRepo.GetByIdAsync(PayOsOrderCode.ToPaymentId(orderCode), ct);
+
+        // Link phải do CHÍNH database này tạo: payments.gateway_ref đã lưu đúng orderCode này.
+        // Dùng chung 1 kênh payOS nhưng khác database (máy khác / Docker riêng) thì cùng Id payment
+        // có thể là đơn khác hẳn ⇒ bỏ qua, không kích hoạt nhầm và không ghi gì vào DB này.
+        if (found is null || found.PaymentMethod != PaymentMethod.OnlineGateway || found.GatewayRef != gatewayRef)
+            return ServiceResult<bool>.Success(false);
+
+        var amount    = data.TryGetProperty("amount", out var a) && a.TryGetDecimal(out var v) ? v : 0m;
+        var reference = Str(data, "reference");
+
+        ServiceResult<PaymentResponse>? result = null;
+        if (amount >= found.Amount)
+            result = await ProcessGatewayResultAsync(found.Id, found.MemberId, success: true, gatewayRef,
+                $"payOS: mã GD ngân hàng {reference}.", ct);
+
+        // Tiền đã vào tài khoản nhưng không kích hoạt được (thiếu tiền / đơn đã huỷ / quá hạn)
+        // ⇒ ghi audit để quản lý xử lý tay (kích hoạt hoặc hoàn tiền).
+        if (result is not { IsSuccess: true })
+            await auditLogRepo.LogAsync(null, "PAYOS_PAID_NOT_APPLIED", nameof(Payment), found.Id.ToString(),
+                newValues: JsonSerializer.Serialize(new
+                {
+                    orderCode, amount, expected = found.Amount, reference,
+                    reason = result?.ErrorMessage ?? "Số tiền nhận được nhỏ hơn số tiền đơn.",
+                }),
+                ct: ct);
+
+        return ServiceResult<bool>.Success(result?.IsSuccess == true);
+    }
+
+    private static string? Str(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    /// <summary>
+    /// Lõi xử lý kết quả từ cổng (IPN giả lập / webhook payOS / tra cứu trạng thái).
+    /// Khoá member → payment, idempotent: đơn đã PAID thì trả kết quả hiện tại.
+    /// </summary>
+    private async Task<ServiceResult<PaymentResponse>> ProcessGatewayResultAsync(
+        long paymentId, long memberId, bool success, string gatewayRef, string? extraNote, CancellationToken ct)
+    {
         await using var tx = await unitOfWork.BeginTransactionAsync(ct);
-        await userRepo.GetByIdForUpdateAsync(found.MemberId, ct);
-        var payment = (await paymentRepo.GetByIdForUpdateAsync(found.Id, ct))!;
+        await userRepo.GetByIdForUpdateAsync(memberId, ct);
+        var payment = (await paymentRepo.GetByIdForUpdateAsync(paymentId, ct))!;
 
         // Idempotent: cổng gửi IPN lặp lại ⇒ không xử lý lại, trả kết quả hiện tại.
         if (payment.Status == PaymentStatus.Paid)
@@ -359,15 +471,17 @@ public sealed class PaymentService(
             return Fail<PaymentResponse>(ErrorCodes.PaymentStatusConflict,
                 $"Giao dịch đã ở trạng thái {payment.Status}.");
 
-        if (request.Result == "FAILED")
+        if (!success)
         {
-            await MarkFailedAsync(payment, $"Cổng báo thất bại ({request.GatewayRef}).", null, "ONLINE_PAYMENT_FAILED", ct);
+            await MarkFailedAsync(payment, $"Cổng báo thất bại ({gatewayRef}).", null, "ONLINE_PAYMENT_FAILED", ct);
             await tx.CommitAsync(ct);
             return ServiceResult<PaymentResponse>.Success(
                 PaymentMapper.ToResponse((await paymentRepo.GetByIdWithDetailsAsync(payment.Id, ct))!));
         }
 
-        if (payment.CreatedAt + PendingTimeout < DateTimeOffset.UtcNow)
+        // Cổng giả lập: quá hạn thì không nhận. Cổng thật (payOS) đã thu tiền thật của khách
+        // và chính cổng khoá link khi hết hạn ⇒ còn PENDING thì vẫn kích hoạt.
+        if (gateway.SupportsSimulation && payment.CreatedAt + PendingTimeout < DateTimeOffset.UtcNow)
         {
             await MarkFailedAsync(payment, "Quá hạn thanh toán.", null, "ONLINE_PAYMENT_EXPIRED", ct);
             await tx.CommitAsync(ct);
@@ -375,7 +489,9 @@ public sealed class PaymentService(
                 "Đơn đã quá hạn thanh toán, vui lòng tạo đơn mới.");
         }
 
-        var confirm = await ConfirmPaidAsync(payment, PaymentMethod.OnlineGateway, request.GatewayRef,
+        if (extraNote is not null) payment.Note = AppendNote(payment.Note, extraNote);
+
+        var confirm = await ConfirmPaidAsync(payment, PaymentMethod.OnlineGateway, gatewayRef,
             recordedBy: null, "ONLINE_PAYMENT_CONFIRMED", ct);
         if (!confirm.IsSuccess)
             return Fail<PaymentResponse>(confirm.ErrorCode!, confirm.ErrorMessage!);
@@ -442,6 +558,15 @@ public sealed class PaymentService(
         {
             var found = await paymentRepo.GetByIdAsync(id, ct);
             if (found is null) continue;
+
+            // Cổng thật (payOS): hỏi lần cuối trước khi huỷ — webhook có thể bị lỡ.
+            if (gateway.SupportsStatusQuery && found.GatewayRef is { } gref
+                && (await gateway.GetStatusAsync(gref, ct))?.IsPaid == true)
+            {
+                await ProcessGatewayResultAsync(found.Id, found.MemberId, success: true, gref,
+                    $"{gateway.Name}: xác nhận khi dọn đơn quá hạn.", ct);
+                continue;
+            }
 
             await using var tx = await unitOfWork.BeginTransactionAsync(ct);
             await userRepo.GetByIdForUpdateAsync(found.MemberId, ct);
@@ -587,6 +712,10 @@ public sealed class PaymentService(
             oldValues: JsonSerializer.Serialize(new { Status = PaymentStatus.Pending }),
             newValues: JsonSerializer.Serialize(new { payment.Status, Reason = reason }),
             ct: ct);
+
+        // Khoá link phía cổng (payOS) để khách không chuyển tiền vào đơn đã huỷ. Mock/VietQR: không làm gì.
+        if (payment.GatewayRef is { } gatewayRef)
+            await gateway.CancelAsync(gatewayRef, reason, ct);
     }
 
     /// <summary>Tạo subscription PENDING_PAYMENT + payment PENDING (ngày là dự kiến, tính lại khi PAID).</summary>
@@ -654,12 +783,34 @@ public sealed class PaymentService(
         return (start, start.AddDays(plan.DurationDays - 1), latest?.Id);
     }
 
-    private CheckoutResponse BuildCheckout(Payment payment, Subscription sub, MembershipPlan plan, bool isExisting)
+    private async Task<ServiceResult<CheckoutResponse>> BuildCheckoutAsync(
+        Payment payment, Subscription sub, MembershipPlan plan, bool isExisting, CancellationToken ct)
     {
-        var checkout = gateway.CreateCheckout(payment.PaymentCode, payment.Amount,
-            $"Thanh toan {plan.Code} - {payment.PaymentCode}");
+        GatewayCheckout checkout;
+        try
+        {
+            checkout = await gateway.CreateCheckoutAsync(new GatewayCheckoutRequest(
+                payment.Id, payment.PaymentCode, payment.Amount,
+                $"Thanh toan {plan.Code} - {payment.PaymentCode}",
+                payment.CreatedAt + PendingTimeout), ct);
+        }
+        catch (Exception ex) when (ex is PaymentGatewayException or HttpRequestException or TaskCanceledException)
+        {
+            return Fail<CheckoutResponse>(ErrorCodes.GatewayError,
+                $"Không tạo được mã thanh toán, vui lòng thử lại. ({ex.Message})");
+        }
 
-        return new CheckoutResponse
+        // Cổng thật trả mã link mới ⇒ lưu lại để tra cứu / huỷ; link cũ (khi mở lại đơn) thì huỷ đi.
+        if (checkout.GatewayRef is { } newRef && newRef != payment.GatewayRef)
+        {
+            var oldRef = payment.GatewayRef;
+            payment.GatewayRef = newRef;
+            payment.UpdatedAt  = DateTimeOffset.UtcNow;
+            await unitOfWork.SaveChangesAsync(ct);
+            if (oldRef is not null) await gateway.CancelAsync(oldRef, "Tạo lại mã thanh toán.", ct);
+        }
+
+        return ServiceResult<CheckoutResponse>.Success(new CheckoutResponse
         {
             PaymentId         = payment.Id,
             PaymentCode       = payment.PaymentCode,
@@ -685,7 +836,7 @@ public sealed class PaymentService(
                 : null,
             ExpiresAt         = payment.CreatedAt + PendingTimeout,
             IsExistingOrder   = isExisting,
-        };
+        });
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

@@ -115,6 +115,29 @@ dotnet user-secrets set "Payment:VietQr:AccountName" "<TEN CHU TK IN HOA KHONG D
 Quay lại giả lập: `dotnet user-secrets set "Payment:Gateway" "Mock"`.
 Cấu hình sai (BIN không đủ 6 số, thiếu số TK) ⇒ API dừng ngay khi khởi động kèm thông báo lỗi rõ ràng.
 
+### 4.2. Bật payOS (tiền thật, tự xác nhận — không cần lễ tân)
+
+Đơn được kích hoạt tự động theo 2 đường: **webhook** payOS gọi về khi nhận tiền, và **tra cứu trạng thái**
+mỗi khi màn hình QR của khách hỏi lại (chạy được cả trên localhost, không cần webhook).
+
+Chạy script ở thư mục gốc repo — nhập 3 khoá (lấy ở my.payos.vn → Kênh thanh toán), lưu bằng user-secrets:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-payos.ps1           # nhập khoá + bật payOS
+powershell -ExecutionPolicy Bypass -File .\setup-payos.ps1 -Status   # xem đã cấu hình chưa (không in khoá)
+powershell -ExecutionPolicy Bypass -File .\setup-payos.ps1 -Off      # quay lại Mock
+```
+
+Rồi khởi động lại API. Các giá trị không bí mật (đổi trong `appsettings.json` nếu cần):
+`Payment:PayOs:ReturnUrl`, `CancelUrl` (mặc định `http://localhost:5173/app/plans`), `PendingTimeoutMinutes` (mặc định 15).
+
+- **payOS không có môi trường test** — thử bằng một gói giá thấp; tiền vào tài khoản ngân hàng của chủ tài khoản payOS.
+- **Webhook (tuỳ chọn)**: `POST /api/v1/payments/payos/webhook`, khai báo ở my.payos.vn. Máy cá nhân cần địa chỉ public (VD `ngrok http 5158`).
+- **Dùng chung 1 tài khoản payOS trong nhóm**: chủ tài khoản gửi khoá qua tin nhắn riêng (không gửi nhóm chung, không commit).
+  Một kênh chỉ có 1 webhook URL ⇒ chỉ trỏ về **một** backend (bản deploy / máy demo); các máy khác vẫn tự xác nhận
+  bằng tra cứu trạng thái. Xong đồ án thì tạo lại khoá mới.
+- Tiền vào mà không kích hoạt được đơn (thiếu tiền, đơn đã huỷ) ⇒ ghi nhật ký hệ thống `PAYOS_PAID_NOT_APPLIED` để quản lý xử lý.
+
 Mã BIN một số ngân hàng (NAPAS):
 
 | Ngân hàng | BIN | Ngân hàng | BIN |

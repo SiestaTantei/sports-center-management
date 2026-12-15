@@ -22,4 +22,6 @@ public sealed class ClassResponse
     public bool HasSessions { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+    /// <summary>Kết quả chuyển các buổi sắp tới khi vừa đổi phòng mặc định (chỉ có trong response của PUT).</summary>
+    public RoomMoveResponse? RoomMove { get; set; }
 }

@@ -92,6 +92,22 @@ export const sessionStatus: Record<SessionStatus, [string, Tone]> = {
 export const ATTENDANCE_OPENS_BEFORE_MS = 30 * 60_000;
 export const ATTENDANCE_CLOSES_AFTER_MS = 24 * 3_600_000;
 
+/**
+ * Khung điểm danh (khớp BookingService ở backend): có mặt từ 30 phút trước giờ học,
+ * vắng chỉ sau khi buổi học bắt đầu, khoá sổ 24 giờ sau khi kết thúc.
+ */
+export function attendanceWindow(startTime: string, endTime: string, now = Date.now()) {
+  const start = new Date(startTime).getTime();
+  const end = new Date(endTime).getTime();
+  const closed = now > end + ATTENDANCE_CLOSES_AFTER_MS;
+  return {
+    closed,
+    canCheckIn: !closed && now >= start - ATTENDANCE_OPENS_BEFORE_MS,
+    canNoShow: !closed && now >= start,
+    opensAt: new Date(start - ATTENDANCE_OPENS_BEFORE_MS),
+  };
+}
+
 export const methodLabel: Record<PaymentMethod, string> = {
   CASH: 'Tiền mặt',
   CARD_POS: 'Thẻ POS',
