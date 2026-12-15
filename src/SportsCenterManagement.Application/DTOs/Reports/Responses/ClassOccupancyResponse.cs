@@ -14,4 +14,6 @@ public sealed class ClassOccupancyResponse
     public int EnrolledCount { get; init; }
     public int MaxCapacity { get; init; }
     public decimal FillRatePercent { get; init; }
+    public int AttendedCount { get; init; }
+    public decimal AttendanceRatePercent { get; init; }
 }
