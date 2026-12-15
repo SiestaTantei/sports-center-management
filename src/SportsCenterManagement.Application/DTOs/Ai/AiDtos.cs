@@ -37,6 +37,61 @@ public sealed class AiExerciseDto
     public string? Note { get; init; }
 }
 
+/// <summary>Yêu cầu gợi ý kế hoạch cho CẢ LỚP (HLV).</summary>
+public sealed class AiClassRecommendationRequest
+{
+    [Range(1, int.MaxValue)]
+    public int ClassId { get; init; }
+
+    [Range(1, 7)]
+    public int DaysPerWeek { get; init; } = 3;
+    public string? Focus { get; init; }
+    /// <summary>Yêu cầu thêm của HLV (có thể nêu riêng từng học viên, vd "Vy 2 buổi, reps giảm 20%").</summary>
+    public string? Notes { get; init; }
+}
+
+/// <summary>Thông tin một học viên trong lớp (để HLV cân nhắc khi lên kế hoạch cả lớp).</summary>
+public sealed class AiClassMemberDto
+{
+    public long MemberId { get; init; }
+    public string FullName { get; init; } = default!;
+    /// <summary>Số buổi học viên đã đăng ký trong 7 ngày tới.</summary>
+    public int RegisteredSessions { get; init; }
+    /// <summary>Số kế hoạch riêng HLV đã tạo (ACTIVE/DRAFT) cho học viên này.</summary>
+    public int ExistingPlans { get; init; }
+    /// <summary>Số cặp buổi bị trùng giờ (cảnh báo để HLV xử lý).</summary>
+    public int ConflictCount { get; init; }
+}
+
+/// <summary>Kế hoạch riêng cho MỘT học viên trong lớp, do AI sinh (đã cân nhắc prompt HLV).</summary>
+public sealed class AiStudentPlanDto
+{
+    public long MemberId { get; init; }
+    public string FullName { get; init; } = default!;
+    public int RegisteredSessions { get; init; }
+    public int ExistingPlans { get; init; }
+    public int ConflictCount { get; init; }
+    /// <summary>Lý do/điều chỉnh AI áp dụng riêng cho học viên này (vd "Vy giảm 20% reps").</summary>
+    public string Rationale { get; init; } = default!;
+    public List<AiExerciseDto> Exercises { get; init; } = [];
+}
+
+/// <summary>Gợi ý kế hoạch tập cho cả lớp — kèm kế hoạch riêng từng học viên để HLV chỉnh &amp; lưu.</summary>
+public sealed class AiClassRecommendationResponse
+{
+    public int ClassId { get; init; }
+    public string ClassName { get; init; } = default!;
+    public string? Sport { get; init; }
+    public string Level { get; init; } = default!;
+    public int DaysPerWeek { get; init; }
+    public string Summary { get; init; } = default!;
+    public string Rationale { get; init; } = default!;
+    public string Disclaimer { get; init; } = default!;
+    /// <summary>Kế hoạch riêng từng học viên (đã áp dụng prompt HLV).</summary>
+    public List<AiStudentPlanDto> Students { get; init; } = [];
+    public DateTimeOffset GeneratedAt { get; init; }
+}
+
 /// <summary>Lớp mà học viên đã đăng ký (dùng để HLV tham khảo/auto-fill).</summary>
 public sealed class AiEnrolledClassDto
 {

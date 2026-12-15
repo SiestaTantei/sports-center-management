@@ -42,6 +42,20 @@ public sealed class AiController(
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    /// <summary>HLV yêu cầu AI gợi ý giáo án cho CẢ LỚP (kèm thông tin từng học viên để cân nhắc).</summary>
+    [HttpPost("class-workout-recommendation")]
+    [Authorize(Policy = "RequireStaffOrCoach")]
+    [ProducesResponseType(typeof(AiClassRecommendationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RecommendForClass([FromBody] AiClassRecommendationRequest request, CancellationToken ct)
+    {
+        if (request.ClassId <= 0)
+            return ServiceError(ErrorCodes.ValidationError, "Cần chọn lớp để gợi ý.");
+
+        var result = await aiWorkoutService.RecommendForClassAsync(CurrentUserId, request.ClassId, request, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     /// <summary>Hội viên tự xin AI gợi ý kế hoạch tập cho chính mình.</summary>
     [HttpGet("me/workout-recommendation")]
     [Authorize(Policy = "RequireMember")]

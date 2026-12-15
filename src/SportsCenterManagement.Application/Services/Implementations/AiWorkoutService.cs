@@ -2,6 +2,7 @@ using System.Text.Json;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Ai;
 using SportsCenterManagement.Application.Services.Interfaces;
+using SportsCenterManagement.Domain.Entities;
 using SportsCenterManagement.Domain.Repositories;
 
 namespace SportsCenterManagement.Application.Services.Implementations;
@@ -19,11 +20,46 @@ public sealed class AiWorkoutService(
     ISessionResultRepository resultRepo,
     IClassSessionRepository sessionRepo,
     IClassRepository classRepo,
+    IClassBookingRepository bookingRepo,
+    IWorkoutPlanRepository planRepo,
     IGeminiAiClient gemini) : IAiWorkoutService
 {
     private const string Disclaimer =
         "Gợi ý do AI tạo ra chỉ mang tính tham khảo, không thay thế tư vấn của chuyên gia y tế. " +
         "Hội viên có bệnh lý hoặc chấn thương cần hỏi ý kiến bác sĩ trước khi tập.";
+
+    private static readonly JsonSerializerOptions JSON_OPTS = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
+        Converters = { new FlexibleTimeOnlyConverter() },
+    };
+
+    /// <summary>Nhận startTime "HH:mm" hoặc "HH:mm:ss" (Gemini hay trả "HH:mm") để không vỡ parse.</summary>
+    private sealed class FlexibleTimeOnlyConverter : System.Text.Json.Serialization.JsonConverter<TimeOnly?>
+    {
+        public override TimeOnly? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == System.Text.Json.JsonTokenType.Null) return null;
+            if (reader.TokenType != System.Text.Json.JsonTokenType.String) return null;
+            var s = reader.GetString();
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            s = s.Trim();
+            if (s.Length == 5) s += ":00"; // "HH:mm" -> "HH:mm:ss"
+            return TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var v)
+                ? v
+                : TimeOnly.TryParse(s, out v) ? v : null;
+        }
+
+        public override void Write(System.Text.Json.Utf8JsonWriter writer, TimeOnly? value, JsonSerializerOptions options)
+        {
+            if (value is null) writer.WriteNullValue();
+            else writer.WriteStringValue(value.Value.ToString("HH:mm:ss"));
+        }
+    }
 
     public Task<ServiceResult<AiWorkoutRecommendationResponse>> RecommendForMemberAsync(
         long memberId, AiWorkoutRecommendationRequest request, CancellationToken ct = default) =>
@@ -95,6 +131,226 @@ public sealed class AiWorkoutService(
         return result;
     }
 
+    // ── Gợi ý cho CẢ LỚP ────────────────────────────────────────────────────
+
+    public async Task<ServiceResult<AiClassRecommendationResponse>> RecommendForClassAsync(
+        long coachId, int classId, AiClassRecommendationRequest request, CancellationToken ct = default)
+    {
+        var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
+        if (cls is null)
+            return ServiceResult<AiClassRecommendationResponse>.Failure(
+                ErrorCodes.ClassNotFound, "Không tìm thấy lớp.");
+
+        var memberIds = await sessionRepo.GetCoachClassMemberIdsAsync(coachId, classId, ct);
+
+        var days = Math.Clamp(request.DaysPerWeek, 1, 7);
+        var focus = (request.Focus ?? "MIXED").Trim().ToUpperInvariant();
+        var level = cls.Level == "ALL" ? "BEGINNER" : cls.Level;
+        var sport = cls.Sport?.Name ?? "tổng hợp";
+
+        var todayStart = VietnamClock.StartOfDay(VietnamClock.Today);
+        var rangeEnd = todayStart.AddDays(8);
+
+        // Phân tích từng học viên: số buổi đã đăng ký, đã có kế hoạch riêng chưa, có trùng giờ không.
+        var infos = new List<(long MemberId, string FullName, string Goal, string Level, int Reg, int Plans, int Conflict)>();
+        foreach (var mid in memberIds)
+        {
+            var u = await userRepo.GetByIdWithProfileAsync(mid, ct);
+            if (u is null) continue;
+            var bookings = await bookingRepo.GetMemberBookingsForDateRangeAsync(mid, todayStart, rangeEnd, ct);
+            var plans = await planRepo.GetByMemberAsync(mid, ct);
+            infos.Add((
+                mid,
+                u.FullName,
+                u.MemberProfile?.FitnessGoal ?? "GENERAL_FITNESS",
+                u.MemberProfile?.ExperienceLevel ?? "BEGINNER",
+                bookings.Count,
+                plans.Count(p => p.Status is "ACTIVE" or "DRAFT"),
+                CountOverlaps(bookings)));
+        }
+
+        var students = await BuildPerStudentPlansAsync(
+            cls.Name, sport, level, focus, days, request.Notes, infos, ct);
+
+        return ServiceResult<AiClassRecommendationResponse>.Success(new AiClassRecommendationResponse
+        {
+            ClassId = cls.Id,
+            ClassName = cls.Name,
+            Sport = cls.Sport?.Name,
+            Level = level,
+            DaysPerWeek = days,
+            Summary = students.Count > 0 ? students[0].Rationale : $"Giáo án cả lớp {cls.Name} ({sport}, {level}) — {days} buổi/tuần.",
+            Rationale = string.Join(" ", students.Where(s => !string.IsNullOrWhiteSpace(s.Rationale)).Select(s => s.Rationale).Take(5)),
+            Disclaimer = Disclaimer,
+            Students = students,
+            GeneratedAt = DateTimeOffset.UtcNow,
+        });
+    }
+
+    private static int CountOverlaps(IReadOnlyList<ClassBooking> bookings)
+    {
+        var arr = bookings.OrderBy(b => b.Session.StartTime).ToList();
+        var count = 0;
+        for (var i = 1; i < arr.Count; i++)
+            if (arr[i].Session.StartTime < arr[i - 1].Session.EndTime) count++;
+        return count;
+    }
+
+    private async Task<List<AiStudentPlanDto>> BuildPerStudentPlansAsync(
+        string className, string sport, string clsLevel, string focus, int days, string? notes,
+        List<(long MemberId, string FullName, string Goal, string Level, int Reg, int Plans, int Conflict)> infos, CancellationToken ct)
+    {
+        var avoidMon = AvoidMonday(notes);
+
+        if (gemini.IsConfigured && infos.Count > 0)
+        {
+            try
+            {
+                var prompt = BuildClassPlansPrompt(className, sport, clsLevel, focus, days, notes, infos);
+                var text = await gemini.GenerateTextAsync(prompt, ct);
+                var parsed = ParseGeminiClassPlans(text);
+                if (parsed is { Count: > 0 })
+                {
+                    var byIdMap = parsed.GroupBy(p => p.MemberId).ToDictionary(g => g.Key, g => g.First());
+                    var result = new List<AiStudentPlanDto>();
+                    foreach (var info in infos)
+                    {
+                        if (byIdMap.TryGetValue(info.MemberId, out var sp) && sp.Exercises is { Count: > 0 })
+                        {
+                            result.Add(new AiStudentPlanDto
+                            {
+                                MemberId = info.MemberId,
+                                FullName = info.FullName,
+                                RegisteredSessions = info.Reg,
+                                ExistingPlans = info.Plans,
+                                ConflictCount = info.Conflict,
+                                Rationale = string.IsNullOrWhiteSpace(sp.Rationale)
+                                    ? "AI điều chỉnh theo yêu cầu HLV."
+                                    : sp.Rationale,
+                                Exercises = NormalizeDays(sp.Exercises, avoidMon),
+                            });
+                        }
+                        else
+                        {
+                            result.Add(FallbackStudent(info, focus, days, notes, avoidMon));
+                        }
+                    }
+                    return result;
+                }
+            }
+            catch { /* rơi về engine luật */ }
+        }
+
+        var fallback = new List<AiStudentPlanDto>();
+        foreach (var info in infos)
+            fallback.Add(FallbackStudent(info, focus, days, notes, avoidMon));
+        return fallback;
+    }
+
+    private static AiStudentPlanDto FallbackStudent(
+        (long MemberId, string FullName, string Goal, string Level, int Reg, int Plans, int Conflict) info,
+        string focus, int days, string? notes, bool avoidMonday)
+    {
+        var studentDays = info.Reg > 0 ? Math.Clamp(info.Reg, 1, 7) : days;
+        var (ex, _, _) = BuildPlan(info.Goal ?? "GENERAL_FITNESS", info.Level, focus, studentDays, null, notes);
+        return new AiStudentPlanDto
+        {
+            MemberId = info.MemberId,
+            FullName = info.FullName,
+            RegisteredSessions = info.Reg,
+            ExistingPlans = info.Plans,
+            ConflictCount = info.Conflict,
+            Rationale = "Kế hoạch mẫu (chưa có điều chỉnh riêng).",
+            Exercises = NormalizeDays(ex, avoidMonday),
+        };
+    }
+
+    private static List<AiExerciseDto> NormalizeDays(IEnumerable<AiExerciseDto> exercises, bool avoidMonday)
+    {
+        var outList = new List<AiExerciseDto>();
+        foreach (var e in exercises)
+        {
+            var day = string.IsNullOrWhiteSpace(e.DayOfWeek) ? "MON" : e.DayOfWeek.Trim().ToUpperInvariant();
+            if (avoidMonday && day == "MON") day = "TUE";
+            outList.Add(new AiExerciseDto
+            {
+                DayOfWeek = day,
+                StartTime = e.StartTime,
+                ExerciseName = string.IsNullOrWhiteSpace(e.ExerciseName) ? "Tập cơ bản" : e.ExerciseName,
+                Sets = e.Sets <= 0 ? null : e.Sets,
+                Reps = e.Reps <= 0 ? null : e.Reps,
+                DurationMinutes = e.DurationMinutes <= 0 ? null : e.DurationMinutes,
+                Note = e.Note,
+            });
+        }
+        return outList;
+    }
+
+    private static bool AvoidMonday(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return false;
+        var n = notes.ToLowerInvariant();
+        var hasMonday = n.Contains("thứ 2") || n.Contains("thứ hai") || n.Contains("t2");
+        var hasAvoid = n.Contains("đừng") || n.Contains("không") || n.Contains("tránh") ||
+                       n.Contains("không xếp") || n.Contains("đừng xếp");
+        return hasMonday && hasAvoid;
+    }
+
+    private static List<AiStudentPlanDto> ParseGeminiClassPlans(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var json = text.Trim();
+        var start = json.IndexOf('[');
+        var end = json.LastIndexOf(']');
+        if (start < 0 || end <= start) return null;
+        var slice = json[start..(end + 1)];
+        try
+        {
+            return JsonSerializer.Deserialize<List<AiStudentPlanDto>>(slice, JSON_OPTS);
+        }
+        catch
+        {
+            // JSON có thể bị cắt cụt (hết token): cắt tới object hoàn chỉnh cuối cùng rồi đóng mảng.
+            try
+            {
+                var lastBrace = slice.LastIndexOf('}');
+                if (lastBrace > start)
+                {
+                    var repaired = slice[..(lastBrace - start + 1)] + "]";
+                    return JsonSerializer.Deserialize<List<AiStudentPlanDto>>(repaired, JSON_OPTS);
+                }
+            }
+            catch { }
+            return null;
+        }
+    }
+
+    private static string BuildClassPlansPrompt(
+        string className, string sport, string clsLevel, string focus, int days, string? notes,
+        List<(long MemberId, string FullName, string Goal, string Level, int Reg, int Plans, int Conflict)> infos)
+    {
+        var note = string.IsNullOrWhiteSpace(notes) ? "(không)" : notes!.Trim();
+        var memberLines = string.Join("\n", infos.Select(m =>
+            $"- ID {m.MemberId}: {m.FullName} ({m.Reg} buổi/tuần, đã có {m.Plans} KH riêng)" +
+            (m.Conflict > 0 ? $", {m.Conflict} trùng giờ" : "") +
+            (m.Reg > 0 ? $", mục tiêu:{m.Goal}, trình độ:{m.Level}" : "")));
+        return
+$@"Bạn là huấn luyện viên thể hình chuyên nghiệp. Tạo kế hoạch tập RIÊNG cho TỪNG học viên trong 1 lớp bằng TIẾNG VIỆT.
+Lớp: {className} | Môn: {sport} | Trình độ lớp: {clsLevel} | Trọng tâm: {focus} | Số buổi/tuần gợi ý: {days}.
+Học viên trong lớp (mỗi dòng 1 học viên, số ngay sau chữ ID là ID thật của họ):
+{memberLines}
+YÊU CẦU RIÊNG CỦA HLV (áp dụng theo TÊN học viên): {note}
+
+CHỈ trả về một MẢNG JSON hợp lệ (không kèm chữ nào khác) theo đúng cấu trúc mỗi phần tử:
+{{""memberId"":123,""rationale"":""tại sao chọn bài này"",""exercises"":[{{""dayOfWeek"":""TUE"",""startTime"":""18:00"",""exerciseName"":""Squat"",""sets"":3,""reps"":12,""durationMinutes"":null,""note"":""...""}}]}}
+Quy tắc:
+- memberId PHẢI đúng số ID (số ngay sau chữ ID) của từng học viên ở trên. Đừng bịa ID.
+- exerciseName: tên bài tập/động tác ngắn gọn bằng tiếng Việt (có thể là tên tư thế yoga, động tác gym...).
+- PHẢI tạo 1 phần tử cho TỪNG học viên, áp dụng riêng yêu cầu HLV vào đúng tên (vd: Vy giảm 20% reps, Hưng tập gấp đôi, đừng xếp vào thứ 2 nghĩa là không dùng MON).
+- Mỗi học viên có exercises rải theo số buổi tương ứng của mình; cardio/khởi động/thư giãn dùng durationMinutes, bài sức mạnh dùng sets/reps; mỗi buổi 3-5 bài. Mỗi bài chỉ điền MỘT kiểu: hoặc sets+reps, hoặc durationMinutes.
+- dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN.";
+    }
+
     // ── Lõi sinh kế hoạch (rule-based) ──────────────────────────────────────
 
     private static readonly string[][] WeekSplits =
@@ -153,7 +409,7 @@ Ghi chú: {note}
 
 CHỈ trả về một MẢNG JSON hợp lệ (không kèm chữ nào khác) theo đúng cấu trúc mỗi phần tử:
 {{""dayOfWeek"":""MON"",""startTime"":""18:00"",""exerciseName"":""Tên bài tập"",""sets"":3,""reps"":12,""durationMinutes"":null,""note"":""hướng dẫn ngắn""}}
-Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; bài cardio dùng durationMinutes, bài sức mạnh dùng sets/reps; mỗi buổi 3-5 bài.";
+Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; bài cardio/khởi động/thư giãn dùng durationMinutes, bài sức mạnh dùng sets/reps (mỗi bài chỉ điền một kiểu); mỗi buổi 3-5 bài; exerciseName ngắn gọn bằng tiếng Việt.";
     }
 
     private static List<AiExerciseDto>? ParseGeminiPlan(string? text)
@@ -167,10 +423,7 @@ Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; b�
         json = json[fence..(end + 1)];
         try
         {
-            return JsonSerializer.Deserialize<List<AiExerciseDto>>(json, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true,
-            });
+            return JsonSerializer.Deserialize<List<AiExerciseDto>>(json, JSON_OPTS);
         }
         catch { return null; }
     }

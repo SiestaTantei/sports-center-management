@@ -12,6 +12,7 @@ import type {
   UpgradeSubscriptionResult,
   AiWorkoutRecommendationResponse,
   AiAssistantResponse,
+  AiClassRecommendationResponse,
   UpdateMemberProfileRequest, UpdateUserRequest, UpdateWorkoutPlanRequest, UserListQuery, UserResponse, UserStatus,
   WorkoutPlanResponse, WorkoutScheduleDay,
 } from './types';
@@ -288,6 +289,9 @@ export const aiApi = {
   /** Flow 5 — HLV/quản lý xin gợi ý kế hoạch tập cho một hội viên. */
   recommendForMember: (body: { memberId: number; daysPerWeek?: number; focus?: string; goal?: string; level?: string; notes?: string }) =>
     api<AiWorkoutRecommendationResponse>('/ai/workout-recommendation', { method: 'POST', body }),
+  /** Flow 5 — HLV xin gợi ý kế hoạch tập cho CẢ LỚP. */
+  recommendForClass: (body: { classId: number; daysPerWeek?: number; focus?: string; notes?: string }) =>
+    api<AiClassRecommendationResponse>('/ai/class-workout-recommendation', { method: 'POST', body }),
   /** Flow 5 — Hội viên tự xin gợi ý. */
   recommendForSelf: (q: { daysPerWeek?: number; focus?: string; goal?: string; level?: string } = {}) =>
     api<AiWorkoutRecommendationResponse>('/ai/me/workout-recommendation', { query: q }),

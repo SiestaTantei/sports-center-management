@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, Copy, Plus, Search, Sparkles, StickyNote, Trash2 } from 'lucide-react';
 import { aiApi, catalogApi, coachApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
-import type { AiExercise, AiWorkoutRecommendationResponse, CreateWorkoutPlanRequest, WorkoutPlanExercise } from '../api/types';
+import type { AiClassRecommendationResponse, AiExercise, AiStudentPlan, AiWorkoutRecommendationResponse, CreateWorkoutPlanRequest, WorkoutPlanExercise } from '../api/types';
 import { addDays, dmy, hm, parseDateOnly, toDateOnly } from '../lib/format';
 import { Dialog, Spinner, useToast } from './ui';
 import { DAY_LABELS, dayCodeOfDate } from './WorkoutSchedule';
@@ -54,6 +54,19 @@ function aiMeta(e: AiExercise): string {
   return parts.join(' · ') || '—';
 }
 
+/** Nhóm bài của 1 học viên theo thứ (giữ index gốc để sửa/xoá). */
+function groupStudentExercises(exercises: AiExercise[]): Array<{ day: string; items: Array<{ e: AiExercise; i: number }> }> {
+  const buckets = new Map<string, Array<{ e: AiExercise; i: number }>>();
+  exercises.forEach((e, i) => {
+    const day = e.dayOfWeek && AI_DAY_ORDER.includes(e.dayOfWeek) ? e.dayOfWeek : 'MON';
+    if (!buckets.has(day)) buckets.set(day, []);
+    buckets.get(day)!.push({ e, i });
+  });
+  return [...buckets.entries()]
+    .sort((a, b) => AI_DAY_ORDER.indexOf(a[0]) - AI_DAY_ORDER.indexOf(b[0]))
+    .map(([day, items]) => ({ day, items }));
+}
+
 /**
  * Tạo kế hoạch tập:
  * 1. Chọn lớp HLV dạy.
@@ -91,6 +104,10 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   const [aiDays, setAiDays] = useState(3);
   const [aiNotes, setAiNotes] = useState('');
   const [aiResult, setAiResult] = useState<AiWorkoutRecommendationResponse>();
+  const [aiMode, setAiMode] = useState<'CLASS' | 'MEMBER'>('CLASS');
+  const [aiClassResult, setAiClassResult] = useState<AiClassRecommendationResponse>();
+  const [aiStudents, setAiStudents] = useState<AiStudentPlan[]>([]);
+  const [selStudentId, setSelStudentId] = useState<number | null>(null);
 
   const classesQ = useQuery({ queryKey: ['coach-my-classes'], queryFn: coachApi.myClasses });
   const classes = classesQ.data ?? [];
@@ -215,11 +232,132 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
     onError: (e) => toast(errorMessage(e), 'error'),
   });
 
+  const recommendClass = useMutation({
+    mutationFn: () => aiApi.recommendForClass({
+      classId: classIdNum!,
+      daysPerWeek: aiDays,
+      focus: aiFocus,
+      notes: aiNotes.trim() || undefined,
+    }),
+    onSuccess: (r) => {
+      // Hỗ trợ cả cấu trúc mới (students) lẫn cũ (members) để chắc chắn có dữ liệu hiển thị.
+      const rawStudents: AiStudentPlan[] = Array.isArray(r?.students) && r.students.length > 0
+        ? r.students
+        : Array.isArray((r as any)?.members)
+          ? (r as any).members.map((m: any) => ({
+              memberId: m.memberId,
+              fullName: m.fullName,
+              registeredSessions: m.registeredSessions ?? 0,
+              existingPlans: m.existingPlans ?? 0,
+              conflictCount: m.conflictCount ?? 0,
+              rationale: '',
+              exercises: m.exercises ?? [],
+            }))
+          : [];
+      const students = rawStudents.map((s) => ({ ...s, exercises: (s.exercises ?? []).map((e) => ({ ...e })) }));
+      setAiClassResult(r);
+      setAiStudents(students);
+      setSelStudentId(students[0]?.memberId ?? null);
+      toast(students.length > 0
+        ? `AI đã tạo kế hoạch riêng cho ${students.length} học viên. Chọn từng người để xem/chỉnh rồi lưu.`
+        : 'AI chưa trả về kế hoạch. Kiểm tra đã có học viên trong lớp và API đã khởi động lại với key mới.');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  function patchStudentExercise(memberId: number, index: number, patch: Partial<AiExercise>) {
+    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
+      ? { ...s, exercises: s.exercises.map((e, i) => (i === index ? { ...e, ...patch } : e)) }
+      : s)));
+  }
+  function addStudentExercise(memberId: number, day = 'MON') {
+    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
+      ? { ...s, exercises: [...s.exercises, { dayOfWeek: day, exerciseName: '', sets: null, reps: null, durationMinutes: null, note: null }] }
+      : s)));
+  }
+  function removeStudentExercise(memberId: number, index: number) {
+    setAiStudents((xs) => xs.map((s) => (s.memberId === memberId
+      ? { ...s, exercises: s.exercises.filter((_, i) => i !== index) }
+      : s)));
+  }
+
+  /** Chuyển bài AI của 1 học viên thành danh sách bài có ngày (map thứ → buổi của lớp). */
+  function flatFromStudent(exercises: AiExercise[]): WorkoutPlanExercise[] {
+    const sessionDates = sessions
+      .filter((s) => s.date)
+      .map((s) => ({ date: s.date, startTime: s.startTime, day: dayCodeOfDate(s.date) }));
+    return exercises
+      .filter((e) => e.exerciseName.trim())
+      .map((e) => {
+        const match = sessionDates.find((sd) => sd.day === e.dayOfWeek);
+        const date = match?.date ?? fromDate;
+        const st = match?.startTime || e.startTime || DEFAULT_TIME;
+        return {
+          date,
+          startTime: st.length === 5 ? `${st}:00` : st,
+          dayNote: null,
+          dayOfWeek: e.dayOfWeek || dayCodeOfDate(date),
+          exerciseName: e.exerciseName.trim(),
+          sets: e.sets ?? null,
+          reps: e.reps ?? null,
+          durationMinutes: e.durationMinutes ?? null,
+          notes: e.note ?? null,
+        } as WorkoutPlanExercise;
+      });
+  }
+
+  const saveOneStudent = useMutation({
+    mutationFn: (memberId: number) => {
+      const st = aiStudents.find((s) => s.memberId === memberId);
+      if (!st) throw new Error('Không tìm thấy học viên.');
+      return coachApi.workoutPlans.create({
+        classId: classIdNum,
+        memberIds: [memberId],
+        title: `${title.trim() || 'Kế hoạch AI'} — ${st.fullName}`,
+        description: st.rationale?.trim() || null,
+        startDate: range?.start ?? null,
+        endDate: range?.end ?? null,
+        status: 'ACTIVE',
+        exercises: flatFromStudent(st.exercises),
+      });
+    },
+    onSuccess: () => {
+      toast('Đã lưu kế hoạch cho học viên.');
+      qc.invalidateQueries({ queryKey: ['coach-plans'] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  const saveAllStudents = useMutation({
+    mutationFn: async () => {
+      let n = 0;
+      for (const st of aiStudents) {
+        if (flatFromStudent(st.exercises).length === 0) continue;
+        await coachApi.workoutPlans.create({
+          classId: classIdNum,
+          memberIds: [st.memberId],
+          title: `${title.trim() || 'Kế hoạch AI'} — ${st.fullName}`,
+          description: st.rationale?.trim() || null,
+          startDate: range?.start ?? null,
+          endDate: range?.end ?? null,
+          status: 'ACTIVE',
+          exercises: flatFromStudent(st.exercises),
+        });
+        n++;
+      }
+      return n;
+    },
+    onSuccess: (n) => {
+      toast(n > 0 ? `Đã lưu ${n} kế hoạch cho các học viên.` : 'Không có buổi nào để lưu.');
+      qc.invalidateQueries({ queryKey: ['coach-plans'] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
   /** Đổ bài tập AI gợi ý vào các buổi: khớp theo thứ; buổi không khớp thứ thì chia đều theo thứ tự. */
-  function applyAiPlan() {
-    if (!aiResult) return;
+  function applyExercisesToSessions(exercises: AiExercise[], who: string, summary: string, rationale: string) {
     const byDay = new Map<string, AiExercise[]>();
-    for (const e of aiResult.exercises) {
+    for (const e of exercises) {
       const k = e.dayOfWeek || 'OTHER';
       if (!byDay.has(k)) byDay.set(k, []);
       byDay.get(k)!.push(e);
@@ -240,9 +378,12 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
         })),
       };
     }));
-    if (!title.trim()) setTitle(`Kế hoạch AI — ${aiResult.memberName}`);
-    if (!description.trim()) setDescription(`${aiResult.summary} ${aiResult.rationale}`.trim());
+    if (!title.trim()) setTitle(`Kế hoạch AI — ${who}`);
+    if (!description.trim()) setDescription(`${summary} ${rationale}`.trim());
     toast('Đã áp dụng gợi ý AI vào các buổi. HLV chỉnh lại rồi bấm Tạo.');
+  }
+  function applyAiPlan() {
+    if (aiResult) applyExercisesToSessions(aiResult.exercises, aiResult.memberName, aiResult.summary, aiResult.rationale);
   }
 
   const validSessions = useMemo(() => sessions.filter((s) => s.date && hasExercise(s)), [sessions]);
@@ -447,10 +588,14 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
         {classIdNum != null && (
           <div className="card stack" style={{ ['--gap' as string]: '10px' }}>
             <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-              <span className="label" style={{ margin: 0 }}><Sparkles size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /> AI gợi ý kế hoạch (theo học viên)</span>
-              <span className="small muted">Dựa trên mục tiêu, trình độ, lịch sử tập + đánh giá/yêu cầu của HLV</span>
+              <span className="label" style={{ margin: 0 }}><Sparkles size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /> AI gợi ý kế hoạch</span>
+              <div className="segmented" role="group" aria-label="Phạm vi gợi ý AI">
+                <button type="button" aria-pressed={aiMode === 'CLASS'} onClick={() => setAiMode('CLASS')}>Cả lớp</button>
+                <button type="button" aria-pressed={aiMode === 'MEMBER'} onClick={() => setAiMode('MEMBER')}>Một học viên</button>
+              </div>
             </div>
             <div className="grid-auto" style={{ ['--min' as string]: '150px' }}>
+              {aiMode === 'MEMBER' && (
               <div className="field">
                 <label className="label" style={{ fontSize: 12 }}>Học viên</label>
                 <select className="select" value={aiMemberId} onChange={(e) => setAiMemberId(e.target.value ? Number(e.target.value) : '')}>
@@ -458,6 +603,8 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                   {classMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
                 </select>
               </div>
+              )}
+              {aiMode === 'MEMBER' && (
               <div className="field">
                 <label className="label" style={{ fontSize: 12 }}>Mục tiêu</label>
                 <select className="select" value={aiGoal} onChange={(e) => setAiGoal(e.target.value)}>
@@ -469,6 +616,8 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                   <option value="FLEXIBILITY">Dẻo dai</option>
                 </select>
               </div>
+              )}
+              {aiMode === 'MEMBER' && (
               <div className="field">
                 <label className="label" style={{ fontSize: 12 }}>Trình độ</label>
                 <select className="select" value={aiLevel} onChange={(e) => setAiLevel(e.target.value)}>
@@ -478,6 +627,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                   <option value="ADVANCED">Nâng cao</option>
                 </select>
               </div>
+              )}
               <div className="field">
                 <label className="label" style={{ fontSize: 12 }}>Trọng tâm</label>
                 <select className="select" value={aiFocus} onChange={(e) => setAiFocus(e.target.value)}>
@@ -502,13 +652,98 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                 placeholder="VD: vai yếu tránh động tác nặng vai; muốn tăng cardio nhẹ nhàng; ưu tiên giảm mỡ bụng…" />
             </div>
             <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
-              <span className="small muted">{aiMemberId ? 'AI sẽ tạo kế hoạch mẫu cho học viên đã chọn.' : 'Chọn học viên để gợi ý.'}</span>
-              <button type="button" className="btn btn-primary" disabled={!aiMemberId || recommend.isPending} onClick={() => recommend.mutate()}>
-                {recommend.isPending ? <Spinner label="AI đang tạo" /> : <Sparkles size={16} aria-hidden="true" />} AI gợi ý
+              <span className="small muted">{aiMode === 'MEMBER' ? (aiMemberId ? 'AI sẽ tạo kế hoạch mẫu cho học viên đã chọn.' : 'Chọn học viên để gợi ý.') : 'AI sẽ tạo giáo án chung cho cả lớp.'}</span>
+              <button type="button" className="btn btn-primary" disabled={(aiMode === 'MEMBER' ? !aiMemberId : !classIdNum) || (aiMode === 'MEMBER' ? recommend.isPending : recommendClass.isPending)} onClick={() => (aiMode === 'MEMBER' ? recommend.mutate() : recommendClass.mutate())}>
+                {(aiMode === 'MEMBER' ? recommend.isPending : recommendClass.isPending) ? <Spinner label="AI đang tạo" /> : <Sparkles size={16} aria-hidden="true" />} AI gợi ý
               </button>
             </div>
 
-            {aiResult && (
+            {aiMode === 'CLASS' && aiClassResult && (
+              <div className="stack" style={{ ['--gap' as string]: '10px', borderTop: '1px solid var(--line-soft)', paddingTop: 10 }}>
+                <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
+                  <span className="strong">{aiClassResult.className} · {aiClassResult.daysPerWeek} buổi/tuần · {aiClassResult.level}</span>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <select className="select" style={{ minWidth: 190 }} value={selStudentId ?? ''}
+                      onChange={(e) => setSelStudentId(Number(e.target.value) || null)}>
+                      {aiStudents.map((s) => <option key={s.memberId} value={s.memberId}>{s.fullName} ({s.exercises.length} bài)</option>)}
+                    </select>
+                    <button type="button" className="btn btn-secondary" disabled={saveAllStudents.isPending}
+                      onClick={() => saveAllStudents.mutate()}>
+                      {saveAllStudents.isPending ? <Spinner /> : null} Lưu tất cả
+                    </button>
+                  </div>
+                </div>
+
+                {aiStudents.map((s) => s.memberId === selStudentId && (
+                  <div key={s.memberId} className="stack" style={{ ['--gap' as string]: '8px' }}>
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="badge badge-neutral">{s.registeredSessions} buổi đã đăng ký</span>
+                      {s.existingPlans > 0 && <span className="badge badge-neutral">{s.existingPlans} KH riêng</span>}
+                      {s.conflictCount > 0 && <span className="badge badge-danger">{s.conflictCount} trùng giờ</span>}
+                      <button type="button" className="btn btn-sm btn-primary" style={{ marginLeft: 'auto' }}
+                        disabled={saveOneStudent.isPending} onClick={() => saveOneStudent.mutate(s.memberId)}>
+                        {saveOneStudent.isPending ? <Spinner /> : null} Lưu học viên này
+                      </button>
+                    </div>
+                    {s.rationale && <span className="small muted">AI: {s.rationale}</span>}
+
+                    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+                      {groupStudentExercises(s.exercises).map(({ day, items }) => (
+                        <div key={day} className="stack" style={{ ['--gap' as string]: '4px' }}>
+                          <div className="row-between" style={{ alignItems: 'center' }}>
+                            <span className="eyebrow" style={{ margin: 0 }}>{DAY_LABELS[day as keyof typeof DAY_LABELS] ?? day}</span>
+                            <button type="button" className="btn btn-sm btn-ghost" onClick={() => addStudentExercise(s.memberId, day)}>
+                              <Plus size={14} aria-hidden="true" /> Thêm bài
+                            </button>
+                          </div>
+                          <div style={{ overflowX: 'auto', minWidth: '100%' }}>
+                            <table style={{ minWidth: 720, borderCollapse: 'collapse', fontSize: 12.5 }}>
+                              <thead>
+                                <tr className="muted" style={{ textAlign: 'left' }}>
+                                  <th style={{ padding: '4px 4px', minWidth: 140 }}>Bài tập</th>
+                                  <th style={{ padding: '4px 6px', width: 80 }}>Hiệp</th>
+                                  <th style={{ padding: '4px 6px', width: 80 }}>Lần</th>
+                                  <th style={{ padding: '4px 6px', width: 80 }}>Phút</th>
+                                  <th style={{ padding: '4px 4px', minWidth: 120 }}>Ghi chú</th>
+                                  <th style={{ padding: '4px 4px', width: 34 }} />
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {items.map(({ e, i }) => (
+                                  <tr key={i}>
+                                    <td style={{ padding: '3px 4px', minWidth: 140 }}>
+                                      <input className="input" style={{ minWidth: 120 }} value={e.exerciseName} onChange={(ev) => patchStudentExercise(s.memberId, i, { exerciseName: ev.target.value })} />
+                                    </td>
+                                    <td style={{ padding: '3px 6px' }}>
+                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.sets ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { sets: ev.target.value ? Number(ev.target.value) : null })} />
+                                    </td>
+                                    <td style={{ padding: '3px 6px' }}>
+                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.reps ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { reps: ev.target.value ? Number(ev.target.value) : null })} />
+                                    </td>
+                                    <td style={{ padding: '3px 6px' }}>
+                                      <input className="input" style={{ minWidth: 72 }} type="number" min={0} placeholder="–" value={e.durationMinutes ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { durationMinutes: ev.target.value ? Number(ev.target.value) : null })} />
+                                    </td>
+                                    <td style={{ padding: '3px 4px' }}>
+                                      <input className="input" value={e.note ?? ''} onChange={(ev) => patchStudentExercise(s.memberId, i, { note: ev.target.value })} />
+                                    </td>
+                                    <td style={{ padding: '3px 4px' }}>
+                                      <button type="button" className="icon-btn" aria-label="Xoá bài" onClick={() => removeStudentExercise(s.memberId, i)}><Trash2 size={15} /></button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {aiStudents.length === 0 && <span className="small muted">AI chưa tạo được kế hoạch. Thử lại với prompt nêu rõ tên học viên và yêu cầu riêng.</span>}
+              </div>
+            )}
+            {aiMode === 'MEMBER' && aiResult && (
               <div className="stack" style={{ ['--gap' as string]: '8px', borderTop: '1px solid var(--line-soft)', paddingTop: 10 }}>
                 <div className="row-between" style={{ flexWrap: 'wrap', ['--gap' as string]: '8px' }}>
                   <span className="strong">{aiResult.memberName} · {aiResult.recommendedDaysPerWeek} buổi/tuần · {aiResult.level}</span>

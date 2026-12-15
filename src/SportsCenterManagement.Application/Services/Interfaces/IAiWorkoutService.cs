@@ -13,4 +13,8 @@ public interface IAiWorkoutService
     /// <summary>Hội viên tự xin gợi ý cho chính mình.</summary>
     Task<ServiceResult<AiWorkoutRecommendationResponse>> RecommendForSelfAsync(
         long memberId, AiWorkoutRecommendationRequest request, CancellationToken ct = default);
+
+    /// <summary>Gợi ý kế hoạch cho CẢ LỚP (HLV) — kèm thông tin từng học viên để cân nhắc.</summary>
+    Task<ServiceResult<AiClassRecommendationResponse>> RecommendForClassAsync(
+        long coachId, int classId, AiClassRecommendationRequest request, CancellationToken ct = default);
 }

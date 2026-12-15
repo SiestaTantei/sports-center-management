@@ -635,6 +635,29 @@ export interface AiExercise {
   note?: string | null;
 }
 
+export interface AiStudentPlan {
+  memberId: number;
+  fullName: string;
+  registeredSessions: number;
+  existingPlans: number;
+  conflictCount: number;
+  rationale: string;
+  exercises: AiExercise[];
+}
+
+export interface AiClassRecommendationResponse {
+  classId: number;
+  className: string;
+  sport?: string | null;
+  level: string;
+  daysPerWeek: number;
+  summary: string;
+  rationale: string;
+  disclaimer: string;
+  students: AiStudentPlan[];
+  generatedAt: string;
+}
+
 export interface AiEnrolledClass {
   classId: number;
   className: string;
