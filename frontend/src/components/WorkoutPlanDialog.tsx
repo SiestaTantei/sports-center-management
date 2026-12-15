@@ -117,7 +117,10 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
     queryFn: () => coachApi.classMembers(classIdNum!),
     enabled: classIdNum != null,
   });
-  const classMembers = useMemo(() => classMembersQ.data ?? [], [classMembersQ.data]);
+  const allClassMembers = useMemo(() => classMembersQ.data ?? [], [classMembersQ.data]);
+  // Chỉ học viên còn buổi sắp tới mới nhận kế hoạch: người chỉ đặt các buổi đã qua sẽ không đi các buổi gắn giáo án.
+  const classMembers = useMemo(() => allClassMembers.filter((m) => m.nextSessionAt), [allClassMembers]);
+  const pastOnlyCount = allClassMembers.length - classMembers.length;
   const memberById = useMemo(() => new Map(classMembers.map((m) => [m.userId, m] as const)), [classMembers]);
 
   const today = toDateOnly(new Date());
@@ -170,6 +173,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   const nameOf = (key: string) => (key === CLASS_KEY ? `Cả lớp ${cls?.className ?? ''}`.trim() : memberById.get(Number(key))?.fullName ?? key);
 
   const initialMemberMissing = initialMember != null && classMembersQ.data != null && !memberById.has(initialMember.userId);
+  const initialMemberPastOnly = initialMemberMissing && allClassMembers.some((m) => m.userId === initialMember!.userId);
   const memberList = useMemo(() => {
     const kw = search.trim().toLowerCase();
     return kw ? classMembers.filter((u) => u.fullName.toLowerCase().includes(kw) || u.phone.includes(kw)) : classMembers;
@@ -422,7 +426,11 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
               <label className="label" htmlFor="wp-class">Lớp *</label>
               <select id="wp-class" className="select" value={classId} onChange={(e) => pickClass(e.target.value)}>
                 <option value="">— Chọn lớp bạn dạy —</option>
-                {classes.map((c) => <option key={c.classId} value={c.classId}>{c.className} ({c.memberCount} học viên)</option>)}
+                {classes.map((c) => (
+                  <option key={c.classId} value={c.classId}>
+                    {c.className} ({c.upcomingMemberCount} học viên{c.upcomingSessionCount === 0 ? ' · chưa có lịch' : ''})
+                  </option>
+                ))}
               </select>
               {classesQ.isSuccess && classes.length === 0 && <span className="small muted">Bạn chưa được phân công lớp nào.</span>}
             </div>
@@ -480,10 +488,17 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                 </div>
 
                 {initialMemberMissing && (
-                  <span className="small" style={{ color: 'var(--danger)' }}>{initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.</span>
+                  <span className="small" style={{ color: 'var(--danger)' }}>
+                    {initialMemberPastOnly
+                      ? `${initialMember!.fullName} chỉ học các buổi đã qua của lớp này, không còn buổi sắp tới. Hãy chọn lớp khác.`
+                      : `${initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.`}
+                  </span>
                 )}
                 {classMembersQ.isSuccess && classMembers.length === 0 && target !== 'CLASS' && (
-                  <span className="small muted">Lớp chưa có học viên nào đặt buổi.</span>
+                  <span className="small muted">Lớp chưa có học viên nào đặt buổi sắp tới.</span>
+                )}
+                {classMembersQ.isSuccess && pastOnlyCount > 0 && target !== 'CLASS' && (
+                  <span className="small muted">{pastOnlyCount} học viên chỉ học các buổi đã qua nên không được chọn.</span>
                 )}
 
                 {target === 'ONE' && classMembers.length > 0 && (
@@ -524,7 +539,9 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
 
                 {target === 'CLASS' && (
                   <span className="small muted">
-                    {classMembers.length > 0 ? `Lớp hiện có ${classMembers.length} học viên.` : 'Lớp chưa có học viên; kế hoạch vẫn hiện cho người vào lớp sau.'}
+                    {classMembers.length > 0
+                      ? `Lớp hiện có ${classMembers.length} học viên có buổi sắp tới.`
+                      : 'Lớp chưa có học viên đặt buổi sắp tới; kế hoạch vẫn hiện cho người vào lớp sau.'}
                   </span>
                 )}
               </div>

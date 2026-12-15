@@ -145,7 +145,8 @@ public sealed class AiWorkoutService(
             return ServiceResult<AiClassRecommendationResponse>.Failure(
                 ErrorCodes.ClassNotFound, "Không tìm thấy lớp.");
 
-        var myClasses = await sessionRepo.GetCoachClassesAsync(coachId, ct);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var myClasses = await sessionRepo.GetCoachClassesAsync(coachId, nowUtc, ct);
         if (myClasses.All(c => c.ClassId != classId))
             return ServiceResult<AiClassRecommendationResponse>.Failure(
                 ErrorCodes.Forbidden, "Bạn không phụ trách lớp này.");
@@ -159,12 +160,18 @@ public sealed class AiWorkoutService(
                 ErrorCodes.ValidationError,
                 "Lớp chưa có buổi học nào sắp tới. Hãy nhờ quản lý xếp lịch trước khi tạo kế hoạch.");
 
-        var classMemberIds = await sessionRepo.GetCoachClassMemberIdsAsync(coachId, classId, ct);
+        // Chỉ học viên còn buổi sắp tới mới được tính: người chỉ học các buổi đã qua sẽ không đi các buổi gắn giáo án.
+        var activity = await sessionRepo.GetCoachClassMemberActivityAsync(coachId, classId, nowUtc, ct);
+        var inClass = activity.Select(a => a.MemberId).ToHashSet();
+        var upcomingMemberIds = activity.Where(a => a.NextSessionAt is not null).Select(a => a.MemberId).ToList();
         var requested = (request.MemberIds ?? []).Distinct().ToList();
-        if (requested.Any(id => !classMemberIds.Contains(id)))
+        if (requested.Any(id => !inClass.Contains(id)))
             return ServiceResult<AiClassRecommendationResponse>.Failure(
                 ErrorCodes.Forbidden, "Có học viên không thuộc lớp đã chọn.");
-        var memberIds = requested.Count > 0 ? requested : classMemberIds.ToList();
+        if (requested.Any(id => !upcomingMemberIds.Contains(id)))
+            return ServiceResult<AiClassRecommendationResponse>.Failure(
+                ErrorCodes.ValidationError, "Có học viên không còn buổi sắp tới nào trong lớp này (chỉ đặt các buổi đã qua).");
+        var memberIds = requested.Count > 0 ? requested : upcomingMemberIds;
 
         var days = slots.Select(s => s.DayOfWeek).Distinct().Count();
         var focusOverride = string.IsNullOrWhiteSpace(request.Focus) ? null : request.Focus.Trim().ToUpperInvariant();

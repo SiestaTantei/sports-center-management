@@ -37,11 +37,20 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
     /// <summary>Danh sách ID học viên (distinct) đã từng đặt chỗ trong các buổi do HLV phụ trách.</summary>
     Task<IReadOnlyList<long>> GetCoachMemberIdsAsync(long coachId, CancellationToken ct = default);
 
-    /// <summary>Danh sách ID học viên (distinct) đã đặt chỗ trong các buổi thuộc MỘT lớp do HLV phụ trách.</summary>
-    Task<IReadOnlyList<long>> GetCoachClassMemberIdsAsync(long coachId, int classId, CancellationToken ct = default);
+    /// <summary>
+    /// Học viên (distinct) đã đặt chỗ trong các buổi thuộc MỘT lớp do HLV phụ trách, kèm buổi sắp tới gần nhất
+    /// (buổi chưa huỷ, chưa kết thúc tại <paramref name="nowUtc"/>) và buổi đã qua gần nhất.
+    /// <c>NextSessionAt == null</c> nghĩa là học viên chỉ đặt các buổi đã qua.
+    /// </summary>
+    Task<IReadOnlyList<(long MemberId, DateTimeOffset? NextSessionAt, DateTimeOffset? LastSessionAt)>> GetCoachClassMemberActivityAsync(
+        long coachId, int classId, DateTimeOffset nowUtc, CancellationToken ct = default);
 
-    /// <summary>Các lớp HLV đang dạy (kể cả tuần không có buổi) kèm số học viên (distinct) mỗi lớp.</summary>
-    Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, string SportName, string Level)>> GetCoachClassesAsync(long coachId, CancellationToken ct = default);
+    /// <summary>
+    /// Các lớp HLV đang dạy (kể cả tuần không có buổi) kèm số học viên từng đặt chỗ (<c>MemberCount</c>),
+    /// số học viên có buổi sắp tới (<c>UpcomingMemberCount</c>) và số buổi sắp tới do HLV dạy (<c>UpcomingSessionCount</c>).
+    /// </summary>
+    Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, int UpcomingMemberCount, int UpcomingSessionCount, string SportName, string Level)>> GetCoachClassesAsync(
+        long coachId, DateTimeOffset nowUtc, CancellationToken ct = default);
 
     /// <summary>Các lớp mà học viên đã đặt chỗ (không tính lượt đã huỷ) — dùng để ghép giáo án theo lớp.</summary>
     Task<IReadOnlyList<int>> GetClassIdsForMemberAsync(long memberId, CancellationToken ct = default);

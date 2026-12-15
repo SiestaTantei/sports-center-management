@@ -58,6 +58,11 @@ export default function CoachRoster() {
       (u.email ?? '').toLowerCase().includes(kw));
   }, [members, search]);
 
+  // Trong một lớp: tách người còn buổi sắp tới khỏi người chỉ đặt các buổi đã qua.
+  const current = selectedClass ? filtered.filter((m) => m.nextSessionAt) : filtered;
+  const past = selectedClass ? filtered.filter((m) => !m.nextSessionAt) : [];
+  const pastTotal = selectedClass ? selectedClass.memberCount - selectedClass.upcomingMemberCount : 0;
+
   return (
     <main className="page">
       <div className="page-head">
@@ -91,7 +96,8 @@ export default function CoachRoster() {
               {classes.map((c) => (
                 <ClassCard key={c.classId} active={classId === c.classId} title={c.className}
                   subtitle={[c.sportName, levelLabel[c.level] ?? c.level].filter(Boolean).join(' · ')}
-                  count={c.memberCount} onClick={() => setClassId(c.classId)} />
+                  count={c.upcomingMemberCount} pastCount={c.memberCount - c.upcomingMemberCount}
+                  noSchedule={c.upcomingSessionCount === 0} onClick={() => setClassId(c.classId)} />
               ))}
             </div>
           )}
@@ -103,7 +109,8 @@ export default function CoachRoster() {
             <h2 className="strong">{selectedClass ? `Học viên · ${selectedClass.className}` : 'Học viên của tôi'}</h2>
             <p className="small muted" style={{ margin: 0 }}>
               {selectedClass
-                ? `${selectedClass.memberCount} học viên đã đặt lớp này`
+                ? `${selectedClass.upcomingMemberCount} học viên đang học${pastTotal > 0 ? ` · ${pastTotal} chỉ học các buổi đã qua` : ''}`
+                  + (selectedClass.upcomingSessionCount === 0 ? ' · lớp chưa có buổi sắp tới' : '')
                 : 'Tìm theo tên, số điện thoại hoặc email trong các lớp bạn dạy.'}
             </p>
           </div>
@@ -125,7 +132,20 @@ export default function CoachRoster() {
             </Empty>
           ) : (
             <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-              {filtered.map((m) => <MemberRow key={m.userId} member={m} onOpen={() => setSelected(m)} />)}
+              {selectedClass && past.length > 0 && current.length > 0 && <span className="eyebrow">Đang học · có buổi sắp tới</span>}
+              {current.map((m) => (
+                <MemberRow key={m.userId} member={m} onOpen={() => setSelected(m)}
+                  note={selectedClass && m.nextSessionAt ? `Buổi tới: ${dmyhm(m.nextSessionAt)}` : undefined} />
+              ))}
+              {past.length > 0 && (
+                <>
+                  <span className="eyebrow" style={{ marginTop: current.length > 0 ? 8 : 0 }}>Đã từng học · không còn buổi sắp tới</span>
+                  {past.map((m) => (
+                    <MemberRow key={m.userId} member={m} dim onOpen={() => setSelected(m)}
+                      note={m.lastSessionAt ? `Buổi gần nhất: ${dmyhm(m.lastSessionAt)}` : 'Không còn buổi sắp tới'} />
+                  ))}
+                </>
+              )}
             </div>
           )}
       </section>
@@ -135,8 +155,8 @@ export default function CoachRoster() {
   );
 }
 
-function ClassCard({ active, title, subtitle, count, onClick }: {
-  active: boolean; title: string; subtitle?: string; count?: number; onClick: () => void;
+function ClassCard({ active, title, subtitle, count, pastCount, noSchedule, onClick }: {
+  active: boolean; title: string; subtitle?: string; count?: number; pastCount?: number; noSchedule?: boolean; onClick: () => void;
 }) {
   return (
     <button type="button" onClick={onClick} className="stack" style={{
@@ -145,16 +165,24 @@ function ClassCard({ active, title, subtitle, count, onClick }: {
       border: active ? '2px solid var(--primary)' : '1px solid var(--line-soft)',
       background: active ? 'var(--primary-soft)' : '#fff',
     }}>
-      <span className="strong" style={{ fontSize: 16 }}>{title}</span>
+      <span className="row-between" style={{ ['--gap' as string]: '8px', width: '100%' }}>
+        <span className="strong" style={{ fontSize: 16 }}>{title}</span>
+        {noSchedule && <Badge tone="warn">Chưa có lịch</Badge>}
+      </span>
       {subtitle && <span className="small muted">{subtitle}</span>}
       {count != null && (
-        <span className="small"><Users size={12} aria-hidden="true" style={{ verticalAlign: -2 }} /> {count} học viên</span>
+        <span className="small">
+          <Users size={12} aria-hidden="true" style={{ verticalAlign: -2 }} /> {count} đang học
+          {pastCount ? <span className="muted"> · {pastCount} đã từng học</span> : null}
+        </span>
       )}
     </button>
   );
 }
 
-function MemberRow({ member, onOpen }: { member: UserResponse; onOpen: () => void }) {
+function MemberRow({ member, onOpen, note, dim }: {
+  member: UserResponse; onOpen: () => void; note?: string; dim?: boolean;
+}) {
   const p = member.memberProfile;
   return (
     <div role="button" tabIndex={0} onClick={onOpen}
@@ -162,12 +190,14 @@ function MemberRow({ member, onOpen }: { member: UserResponse; onOpen: () => voi
       className="row-between" style={{
         padding: 12, borderRadius: 10, border: '1px solid var(--line-soft)', background: '#fff',
         ['--gap' as string]: '12px', flexWrap: 'wrap', textAlign: 'left', font: 'inherit', cursor: 'pointer', width: '100%',
+        opacity: dim ? 0.7 : 1,
       }}>
       <div className="row" style={{ ['--gap' as string]: '12px', minWidth: 0 }}>
         <span className="avatar avatar-soft" style={{ width: 36, height: 36, fontSize: 12 }}>{initials(member.fullName)}</span>
         <div style={{ minWidth: 0 }}>
           <div className="strong">{member.fullName}</div>
           <div className="small muted">{member.phone}{member.email ? ` · ${member.email}` : ''}</div>
+          {note && <div className="small" style={{ color: dim ? 'var(--muted)' : 'var(--primary)' }}>{note}</div>}
         </div>
       </div>
       <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>

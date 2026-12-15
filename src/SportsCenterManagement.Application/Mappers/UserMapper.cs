@@ -20,8 +20,15 @@ public static class UserMapper
     /// </summary>
     public static UserResponse ToListItemResponse(User user) => ToResponse(user, includeSensitive: false);
 
-    private static UserResponse ToResponse(User user, bool includeSensitive) => new()
+    /// <summary>Học viên trong danh sách lớp của HLV — kèm buổi sắp tới / đã qua gần nhất trong lớp đó.</summary>
+    public static UserResponse ToCoachClassMemberResponse(User user, DateTimeOffset? nextSessionAt, DateTimeOffset? lastSessionAt) =>
+        ToResponse(user, includeSensitive: true, nextSessionAt, lastSessionAt);
+
+    private static UserResponse ToResponse(
+        User user, bool includeSensitive, DateTimeOffset? nextSessionAt = null, DateTimeOffset? lastSessionAt = null) => new()
     {
+        NextSessionAt = nextSessionAt,
+        LastSessionAt = lastSessionAt,
         UserId      = user.Id,
         FullName    = user.FullName,
         Phone       = user.Phone,

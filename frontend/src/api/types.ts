@@ -60,6 +60,10 @@ export interface UserResponse {
   createdAt?: string;
   memberProfile?: MemberProfile | null;
   coachProfile?: CoachProfile | null;
+  /** Chỉ có ở danh sách học viên của một lớp (HLV): buổi sắp tới gần nhất; null = chỉ đặt các buổi đã qua. */
+  nextSessionAt?: string | null;
+  /** Chỉ có ở danh sách học viên của một lớp (HLV): buổi đã qua gần nhất. */
+  lastSessionAt?: string | null;
 }
 
 export interface UpdateUserRequest {
@@ -552,7 +556,12 @@ export interface CoachClass {
   className: string;
   sportName: string;
   level: string;
+  /** Số học viên từng đặt chỗ (kể cả chỉ đặt các buổi đã qua). */
   memberCount: number;
+  /** Số học viên có ít nhất một buổi sắp tới. */
+  upcomingMemberCount: number;
+  /** Số buổi sắp tới của lớp do HLV dạy. */
+  upcomingSessionCount: number;
 }
 
 export type WorkoutDayCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';

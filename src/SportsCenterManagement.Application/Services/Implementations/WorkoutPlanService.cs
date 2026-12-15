@@ -85,24 +85,41 @@ public sealed class WorkoutPlanService(
             return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(ErrorCodes.ValidationError, contentError);
 
         // HLV chỉ được giao kế hoạch cho lớp mình dạy và học viên trong lớp/buổi mình dạy.
+        // Kế hoạch theo lớp gắn vào các buổi sắp tới, nên lớp phải còn buổi sắp tới và học viên
+        // phải có đặt ít nhất một buổi sắp tới (người chỉ học các buổi đã qua không được giao).
+        var nowUtc = DateTimeOffset.UtcNow;
         if (request.ClassId is { } classId)
         {
-            var myClasses = await sessionRepo.GetCoachClassesAsync(coachId, ct);
-            if (myClasses.All(c => c.ClassId != classId))
+            var myClass = (await sessionRepo.GetCoachClassesAsync(coachId, nowUtc, ct))
+                .FirstOrDefault(c => c.ClassId == classId);
+            if (myClass.ClassId != classId)
                 return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
                     ErrorCodes.Forbidden, "Bạn không phụ trách lớp này.");
+            if (myClass.UpcomingSessionCount == 0)
+                return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                    ErrorCodes.ValidationError,
+                    "Lớp chưa có buổi học nào sắp tới. Hãy nhờ quản lý xếp lịch trước khi tạo kế hoạch.");
+
+            if (memberIds.Count > 0)
+            {
+                var activity = await sessionRepo.GetCoachClassMemberActivityAsync(coachId, classId, nowUtc, ct);
+                var inClass = activity.Select(a => a.MemberId).ToHashSet();
+                var upcoming = activity.Where(a => a.NextSessionAt is not null).Select(a => a.MemberId).ToHashSet();
+                if (memberIds.Any(id => !inClass.Contains(id)))
+                    return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                        ErrorCodes.Forbidden, "Có học viên không thuộc lớp đã chọn.");
+                if (memberIds.Any(id => !upcoming.Contains(id)))
+                    return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                        ErrorCodes.ValidationError,
+                        "Có học viên không còn buổi sắp tới nào trong lớp này (chỉ đặt các buổi đã qua).");
+            }
         }
-        if (memberIds.Count > 0)
+        else if (memberIds.Count > 0)
         {
-            var allowed = request.ClassId is { } cid
-                ? await sessionRepo.GetCoachClassMemberIdsAsync(coachId, cid, ct)
-                : await sessionRepo.GetCoachMemberIdsAsync(coachId, ct);
+            var allowed = await sessionRepo.GetCoachMemberIdsAsync(coachId, ct);
             if (memberIds.Any(id => !allowed.Contains(id)))
                 return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
-                    ErrorCodes.Forbidden,
-                    request.ClassId is null
-                        ? "Có học viên không thuộc lớp bạn phụ trách."
-                        : "Có học viên không thuộc lớp đã chọn.");
+                    ErrorCodes.Forbidden, "Có học viên không thuộc lớp bạn phụ trách.");
         }
 
         // Không tạo kế hoạch trùng: cùng lớp + cùng học viên (hoặc cả lớp) đã có kế hoạch ACTIVE chồng khoảng ngày.
@@ -121,7 +138,7 @@ public sealed class WorkoutPlanService(
             }
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = nowUtc;
         var exercisesJson = SerializeExercises(request.Exercises);
         WorkoutPlan NewPlan(long? memberId) => new()
         {

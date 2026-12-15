@@ -52,20 +52,36 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
             .Distinct()
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<long>> GetCoachClassMemberIdsAsync(
+    public async Task<IReadOnlyList<(long MemberId, DateTimeOffset? NextSessionAt, DateTimeOffset? LastSessionAt)>> GetCoachClassMemberActivityAsync(
         long coachId,
         int classId,
-        CancellationToken ct = default) =>
-        await Set
+        DateTimeOffset nowUtc,
+        CancellationToken ct = default)
+    {
+        var rows = await Set
             .Where(s => s.CoachId == coachId && s.ClassId == classId)
-            .SelectMany(s => s.Bookings)
-            .Where(b => b.Status != BookingStatus.Cancelled)
-            .Select(b => b.MemberId)
-            .Distinct()
+            .SelectMany(s => s.Bookings
+                .Where(b => b.Status != BookingStatus.Cancelled)
+                .Select(b => new { b.MemberId, s.StartTime, s.EndTime, SessionStatus = s.Status }))
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, string SportName, string Level)>> GetCoachClassesAsync(
+        return rows
+            .GroupBy(r => r.MemberId)
+            .Select(g =>
+            {
+                // Buổi sắp tới: chưa huỷ và chưa kết thúc (buổi đang diễn ra vẫn tính là sắp tới).
+                var next = g.Where(r => r.SessionStatus != SessionStatus.Cancelled && r.EndTime > nowUtc)
+                    .Select(r => (DateTimeOffset?)r.StartTime).Min();
+                var last = g.Where(r => r.SessionStatus != SessionStatus.Cancelled && r.EndTime <= nowUtc)
+                    .Select(r => (DateTimeOffset?)r.StartTime).Max();
+                return (MemberId: g.Key, NextSessionAt: next, LastSessionAt: last);
+            })
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, int UpcomingMemberCount, int UpcomingSessionCount, string SportName, string Level)>> GetCoachClassesAsync(
         long coachId,
+        DateTimeOffset nowUtc,
         CancellationToken ct = default)
     {
         // Gồm cả lớp HLV là HLV mặc định (chưa có buổi nào) lẫn lớp có buổi do HLV dạy,
@@ -83,12 +99,21 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
                     .SelectMany(s => s.Bookings)
                     .Where(b => b.Status != BookingStatus.Cancelled)
                     .Select(b => b.MemberId),
+                UpcomingMembers = c.Sessions
+                    .Where(s => s.CoachId == coachId && s.Status != SessionStatus.Cancelled && s.EndTime > nowUtc)
+                    .SelectMany(s => s.Bookings)
+                    .Where(b => b.Status != BookingStatus.Cancelled)
+                    .Select(b => b.MemberId),
+                UpcomingSessionCount = c.Sessions
+                    .Count(s => s.CoachId == coachId && s.Status != SessionStatus.Cancelled && s.EndTime > nowUtc),
             })
             .ToListAsync(ct);
 
         return rows
             .Select(r => (ClassId: r.ClassId, ClassName: r.ClassName ?? string.Empty,
                 MemberCount: r.Members.Distinct().Count(),
+                UpcomingMemberCount: r.UpcomingMembers.Distinct().Count(),
+                UpcomingSessionCount: r.UpcomingSessionCount,
                 SportName: r.SportName ?? string.Empty, Level: r.Level ?? ClassLevel.All))
             .OrderBy(x => x.ClassName)
             .ToList();
