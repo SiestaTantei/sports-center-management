@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '../../api/endpoints';
-import type { DailyRevenue } from '../../api/types';
+import type { ClassOccupancy, DailyRevenue } from '../../api/types';
 import { addDays, dmy, dow, dowLong, hm, num, toDateOnly, vnd } from '../../lib/format';
 import { Empty, ErrorBox, Skeleton, SkeletonRows } from '../../components/ui';
 
@@ -81,26 +81,7 @@ export default function Dashboard() {
           {occ.isLoading ? <SkeletonRows rows={4} />
             : occ.isError ? <ErrorBox error={occ.error} onRetry={() => occ.refetch()} />
             : !occ.data?.length ? <Empty title="Chưa có buổi học trong khoảng này" />
-            : [...occ.data].sort((a, b) => b.fillRatePercent - a.fillRatePercent).slice(0, 8).map((o) => {
-              const fillPct = Math.round(o.fillRatePercent);
-              const attendanceAvailable = Number.isFinite(o.attendedCount) && Number.isFinite(o.attendanceRatePercent);
-              const attendancePct = attendanceAvailable ? Math.round(o.attendanceRatePercent) : undefined;
-              return (
-                <div key={o.sessionId} className="stack" style={{ ['--gap' as string]: '8px' }}>
-                  <div className="row-between small" style={{ flexWrap: 'nowrap' }}>
-                    <span style={{ minWidth: 0 }}><strong>{o.className}</strong> <span className="muted">· {dow(o.startTime)} {dmy(o.startTime).slice(0, 5)} {hm(o.startTime)}</span>
-                      {o.sessionStatus === 'CANCELLED' && <span className="badge badge-danger" style={{ marginLeft: 8 }}>Huỷ</span>}</span>
-                    <span className="strong nowrap mono">{o.enrolledCount}/{o.maxCapacity} · {fillPct}%</span>
-                  </div>
-                  <div className="bar" style={{ height: 8 }} aria-label={`Lấp đầy theo đăng ký ${fillPct}%`}><span style={{ width: `${Math.min(100, fillPct)}%` }} /></div>
-                  <div className="row-between small">
-                    <span className="muted">Đã điểm danh</span>
-                    <span className="strong nowrap mono">{attendanceAvailable ? `${o.attendedCount}/${o.maxCapacity} · ${attendancePct}%` : 'Chưa có dữ liệu'}</span>
-                  </div>
-                  {attendanceAvailable && <div className="bar" style={{ height: 8 }} aria-label={`Tham dự thực tế ${attendancePct}%`}><span style={{ width: `${Math.min(100, attendancePct!)}%`, background: 'var(--success)' }} /></div>}
-                </div>
-              );
-            })}
+            : <OccupancyGroups rows={occ.data} />}
         </section>
 
         <section className="side card card-tight" aria-labelledby="goi-tq">
@@ -127,6 +108,77 @@ export default function Dashboard() {
         </section>
       </div>
     </main>
+  );
+}
+
+const GROUP_LIMIT = 5;
+
+/** Tách buổi đã diễn ra (mới nhất trước) và sắp tới (gần nhất trước); mỗi nhóm có nút xem tất cả. */
+function OccupancyGroups({ rows }: { rows: ClassOccupancy[] }) {
+  const now = Date.now();
+  const past = rows.filter((o) => new Date(o.startTime).getTime() <= now)
+    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  const upcoming = rows.filter((o) => new Date(o.startTime).getTime() > now)
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+
+  const totalEnrolled = past.reduce((a, o) => a + o.enrolledCount, 0);
+  const totalAttended = past.reduce((a, o) => a + o.attendedCount, 0);
+  const pastNote = totalEnrolled > 0
+    ? `Tham dự ${totalAttended}/${totalEnrolled} lượt đăng ký · ${Math.round((totalAttended / totalEnrolled) * 100)}%`
+    : undefined;
+
+  return (
+    <>
+      <OccupancyGroup title="Đã diễn ra" note={pastNote} rows={past} past emptyText="Chưa có buổi nào diễn ra trong 7 ngày qua." />
+      <OccupancyGroup title="Sắp tới" rows={upcoming} past={false} emptyText="Không có buổi nào trong 7 ngày tới." />
+    </>
+  );
+}
+
+function OccupancyGroup({ title, note, rows, past, emptyText }: {
+  title: string; note?: string; rows: ClassOccupancy[]; past: boolean; emptyText: string;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? rows : rows.slice(0, GROUP_LIMIT);
+  return (
+    <div className="stack" style={{ ['--gap' as string]: '12px' }}>
+      <div className="row-between small" style={{ borderBottom: '1px solid var(--line)', paddingBottom: 6 }}>
+        <span className="strong">{title} <span className="muted">({rows.length} buổi)</span></span>
+        {note && <span className="muted">{note}</span>}
+      </div>
+      {!rows.length ? <span className="small muted">{emptyText}</span>
+        : visible.map((o) => <OccupancyRow key={o.sessionId} o={o} past={past} />)}
+      {rows.length > GROUP_LIMIT && (
+        <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Thu gọn' : `Xem tất cả ${rows.length} buổi`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function OccupancyRow({ o, past }: { o: ClassOccupancy; past: boolean }) {
+  const fillPct = Math.round(o.fillRatePercent);
+  const attendancePct = Math.round(o.attendanceRatePercent);
+  return (
+    <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+      <div className="row-between small" style={{ flexWrap: 'nowrap' }}>
+        <span style={{ minWidth: 0 }}><strong>{o.className}</strong> <span className="muted">· {dow(o.startTime)} {dmy(o.startTime).slice(0, 5)} {hm(o.startTime)}</span></span>
+        <span className="strong nowrap mono" title="Đã đăng ký / sức chứa">{o.enrolledCount}/{o.maxCapacity}</span>
+      </div>
+      <div className="bar" style={{ height: 8 }} aria-label={`Lấp đầy theo đăng ký ${fillPct}%`}><span style={{ width: `${Math.min(100, fillPct)}%` }} /></div>
+      {past && (
+        <>
+          <div className="row-between small">
+            <span className="muted">Tham dự thực tế</span>
+            <span className="strong nowrap mono" title="Đã điểm danh / đã đăng ký">
+              {o.enrolledCount > 0 ? `${o.attendedCount}/${o.enrolledCount} · ${attendancePct}%` : 'Không có đăng ký'}
+            </span>
+          </div>
+          {o.enrolledCount > 0 && <div className="bar" style={{ height: 8 }} aria-label={`Tham dự thực tế ${attendancePct}%`}><span style={{ width: `${Math.min(100, attendancePct)}%`, background: 'var(--success)' }} /></div>}
+        </>
+      )}
+    </div>
   );
 }
 
