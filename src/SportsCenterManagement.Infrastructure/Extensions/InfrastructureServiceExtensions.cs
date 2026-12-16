@@ -66,6 +66,7 @@ public static class InfrastructureServiceExtensions
         // Receptionist Module — điểm danh & yêu cầu hỗ trợ
         services.AddScoped<IMemberCheckinRepository,  MemberCheckinRepository>();
         services.AddScoped<ISupportRequestRepository, SupportRequestRepository>();
+        services.AddScoped<ICoachAttendanceRepository, CoachAttendanceRepository>();
 
         // ── Security ──────────────────────────────────────────────────────────
         services.AddScoped<IJwtService,         JwtService>();

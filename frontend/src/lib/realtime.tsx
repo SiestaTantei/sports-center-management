@@ -18,10 +18,10 @@ import { useToast } from '../components/ui';
 const USER_KEYS = [
   'users', 'user', 'user-detail', 'me', 'admin-internal-users', 'desk-members', 'member-search',
   'coach-directory', 'coach-member-profile', 'coach-my-members', 'coach-my-members-all', 'coach-class-members',
-  'staff-notif-recipients', 'checkin-lookup', 'checkins-today', 'coach-roster', 'session-roster',
+  'staff-notif-recipients', 'checkin-lookup', 'checkins-today', 'coach-attendances', 'coach-roster', 'session-roster',
 ];
 const SESSION_KEYS = [
-  'sessions', 'upcoming-sessions', 'my-schedule', 'coach-class-schedule', 'classes', 'coach-my-classes', 'bulk-preview',
+  'sessions', 'upcoming-sessions', 'my-schedule', 'coach-class-schedule', 'classes', 'coach-my-classes', 'bulk-preview', 'coach-attendances',
 ];
 const BOOKING_KEYS = [
   'bookings', 'my-bookings', 'member-bookings', 'member-booking-history', 'session-roster', 'coach-roster',
@@ -46,6 +46,7 @@ export const ENTITY_QUERY_KEYS: Record<string, string[]> = {
   ClassSession: [...SESSION_KEYS, ...BOOKING_KEYS, ...WORKOUT_SCHEDULE_KEYS, 'reports'],
   ClassBooking: [...BOOKING_KEYS, ...SESSION_KEYS, ...WORKOUT_SCHEDULE_KEYS, 'member-subs', 'my-subscription', 'reports'],
   MemberCheckin: ['checkins-today', 'checkin-lookup', 'member-subs', 'my-subscription', 'reports'],
+  CoachAttendance: ['coach-attendances', 'audit-logs'],
   SessionResult: ['coach-results', 'coach-member-results', 'member-session-results'],
   WorkoutPlan: ['coach-plans', 'coach-member-plans', 'coach-class-plans', 'member-workout-plans', ...WORKOUT_SCHEDULE_KEYS],
   Notification: [

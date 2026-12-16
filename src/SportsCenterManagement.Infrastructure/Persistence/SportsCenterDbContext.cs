@@ -25,6 +25,7 @@ public class SportsCenterDbContext(DbContextOptions<SportsCenterDbContext> optio
     public DbSet<Notification>   Notifications   => Set<Notification>();
     public DbSet<MemberCheckin>  MemberCheckins  => Set<MemberCheckin>();
     public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
+    public DbSet<CoachAttendance> CoachAttendances => Set<CoachAttendance>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

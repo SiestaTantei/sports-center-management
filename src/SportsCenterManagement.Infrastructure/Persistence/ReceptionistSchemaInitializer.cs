@@ -109,6 +109,30 @@ public static class ReceptionistSchemaInitializer
         CREATE UNIQUE INDEX IF NOT EXISTS uq_session_results_session_member ON session_results(session_id, member_id);
         CREATE INDEX IF NOT EXISTS idx_session_results_member_id ON session_results(member_id);
 
+        -- Điểm danh HLV theo buổi dạy. Bản nháp cũ (theo ngày, không có session_id) ⇒ bỏ để tạo lại đúng cấu trúc.
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'coach_attendances')
+               AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                               WHERE table_name = 'coach_attendances' AND column_name = 'session_id') THEN
+                DROP TABLE coach_attendances;
+            END IF;
+        END $$;
+
+        CREATE TABLE IF NOT EXISTS coach_attendances (
+            id            BIGSERIAL PRIMARY KEY,
+            session_id    BIGINT NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+            coach_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            status        VARCHAR(20) NOT NULL CHECK (status IN ('PRESENT', 'LATE', 'ABSENT')),
+            checked_in_at TIMESTAMPTZ,
+            recorded_by   BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            note          VARCHAR(255),
+            created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_coach_attendances_session ON coach_attendances(session_id);
+        CREATE INDEX IF NOT EXISTS idx_coach_attendances_coach_id ON coach_attendances(coach_id);
+
         ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_code_check;
         ALTER TABLE roles
             ADD CONSTRAINT roles_code_check

@@ -48,10 +48,10 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, ShellConfig> = {
     groups: [
       { items: [{ to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true }] },
       { title: 'Vận hành quầy', items: [
-        { to: '/desk/checkin', label: 'Điểm danh quầy', icon: QrCode },
+        { to: '/desk/checkin', label: 'Điểm danh HLV & Check-in', icon: QrCode },
         { to: '/desk', label: 'Thu tiền tại quầy', icon: Wallet, end: true },
         { to: '/desk/members', label: 'Hội viên & gói tập', icon: Users },
-        { to: '/desk/schedule', label: 'Đặt chỗ & điểm danh', icon: CalendarCheck2 },
+        { to: '/desk/schedule', label: 'Lịch & Đặt lớp', icon: CalendarCheck2 },
         { to: '/desk/support', label: 'Yêu cầu hỗ trợ', icon: LifeBuoy },
       ] },
       { title: 'Quản lý', items: [
@@ -76,7 +76,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, ShellConfig> = {
     profileTo: '/desk/profile',
     groups: [
       { title: 'Quầy', items: [
-        { to: '/desk/checkin', label: 'Điểm danh Check-in', icon: QrCode },
+        { to: '/desk/checkin', label: 'Điểm danh HLV & Check-in', icon: ClipboardList },
         { to: '/desk/members', label: 'Hội viên & Gói tập', icon: Users },
         { to: '/desk/schedule', label: 'Lịch & Đặt lớp', icon: CalendarDays },
       ] },

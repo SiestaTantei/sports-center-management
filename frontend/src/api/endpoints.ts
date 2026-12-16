@@ -1,7 +1,8 @@
 import { api } from './client';
 import type {
   AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
-  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest, CoachClass, RoomMoveResponse,
+  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest,
+  CoachAttendanceItem, CoachAttendanceList, CoachClass, RoomMoveResponse,
   CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
@@ -257,6 +258,16 @@ export const checkinsApi = {
     api<CheckinRecord>(`/checkins/${checkinId}/checkout`, { method: 'POST' }),
   today: (q: { date?: string; keyword?: string; status?: string; page?: number; pageSize?: number }) =>
     api<TodayCheckinList>('/checkins/today', { query: { page: 1, pageSize: 30, ...q } }),
+};
+
+/** Điểm danh HLV theo từng buổi dạy (Lễ tân / Quản lý ghi nhận). */
+export const coachAttendancesApi = {
+  byDate: (q: { date?: string; keyword?: string } = {}) =>
+    api<CoachAttendanceList>('/coach-attendances', { query: q }),
+  markPresent: (sessionId: number, note?: string) =>
+    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/present`, { method: 'POST', body: { note: note || undefined } }),
+  markAbsent: (sessionId: number, note?: string) =>
+    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/absent`, { method: 'POST', body: { note: note || undefined } }),
 };
 
 export const supportApi = {

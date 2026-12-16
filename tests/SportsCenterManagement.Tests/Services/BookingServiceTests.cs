@@ -346,11 +346,44 @@ public sealed class BookingServiceTests
     }
 
     [Fact]
+    public async Task CheckIn_Receptionist_ReturnsForbidden()
+    {
+        var booking = ArrangeExistingBooking(session: CreateSession(start: DateTimeOffset.UtcNow.AddMinutes(10)));
+
+        var result = await _sut.CheckInAsync(BookingId, ReceptionistId, RoleCodes.Receptionist);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        booking.Status.Should().Be(BookingStatus.Booked);
+    }
+
+    [Fact]
+    public async Task CheckIn_CenterManager_ReturnsForbidden()
+    {
+        var booking = ArrangeExistingBooking(session: CreateSession(start: DateTimeOffset.UtcNow.AddMinutes(10)));
+
+        var result = await _sut.CheckInAsync(BookingId, 1, RoleCodes.CenterManager);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        booking.Status.Should().Be(BookingStatus.Booked);
+    }
+
+    [Fact]
+    public async Task MarkNoShow_Receptionist_ReturnsForbidden()
+    {
+        var booking = ArrangeExistingBooking(session: CreateSession(start: DateTimeOffset.UtcNow.AddMinutes(-10)));
+
+        var result = await _sut.MarkNoShowAsync(BookingId, ReceptionistId, RoleCodes.Receptionist);
+
+        result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        booking.Status.Should().Be(BookingStatus.Booked);
+    }
+
+    [Fact]
     public async Task CheckIn_TooEarly_ReturnsAttendanceNotOpen()
     {
         var booking = ArrangeExistingBooking(session: CreateSession(start: DateTimeOffset.UtcNow.AddHours(2)));
 
-        var result = await _sut.CheckInAsync(BookingId, ReceptionistId, RoleCodes.Receptionist);
+        var result = await _sut.CheckInAsync(BookingId, CoachId, RoleCodes.Coach);
 
         result.ErrorCode.Should().Be(ErrorCodes.AttendanceNotOpen);
         booking.Status.Should().Be(BookingStatus.Booked);
@@ -361,7 +394,7 @@ public sealed class BookingServiceTests
     {
         ArrangeExistingBooking(session: CreateSession(start: DateTimeOffset.UtcNow.AddDays(-3)));
 
-        var result = await _sut.CheckInAsync(BookingId, ReceptionistId, RoleCodes.Receptionist);
+        var result = await _sut.CheckInAsync(BookingId, CoachId, RoleCodes.Coach);
 
         result.ErrorCode.Should().Be(ErrorCodes.AttendanceNotOpen);
     }
