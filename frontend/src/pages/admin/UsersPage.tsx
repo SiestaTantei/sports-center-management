@@ -18,7 +18,7 @@ const ROLE_TEXT: Record<ManagedRole, { title: string; noun: string; sub: string 
 };
 
 const STATUS_FILTERS: [UserStatus | '', string][] = [
-  ['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Vô hiệu hoá'], ['LOCKED', 'Bị khoá'], ['', 'Tất cả'],
+  ['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Vô hiệu hoá'], ['', 'Tất cả'],
 ];
 
 const GENDER_OPTIONS = Object.entries(genderLabel);
@@ -252,9 +252,6 @@ function UserDetailDialog({ userId, onClose, onChangeStatus }: {
       title={u ? u.fullName : 'Chi tiết tài khoản'}
       actions={u && (
         <>
-          {u.status !== 'LOCKED' && (
-            <button type="button" className="btn btn-danger" onClick={() => onChangeStatus(u, 'LOCKED')}>Khoá tài khoản</button>
-          )}
           {u.status === 'ACTIVE'
             ? <button type="button" className="btn btn-danger" onClick={() => onChangeStatus(u, 'INACTIVE')}>Vô hiệu hoá</button>
             : <button type="button" className="btn btn-outline" onClick={() => onChangeStatus(u, 'ACTIVE')}>Kích hoạt lại</button>}

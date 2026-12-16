@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'lucide-react';
 import { bookingsApi, membershipApi, usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Subscription, SubscriptionStatus, UserResponse } from '../../api/types';
-import { bookingStatus, dmy, hm, initials, subscriptionStatus } from '../../lib/format';
+import type { Subscription, SubscriptionStatus, UserResponse, UserStatus } from '../../api/types';
+import { bookingStatus, dmy, hm, initials, subscriptionStatus, userStatus } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 
@@ -24,14 +24,15 @@ export default function MembersPage() {
 
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<UserStatus | ''>('');
   const kw = useDebounced(keyword.trim(), 280);
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<UserResponse>();
 
   const list = useQuery({
-    queryKey: ['desk-members', kw, page],
-    queryFn: () => usersApi.listMembers({ keyword: kw || undefined, page, pageSize: 15 }),
+    queryKey: ['desk-members', kw, status, page],
+    queryFn: () => usersApi.listMembers({ keyword: kw || undefined, status: status || undefined, page, pageSize: 15 }),
     placeholderData: (p) => p,
   });
 
@@ -58,6 +59,17 @@ export default function MembersPage() {
             onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
           />
         </div>
+        <select
+          className="select"
+          style={{ flex: '0 0 220px' }}
+          aria-label="Lọc theo trạng thái tài khoản"
+          value={status}
+          onChange={(e) => { setStatus(e.target.value as UserStatus | ''); setPage(1); }}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="ACTIVE">{userStatus.ACTIVE[0]}</option>
+          <option value="INACTIVE">{userStatus.INACTIVE[0]}</option>
+        </select>
       </div>
 
       <section className="card card-tight" aria-label="Danh sách hội viên">
@@ -101,9 +113,7 @@ export default function MembersPage() {
                           </span>
                         </td>
                         <td>
-                          {u.status === 'ACTIVE'
-                            ? <span className="badge badge-success">Hoạt động</span>
-                            : <span className="badge badge-danger">{u.status}</span>}
+                          <StatusBadge map={userStatus} value={u.status} />
                         </td>
                         <td className="right">
                           <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditing(u)}>
