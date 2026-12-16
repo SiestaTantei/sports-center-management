@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { Banknote, Bell, Clock, CreditCard, Dumbbell, Package, QrCode, Ticket, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { reportsApi } from '../../api/endpoints';
+import { reportsApi, paymentsApi } from '../../api/endpoints';
 import type { ClassOccupancy, DailyRevenue } from '../../api/types';
 import { addDays, dmy, dow, dowLong, hm, num, toDateOnly, vnd } from '../../lib/format';
 import { Empty, ErrorBox, Skeleton, SkeletonRows } from '../../components/ui';
@@ -13,13 +14,28 @@ const SERIES = [
   { key: 'transfer', label: 'Chuyển khoản / QR', color: '#00B894', methods: ['BANK_TRANSFER', 'ONLINE_GATEWAY'] },
 ] as const;
 
-type Range = 7 | 30;
-
 export default function Dashboard() {
-  const [range, setRange] = useState<Range>(7);
+  const [fromDate, setFromDate] = useState<string>(() => toDateOnly(addDays(new Date(), -6)));
+  const [toDate, setToDate] = useState<string>(() => toDateOnly(new Date()));
+  const [showTable, setShowTable] = useState(false);
+  const [showAllOcc, setShowAllOcc] = useState(false);
   const today = new Date();
-  const from = toDateOnly(addDays(today, -(range - 1)));
-  const to = toDateOnly(today);
+  const from = fromDate;
+  const to = toDate;
+  const rawDays = Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86_400_000) + 1;
+  const days = Number.isFinite(rawDays) && rawDays > 0 ? rawDays : 7;
+
+  const setPreset = (n: number) => {
+    const t0 = toDateOnly(today);
+    setToDate(t0);
+    setFromDate(toDateOnly(addDays(today, -(n - 1))));
+  };
+  const isPreset = (n: number) => {
+    const t0 = toDateOnly(today);
+    return toDate === t0 && fromDate === toDateOnly(addDays(today, -(n - 1)));
+  };
+  const onFromChange = (v: string) => { if (!v) return; setFromDate(v); if (v > toDate) setToDate(v); };
+  const onToChange = (v: string) => { if (!v) return; setToDate(v); if (v < fromDate) setFromDate(v); };
 
   const summary = useQuery({ queryKey: ['reports', 'summary'], queryFn: reportsApi.summary, refetchInterval: 60_000 });
   const revenue = useQuery({ queryKey: ['reports', 'revenue', from, to], queryFn: () => reportsApi.dailyRevenue(from, to) });
@@ -28,60 +44,278 @@ export default function Dashboard() {
     queryFn: () => reportsApi.occupancy(toDateOnly(addDays(today, -7)), toDateOnly(addDays(today, 7))),
   });
   const overview = useQuery({ queryKey: ['reports', 'overview'], queryFn: reportsApi.membershipOverview });
+  const recentPayments = useQuery({
+    queryKey: ['payments', 'recent', 8],
+    queryFn: () => paymentsApi.list({ page: 1, pageSize: 8 }).then((r) => r.items),
+    refetchInterval: 120_000,
+  });
 
   const s = summary.data;
   const kpis = s ? [
-    { label: 'Doanh thu hôm nay', value: vnd(s.revenueToday), hero: true },
-    { label: `Doanh thu tháng ${today.getMonth() + 1}`, value: vnd(s.revenueThisMonth), note: `${s.paidTransactionsThisMonth} giao dịch đã thanh toán` },
-    { label: 'Gói đang hoạt động', value: num(s.activeSubscriptions), note: `trên ${num(s.totalMembers)} hội viên` },
-    { label: 'Sắp hết hạn (7 ngày)', value: num(s.expiringIn7Days), note: s.expiringIn7Days ? 'Nên nhắc gia hạn' : 'Không có', warn: s.expiringIn7Days > 0 },
-    { label: 'Đơn chờ thanh toán', value: num(s.pendingPayments), note: s.pendingPayments ? 'Chờ đối chiếu' : 'Đã xử lý hết', warn: s.pendingPayments > 0, to: '/desk' },
-    { label: 'Hội viên mới tháng này', value: num(s.newMembersThisMonth), note: `Tổng ${num(s.totalMembers)}` },
+    { label: 'Doanh thu hôm nay', value: vnd(s.revenueToday), icon: Banknote, note: s.revenueToday > 0 ? 'Đã thanh toán' : 'Chưa có giao dịch' },
+    { label: `Doanh thu tháng ${today.getMonth() + 1}`, value: vnd(s.revenueThisMonth), icon: Package, note: `${s.paidTransactionsThisMonth} giao dịch đã thanh toán` },
+    { label: 'Gói đang hoạt động', value: num(s.activeSubscriptions), icon: Dumbbell, note: `trên ${num(s.totalMembers)} hội viên` },
+    { label: 'Hội viên mới tháng này', value: num(s.newMembersThisMonth), icon: Users, note: `Tổng ${num(s.totalMembers)}` },
+    { label: 'Sắp hết hạn (7 ngày)', value: num(s.expiringIn7Days), icon: Clock, note: s.expiringIn7Days ? 'Nên nhắc gia hạn' : 'Không có', warn: s.expiringIn7Days > 0 },
+    { label: 'Đơn chờ thanh toán', value: num(s.pendingPayments), icon: Ticket, note: s.pendingPayments ? 'Chờ đối chiếu' : 'Đã xử lý hết', warn: s.pendingPayments > 0, to: '/desk' },
   ] : [];
+
+  const topClasses = useMemo(() => {
+    if (!occ.data) return [];
+    const map = new Map<string, { name: string; enrolled: number; capacity: number; sessions: number }>();
+    for (const o of occ.data) {
+      const cur = map.get(o.className) ?? { name: o.className, enrolled: 0, capacity: 0, sessions: 0 };
+      cur.enrolled += o.enrolledCount;
+      cur.capacity += o.maxCapacity;
+      cur.sessions += 1;
+      map.set(o.className, cur);
+    }
+    return [...map.values()]
+      .map((x) => ({ ...x, fill: x.capacity ? (x.enrolled / x.capacity) * 100 : 0 }))
+      .sort((a, b) => b.fill - a.fill)
+      .slice(0, 5);
+  }, [occ.data]);
+
+  const methodTotals = useMemo(() => {
+    const t: Record<string, number> = { CASH: 0, CARD_POS: 0, BANK_TRANSFER: 0, ONLINE_GATEWAY: 0 };
+    for (const r of revenue.data ?? []) t[r.paymentMethod] = (t[r.paymentMethod] ?? 0) + r.grossRevenue;
+    return t;
+  }, [revenue.data]);
+  const byMethod = SERIES.map((s) => ({ label: s.label, color: s.color, value: s.methods.reduce((a, m) => a + (methodTotals[m] ?? 0), 0) }));
+  const maxMethod = Math.max(1, ...byMethod.map((m) => m.value));
+  const methodTotal = byMethod.reduce((a, m) => a + m.value, 0);
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Tổng quan</h1>
-          <p className="page-sub">{dowLong(today)} {dmy(today)} · tự cập nhật mỗi phút</p>
+      {/* Hero banner */}
+      <section className="hero">
+        <div className="row-between">
+          <div>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em' }}>Tổng quan</h1>
+            <p style={{ margin: '10px 0 0', color: 'rgba(230,238,255,.82)', fontSize: 14, maxWidth: 560 }}>
+              {dowLong(today)} {dmy(today)} · Dữ liệu tự cập nhật mỗi phút
+            </p>
+          </div>
+          <div className="row" style={{ ['--gap' as string]: '10px' }}>
+            <Link to="/desk/checkin" className="btn btn-primary">
+              <QrCode size={17} aria-hidden="true" /> Điểm danh quầy
+            </Link>
+            <Link to="/desk/members" className="btn btn-outline">
+              <Users size={17} aria-hidden="true" /> Quản lý hội viên
+            </Link>
+          </div>
         </div>
-        <div className="segmented" role="group" aria-label="Khoảng thời gian doanh thu">
-          {([7, 30] as Range[]).map((r) => (
-            <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r} ngày</button>
-          ))}
+        <div className="hero-meta">
+          <span className="badge badge-neutral">{s?.activeSubscriptions ?? 0} gói hoạt động</span>
+          <span className="badge badge-neutral">{s?.totalMembers ?? 0} hội viên</span>
+          <span className="badge badge-neutral">{s?.expiringIn7Days ?? 0} hết hạn sớm</span>
         </div>
-      </div>
+      </section>
 
-      {summary.isError ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
-        <div className="grid-auto" style={{ ['--min' as string]: '200px', gap: 16 }}>
-          {summary.isLoading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={104} />)
+      {/* KPI */}
+      {summary.isError ? (
+        <ErrorBox error={summary.error} onRetry={() => summary.refetch()} />
+      ) : (
+        <div className="grid-auto" style={{ ['--min' as string]: '170px', gap: 12 }}>
+          {summary.isLoading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={112} />)
             : kpis.map((k) => {
               const body = (
-                <>
-                  <span className="small strong muted">{k.label}</span>
-                  <span className="kpi-value">{k.value}</span>
-                  {k.note && <span className="small" style={{ color: k.warn ? 'var(--warn)' : k.hero ? 'var(--forest-muted)' : 'var(--muted)', fontWeight: k.warn ? 700 : 400 }}>{k.note}</span>}
-                </>
+                <div className="stack" style={{ gap: '6px' }}>
+                  <div className="row-between small" style={{ alignItems: 'center' }}>
+                    <span className="strong muted">{k.label}</span>
+                    {k.icon && <k.icon size={16} style={{ color: k.warn ? 'var(--warn)' : 'var(--muted)' }} aria-hidden="true" />}
+                  </div>
+                  <span className="kpi-value" style={{ display: 'block', fontSize: 'clamp(18px, 10cqi, 26px)' }}>{k.value}</span>
+                  {k.note && <span className="small" style={{ color: k.warn ? 'var(--warn)' : 'var(--muted)', fontWeight: k.warn ? 700 : 400 }}>{k.note}</span>}
+                </div>
               );
               return k.to
-                ? <Link key={k.label} to={k.to} className={`card stack kpi${k.hero ? ' kpi-hero' : ''}`} style={{ padding: 16, ['--gap' as string]: '4px', textDecoration: 'none', color: 'inherit' }}>{body}</Link>
-                : <div key={k.label} className={`card stack kpi${k.hero ? ' kpi-hero' : ''}`} style={{ padding: 16, ['--gap' as string]: '4px' }}>{body}</div>;
+                ? <Link key={k.label} to={k.to} className="card kpi" style={{ textDecoration: 'none', color: 'inherit' }}>{body}</Link>
+                : <div key={k.label} className="card kpi">{body}</div>;
             })}
         </div>
       )}
 
-      <section className="card stack" aria-labelledby="dt">
-        <RevenueChart rows={revenue.data} loading={revenue.isLoading} error={revenue.error} from={from} days={range} onRetry={() => revenue.refetch()} />
+      {/* Quick actions */}
+      <section className="card stack" style={{ ['--gap' as string]: '14px' }}>
+        <div className="row-between small" style={{ alignItems: 'center' }}>
+          <span className="strong">Xử lý ngay</span>
+          <span className="muted">Những tác vụ thường dùng nhất của quản lý</span>
+        </div>
+        <div className="grid-auto" style={{ ['--min' as string]: '160px', gap: 10 }}>
+          <Link to="/desk/checkin" className="quick-link">
+            <div className="ql-ico"><QrCode size={18} aria-hidden="true" /></div>
+            <div>
+              <div className="ql-title">Điểm danh Check-in</div>
+              <div className="ql-sub">Quét mã hội viên · điểm danh buổi</div>
+            </div>
+          </Link>
+          <Link to="/desk/members" className="quick-link">
+            <div className="ql-ico"><Users size={18} aria-hidden="true" /></div>
+            <div>
+              <div className="ql-title">Hội viên &amp; gói tập</div>
+              <div className="ql-sub">Xem danh sách · gia hạn gói</div>
+            </div>
+          </Link>
+          <Link to="/desk/payments" className="quick-link">
+            <div className="ql-ico"><CreditCard size={18} aria-hidden="true" /></div>
+            <div>
+              <div className="ql-title">Thu tiền &amp; hoá đơn</div>
+              <div className="ql-sub">Thu tại quầy · đối chiếu giao dịch</div>
+            </div>
+          </Link>
+          <Link to="/desk/support" className="quick-link">
+            <div className="ql-ico"><Bell size={18} aria-hidden="true" /></div>
+            <div>
+              <div className="ql-title">Yêu cầu hỗ trợ</div>
+              <div className="ql-sub">Xem và trả lời yêu cầu của hội viên</div>
+            </div>
+          </Link>
+        </div>
       </section>
+
+      {/* Charts */}
+      <section className="card stack" aria-labelledby="dt" style={{ ['--gap' as string]: '16px' }}>
+        <div className="row-between" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <span className="strong">Doanh thu</span>
+          <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div className="segmented" role="group" aria-label="Mốc thời gian nhanh">
+              {[7, 30, 90].map((r) => (
+                <button key={r} type="button" aria-pressed={isPreset(r)} onClick={() => setPreset(r)}>{r} ngày</button>
+              ))}
+            </div>
+            <div className="row" style={{ alignItems: 'center', gap: 6 }}>
+              <input type="date" className="input" style={{ width: 150 }} value={fromDate} max={toDate}
+                onChange={(e) => onFromChange(e.target.value)} aria-label="Từ ngày" />
+              <span className="muted small">→</span>
+              <input type="date" className="input" style={{ width: 150 }} value={toDate} min={fromDate}
+                onChange={(e) => onToChange(e.target.value)} aria-label="Đến ngày" />
+            </div>
+            <span className="small muted">{days} ngày</span>
+          </div>
+        </div>
+        <RevenueChart rows={revenue.data} loading={revenue.isLoading} error={revenue.error} from={from} days={days} onRetry={() => revenue.refetch()} showTable={showTable} setShowTable={setShowTable} />
+      </section>
+
+      {/* Donut: gói theo trạng thái */}
+      {overview.data ? (
+        <section className="card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Tổng quan gói theo trạng thái">
+          <div className="row-between small" style={{ alignItems: 'center' }}>
+            <span className="strong">Gói theo trạng thái</span>
+            <span className="muted small">{overview.data.reduce((a, o) => a + o.activeSubscriptions + o.pendingSubscriptions + o.expiredSubscriptions, 0)} tổng đăng ký</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div className="stack" style={{ gap: '10px', padding: '10px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+              <div className="row-between small">
+                <span className="strong">Hoạt động</span><span className="badge badge-success">{overview.data.reduce((a, o) => a + o.activeSubscriptions, 0)}</span>
+              </div>
+              <div className="row-between small">
+                <span className="strong">Chờ thanh toán</span><span className="badge badge-neutral">{overview.data.reduce((a, o) => a + o.pendingSubscriptions, 0)}</span>
+              </div>
+              <div className="row-between small">
+                <span className="strong">Hết hạn</span><span className="badge badge-danger">{overview.data.reduce((a, o) => a + o.expiredSubscriptions, 0)}</span>
+              </div>
+            </div>
+            <Donut values={[
+              { label: 'Hoạt động', value: overview.data.reduce((a, o) => a + o.activeSubscriptions, 0), color: 'var(--success)' },
+              { label: 'Chờ thanh toán', value: overview.data.reduce((a, o) => a + o.pendingSubscriptions, 0), color: 'var(--warn)' },
+              { label: 'Hết hạn', value: overview.data.reduce((a, o) => a + o.expiredSubscriptions, 0), color: 'var(--danger)' },
+            ]} />
+          </div>
+        </section>
+      ) : null}
+
+      {/* Hoạt động gần đây */}
+      {recentPayments.data ? (
+        <section className="card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Hoạt động thanh toán gần đây">
+          <div className="row-between small" style={{ alignItems: 'center' }}>
+            <span className="strong">Hoạt động gần đây</span>
+            <span className="muted small">Giao dịch thanh toán mới nhất</span>
+          </div>
+          {recentPayments.isLoading ? (
+            <SkeletonRows rows={6} />
+          ) : recentPayments.isError ? (
+            <ErrorBox error={recentPayments.error} />
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {recentPayments.data.map((p) => (
+                <div key={p.paymentId} className="row-between small" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--line)' }}>
+                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="strong" style={{ fontSize: 13 }}>{p.memberName}</span>
+                    <span className="muted" style={{ fontSize: 12.5 }}>{p.planName} · {dmy(p.paidAt ?? p.createdAt)} · {hm(p.paidAt ?? p.createdAt)}</span>
+                  </div>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <span className={`badge ${p.status === 'PAID' ? 'badge-success' : p.status === 'PENDING' ? 'badge-warn' : 'badge-danger'}`}>
+                      {p.status === 'PAID' ? 'Đã thanh toán' : p.status === 'PENDING' ? 'Chờ thanh toán' : 'Thất bại'}
+                    </span>
+                    <span className="muted small mono">{vnd(p.amount)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* Top lớp + tỉ trọng phương thức */}
+      <div className="split">
+        <section className="main card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Top lớp theo mức lấp đầy">
+          <div className="row-between small" style={{ alignItems: 'center' }}>
+            <span className="strong">Top lớp theo mức lấp đầy</span>
+            <span className="muted small">±7 ngày</span>
+          </div>
+          {occ.isLoading ? <SkeletonRows rows={4} /> : (
+            <div className="stack" style={{ ['--gap' as string]: '12px' }}>
+              {topClasses.length ? topClasses.map((c) => (
+                <div key={c.name} className="stack" style={{ ['--gap' as string]: '6px' }}>
+                  <div className="row-between small">
+                    <span><strong>{c.name}</strong> <span className="muted">· {c.sessions} buổi</span></span>
+                    <span className="strong mono">{Math.round(c.fill)}%</span>
+                  </div>
+                  <div className="bar" style={{ height: 8 }} aria-label={`Mức lấp đầy ${Math.round(c.fill)}%`}><span style={{ width: `${Math.min(100, c.fill)}%` }} /></div>
+                </div>
+              )) : <Empty title="Chưa có dữ liệu lớp trong khoảng này" />}
+            </div>
+          )}
+        </section>
+
+        <section className="side card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Tỉ trọng doanh thu theo phương thức">
+          <div className="row-between small" style={{ alignItems: 'center' }}>
+            <span className="strong">Doanh thu theo phương thức</span>
+            <span className="muted small">{days} ngày · {vnd(methodTotal)}</span>
+          </div>
+          {revenue.isLoading ? <SkeletonRows rows={3} /> : methodTotal === 0 ? <Empty title="Chưa có doanh thu trong khoảng này" /> : (
+            <div className="stack" style={{ ['--gap' as string]: '14px' }}>
+              {byMethod.map((m) => (
+                <div key={m.label} className="stack" style={{ ['--gap' as string]: '6px' }}>
+                  <div className="row-between small">
+                    <span className="row" style={{ ['--gap' as string]: '8px', alignItems: 'center' }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: m.color }} aria-hidden="true" />{m.label}
+                    </span>
+                    <span className="strong mono">{vnd(m.value)} <span className="muted">· {Math.round((m.value / methodTotal) * 100)}%</span></span>
+                  </div>
+                  <div className="bar" style={{ height: 8 }} aria-label={`${m.label} ${Math.round((m.value / methodTotal) * 100)}%`}>
+                    <span style={{ width: `${(m.value / maxMethod) * 100}%`, background: m.color }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       <div className="split">
         <section className="main card stack" aria-labelledby="lap-day" style={{ ['--gap' as string]: '16px' }}>
-          <h2 id="lap-day" className="card-title">Lấp đầy theo đăng ký &amp; tham dự thực tế (±7 ngày)</h2>
+          <div className="row-between small" style={{ alignItems: 'center' }}>
+            <h2 id="lap-day" className="card-title">Lấp đầy theo đăng ký &amp; tham dự thực tế (±7 ngày)</h2>
+            <button type="button" className="btn btn-sm btn-ghost" aria-expanded={showAllOcc} onClick={() => setShowAllOcc((v) => !v)}>
+              {showAllOcc ? 'Thu gọn' : `Xem tất cả ${occ.data?.length ?? 0} buổi`}
+            </button>
+          </div>
           {occ.isLoading ? <SkeletonRows rows={4} />
             : occ.isError ? <ErrorBox error={occ.error} onRetry={() => occ.refetch()} />
             : !occ.data?.length ? <Empty title="Chưa có buổi học trong khoảng này" />
-            : <OccupancyGroups rows={occ.data} />}
+            : <OccupancyGroups rows={occ.data} showAll={showAllOcc} />}
         </section>
 
         <section className="side card card-tight" aria-labelledby="goi-tq">
@@ -114,7 +348,7 @@ export default function Dashboard() {
 const GROUP_LIMIT = 5;
 
 /** Tách buổi đã diễn ra (mới nhất trước) và sắp tới (gần nhất trước); mỗi nhóm có nút xem tất cả. */
-function OccupancyGroups({ rows }: { rows: ClassOccupancy[] }) {
+function OccupancyGroups({ rows, showAll }: { rows: ClassOccupancy[]; showAll: boolean }) {
   const now = Date.now();
   const past = rows.filter((o) => new Date(o.startTime).getTime() <= now)
     .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
@@ -129,16 +363,15 @@ function OccupancyGroups({ rows }: { rows: ClassOccupancy[] }) {
 
   return (
     <>
-      <OccupancyGroup title="Đã diễn ra" note={pastNote} rows={past} past emptyText="Chưa có buổi nào diễn ra trong 7 ngày qua." />
-      <OccupancyGroup title="Sắp tới" rows={upcoming} past={false} emptyText="Không có buổi nào trong 7 ngày tới." />
+      <OccupancyGroup title="Đã diễn ra" note={pastNote} rows={past} past emptyText="Chưa có buổi nào diễn ra trong 7 ngày qua." showAll={showAll} />
+      <OccupancyGroup title="Sắp tới" rows={upcoming} past={false} emptyText="Không có buổi nào trong 7 ngày tới." showAll={showAll} />
     </>
   );
 }
 
-function OccupancyGroup({ title, note, rows, past, emptyText }: {
-  title: string; note?: string; rows: ClassOccupancy[]; past: boolean; emptyText: string;
+function OccupancyGroup({ title, note, rows, past, emptyText, showAll }: {
+  title: string; note?: string; rows: ClassOccupancy[]; past: boolean; emptyText: string; showAll: boolean;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const visible = showAll ? rows : rows.slice(0, GROUP_LIMIT);
   return (
     <div className="stack" style={{ ['--gap' as string]: '12px' }}>
@@ -148,11 +381,6 @@ function OccupancyGroup({ title, note, rows, past, emptyText }: {
       </div>
       {!rows.length ? <span className="small muted">{emptyText}</span>
         : visible.map((o) => <OccupancyRow key={o.sessionId} o={o} past={past} />)}
-      {rows.length > GROUP_LIMIT && (
-        <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-          {showAll ? 'Thu gọn' : `Xem tất cả ${rows.length} buổi`}
-        </button>
-      )}
     </div>
   );
 }
@@ -190,11 +418,10 @@ function niceMax(v: number) {
 }
 const short = (v: number) => (v >= 1_000_000 ? `${num(Math.round((v / 1_000_000) * 10) / 10)} tr` : v >= 1000 ? `${num(Math.round(v / 1000))}k` : num(v));
 
-function RevenueChart({ rows, loading, error, from, days, onRetry }: {
-  rows?: DailyRevenue[]; loading: boolean; error: unknown; from: string; days: number; onRetry: () => void;
+function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, setShowTable }: {
+  rows?: DailyRevenue[]; loading: boolean; error: unknown; from: string; days: number; onRetry: () => void; showTable: boolean; setShowTable: (v: boolean) => void;
 }) {
   const [hover, setHover] = useState<number>(-1);
-  const [showTable, setShowTable] = useState(false);
 
   const data = useMemo(() => {
     const start = new Date(`${from}T00:00:00`);
@@ -233,7 +460,7 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
       </div>
 
       {loading ? <Skeleton h={260} /> : error ? <ErrorBox error={error} onRetry={onRetry} /> : (
-        <div role="img" aria-label={`Biểu đồ cột chồng doanh thu ${days} ngày, tổng ${vnd(grand)}. Mở bảng số liệu để xem chi tiết.`} style={{ display: 'flex', gap: 12 }}>
+        <div role="img" aria-label={`Biểu đồ cột chồng doanh thu ${days} ngày, tổng ${vnd(grand)}`} style={{ display: 'flex', gap: 12 }}>
           <div aria-hidden="true" className="small muted mono" style={{ width: 52, flex: 'none', height: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right' }}>
             {ticks.map((t) => <span key={t} style={{ lineHeight: '1px' }}>{short(t)}</span>)}
           </div>
@@ -265,11 +492,11 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
         </div>
       )}
 
-      <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} aria-expanded={showTable} onClick={() => setShowTable((v) => !v)}>
-        {showTable ? 'Ẩn bảng số liệu' : 'Xem bảng số liệu'}
+      <button type="button" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} aria-expanded={showTable} onClick={() => setShowTable(true)}>
+        Xem bảng số liệu
       </button>
       {showTable && (
-        <div className="table-wrap">
+        <div className="table-wrap" style={{ marginTop: 10 }}>
           <table className="table">
             <thead><tr><th>Ngày</th>{SERIES.map((s) => <th key={s.key} className="num">{s.label}</th>)}<th className="num">Tổng</th></tr></thead>
             <tbody>
@@ -279,8 +506,52 @@ function RevenueChart({ rows, loading, error, from, days, onRetry }: {
               {!data.some((d) => d.total > 0) && <tr><td colSpan={5} className="muted">Không có doanh thu trong khoảng này.</td></tr>}
             </tbody>
           </table>
+          <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 8 }} onClick={() => setShowTable(false)}>Thu gọn bảng số liệu</button>
         </div>
       )}
     </>
+  );
+}
+
+function Donut({ values }: { values: { label: string; value: number; color: string }[] }) {
+  const total = values.reduce((a, v) => a + v.value, 0);
+  const zero = total === 0;
+  const cx = 60, cy = 60, r = 48;
+  let start = 0;
+  const slices = values.map((v) => {
+    const sweep = zero ? 0 : (v.value / total) * 360;
+    const end = start + sweep;
+    const x1 = cx + r * Math.cos((start * Math.PI) / 180);
+    const y1 = cy + r * Math.sin((start * Math.PI) / 180);
+    const x2 = cx + r * Math.cos((end * Math.PI) / 180);
+    const y2 = cy + r * Math.sin((end * Math.PI) / 180);
+    const largeArc = sweep > 180 ? 1 : 0;
+    const d = `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} L ${cx} ${cy} Z`;
+    start = end;
+    return { d, color: v.color, label: v.label, value: v.value, pct: zero ? 0 : Math.round((v.value / total) * 100) };
+  });
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <svg viewBox="0 0 120 120" width="120" height="120" style={{ transform: 'rotate(-90deg)' }}>
+        {slices.map((s, i) => (
+          <path key={i} d={s.d} fill={s.color} stroke="#fff" strokeWidth="3" />
+        ))}
+        <circle cx={cx} cy={cy} r={36} fill="var(--surface)" />
+      </svg>
+      <div>
+        <div className="strong" style={{ fontSize: 18, lineHeight: 1.1 }}>{zero ? '—' : `${total}`}</div>
+        <div className="small muted">đăng ký</div>
+      </div>
+      <div className="stack" style={{ gap: '6px', fontSize: 12.5 }}>
+        {slices.map((v, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
+            <span style={{ width: 12, height: 12, borderRadius: 3, background: v.color }} aria-hidden="true" />
+            <span className="muted">{v.label}</span>
+            <span className="strong" style={{ marginLeft: 'auto' }}>{zero ? '—' : `${v.pct}%`}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

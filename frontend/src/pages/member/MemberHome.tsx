@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/authStore';
 import { MemberBookDialog, isBookable } from '../../components/BookingDialogs';
 import { ErrorBox, Skeleton } from '../../components/ui';
 import { EmptyState, SectionHead, SportTag, StateBadge, paymentState, sportKey } from '../../components/kit';
+import { RoleHero } from '../../components/RoleHero';
 import { addDays, daysBetween, dmy, dow, dowLong, firstName, hm, parseDateOnly, startOfDay, toDateOnly, vnd } from '../../lib/format';
 
 /** "2 ngày 3 giờ" / "3 giờ 15 phút" / "15 phút" — cập nhật mỗi phút. */
@@ -68,10 +69,24 @@ export default function MemberHome() {
 
   return (
     <main className="page home">
-      <header className="home-head">
-        <p className="ph-eyebrow">{dowLong(now)}, {dmy(now)}</p>
-        <h1 className="page-title">Chào {firstName(auth.user.fullName)}</h1>
-      </header>
+      <RoleHero
+        eyebrow={`${dowLong(now)}, ${dmy(now)}`}
+        title={`Chào ${firstName(auth.user.fullName)}`}
+        subtitle="Sẵn sàng cho buổi tập hôm nay? Đặt lớp, xem gói và thanh toán ngay."
+        badges={[
+          s ? `Gói ${s.planName}` : 'Chưa có gói',
+          s ? `Còn ${daysLeft} ngày` : 'Chọn gói để bắt đầu',
+          `${upcomingBooked.length} buổi đã đặt`,
+        ]}
+        actions={
+          <>
+            <Link to="/app/schedule" className="btn btn-primary"><CalendarDays size={17} aria-hidden="true" /> Đặt lớp</Link>
+            <Link to="/app/plans" className="btn btn-outline"><LayoutGrid size={17} aria-hidden="true" /> Gói tập</Link>
+            <Link to="/app/payments" className="btn btn-outline"><QrCode size={17} aria-hidden="true" /> Thanh toán</Link>
+            <Link to="/app/progress" className="btn btn-outline"><UserRound size={17} aria-hidden="true" /> Tiến độ</Link>
+          </>
+        }
+      />
 
       {pending && (
         <div className="home-alert" role="status">

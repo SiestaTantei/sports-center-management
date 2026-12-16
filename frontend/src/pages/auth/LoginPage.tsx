@@ -5,7 +5,9 @@ import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { authStore, homeFor, useAuth } from '../../auth/authStore';
 import { BrandMark, Spinner } from '../../components/ui';
+import { GymBackdrop } from '../../components/GymBackdrop';
 import { AuthHero } from './AuthHero';
+import '../../styles/auth.css';
 
 // Tài khoản mẫu trong seed.sql — chỉ hiện khi chạy dev để test nhanh.
 const DEMO = [
@@ -94,14 +96,18 @@ export default function LoginPage() {
   }, [navigate, from]);
 
   return (
-    <div style={{ minHeight: '100%', display: 'flex', flexWrap: 'wrap' }}>
-      <AuthHero />
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 400, ['--gap' as string]: '16px' }} noValidate>
-          <div className="row" style={{ ['--gap' as string]: '12px' }}>
-            <BrandMark dark size={36} />
+    <div className="auth-shell">
+      <GymBackdrop className="auth-bg" />
+      <div className="auth-scrim" aria-hidden="true" />
+      <div className="auth-content">
+        <AuthHero />
+        <main className="auth-form-wrap">
+          <div className="auth-panel">
+            <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 400, ['--gap' as string]: '16px' }} noValidate>
+          <Link to="/" className="row" style={{ ['--gap' as string]: '12px', textDecoration: 'none', color: 'inherit' }}>
+            <BrandMark size={36} />
             <span style={{ fontWeight: 700, fontSize: 18 }}>Nexus Sports</span>
-          </div>
+          </Link>
           <div>
             <h1 style={{ fontSize: 28, fontWeight: 700 }}>Đăng nhập</h1>
             <p className="page-sub">Dùng chung cho hội viên, lễ tân, HLV và quản lý.</p>
@@ -153,8 +159,10 @@ export default function LoginPage() {
               </div>
             </div>
           )}
-        </form>
-      </main>
+            </form>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

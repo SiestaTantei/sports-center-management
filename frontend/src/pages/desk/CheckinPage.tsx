@@ -5,9 +5,9 @@ import {
   AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Clock,
   LogOut, MapPin, Phone, QrCode, Search, ShieldAlert, Unlock, UserCheck, UserX, X,
 } from 'lucide-react';
-import { checkinsApi, coachAttendancesApi, membershipApi } from '../../api/endpoints';
+import { checkinsApi, coachAttendancesApi, membershipApi, catalogApi, bookingsApi, bookingApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { CoachAttendanceItem, CoachAttendanceStatus, UserResponse } from '../../api/types';
+import type { ClassSession, CoachAttendanceItem, CoachAttendanceStatus, UserResponse } from '../../api/types';
 import {
   addDays, attendanceWindow, bookingStatus, dmy, dowLong, hm, initials, parseDateOnly,
   subscriptionStatus, toDateOnly,
@@ -15,7 +15,7 @@ import {
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Badge, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 
-type DeskTab = 'coach' | 'gate';
+type DeskTab = 'class' | 'coach' | 'gate';
 
 const coachAttendanceBadge: Record<CoachAttendanceStatus, [string, string]> = {
   PRESENT: ['Có mặt', 'success'],
@@ -35,20 +35,39 @@ function useNow() {
 export default function CheckinPage() {
   const [tab, setTab] = useState<DeskTab>('coach');
 
+  const head: Record<DeskTab, { title: string; sub: string }> = {
+    coach: {
+      title: 'Điểm danh Huấn luyện viên',
+      sub: 'Lễ tân điểm danh HLV theo từng buổi dạy trong ngày (học viên trong lớp do chính HLV điểm danh).',
+    },
+    class: {
+      title: 'Điểm danh lớp học',
+      sub: 'Chọn buổi lớp trước, sau đó điểm danh từng học viên đã đặt trong buổi đó.',
+    },
+    gate: {
+      title: 'Kiểm tra thẻ & Check-in cổng',
+      sub: 'Quét mã hội viên hoặc SĐT để kiểm tra hiệu lực gói tập khi hội viên ra/vào trung tâm (không điểm danh buổi học).',
+    },
+  };
+
   return (
     <main className="page">
       <div className="page-head">
         <div>
-          <h1 className="page-title">
-            {tab === 'coach' ? 'Điểm danh Huấn luyện viên' : 'Kiểm tra thẻ & Check-in cổng'}
-          </h1>
-          <p className="page-sub">
-            {tab === 'coach'
-              ? 'Lễ tân điểm danh HLV theo từng buổi dạy trong ngày (học viên trong lớp do chính HLV điểm danh).'
-              : 'Quét mã hội viên hoặc SĐT để kiểm tra hiệu lực gói tập khi hội viên ra/vào trung tâm (không điểm danh buổi học).'}
-          </p>
+          <h1 className="page-title">{head[tab].title}</h1>
+          <p className="page-sub">{head[tab].sub}</p>
         </div>
         <div className="segmented" role="tablist" aria-label="Chế độ tại quầy">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'class'}
+            aria-pressed={tab === 'class'}
+            onClick={() => setTab('class')}
+          >
+            <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
+            Điểm danh lớp
+          </button>
           <button
             type="button"
             role="tab"
@@ -72,8 +91,155 @@ export default function CheckinPage() {
         </div>
       </div>
 
-      {tab === 'coach' ? <CoachAttendanceSection /> : <MemberGateCheckinSection />}
+      {tab === 'class' ? <ClassAttendanceSection /> : tab === 'coach' ? <CoachAttendanceSection /> : <MemberGateCheckinSection />}
     </main>
+  );
+}
+
+/* ── TAB ĐIỂM DANH LỚP HỌC: CHỌN BUỔI TRƯỚC → ĐIỂM DANH TỪNG HỌC VIÊN ────── */
+function ClassAttendanceSection() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const todayStr = toDateOnly(new Date());
+  const [date, setDate] = useState(todayStr);
+  const [selected, setSelected] = useState<ClassSession>();
+  const selectedId = selected?.sessionId;
+  const dateObj = parseDateOnly(date);
+
+  const sessions = useQuery({
+    queryKey: ['class-sessions-attendance', date],
+    queryFn: () => catalogApi.sessions({ fromDate: `${date}T00:00:00`, toDate: `${date}T23:59:59`, pageSize: 100 }),
+    refetchInterval: 30_000,
+  });
+
+  const roster = useQuery({
+    queryKey: ['session-roster', selectedId],
+    queryFn: () => bookingsApi.bySession(selectedId!),
+    enabled: !!selectedId,
+  });
+
+  const mark = useMutation({
+    mutationFn: ({ bookingId, action }: { bookingId: number; action: 'present' | 'absent' }) =>
+      action === 'present' ? bookingApi.checkIn(bookingId) : bookingApi.markNoShow(bookingId),
+    onSuccess: (_d, { action }) => {
+      toast(action === 'present' ? 'Đã điểm danh học viên có mặt.' : 'Đã đánh dấu học viên vắng.');
+      qc.invalidateQueries({ queryKey: ['session-roster', selectedId] });
+      qc.invalidateQueries({ queryKey: ['class-sessions-attendance', date] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  const busyBookingId = mark.isPending ? (mark.variables as { bookingId: number } | undefined)?.bookingId : undefined;
+  const items = roster.data?.items ?? [];
+  const active = items.filter((b) => b.status !== 'CANCELLED');
+  const attended = active.filter((b) => b.status === 'ATTENDED').length;
+  const shift = (d: number) => setDate(toDateOnly(addDays(dateObj, d)));
+
+  const pick = (s: ClassSession) => setSelected(s);
+
+  return (
+    <div className="split">
+      {/* CỘT TRÁI: CHỌN BUỔI LỚP */}
+      <section className="main card stack" style={{ ['--gap' as string]: '16px' }} aria-label="Chọn buổi lớp để điểm danh">
+        <div className="row-between" style={{ ['--gap' as string]: '12px', flexWrap: 'wrap' }}>
+          <span className="label">1. Chọn buổi lớp</span>
+          <div className="row" style={{ ['--gap' as string]: '8px' }}>
+            <button type="button" className="icon-btn" aria-label="Ngày trước" onClick={() => shift(-1)}><ChevronLeft size={18} /></button>
+            <input type="date" className="input" style={{ width: 170 }} aria-label="Chọn ngày" value={date} onChange={(e) => { if (e.target.value) { setDate(e.target.value); setSelected(undefined); } }} />
+            <button type="button" className="icon-btn" aria-label="Ngày sau" onClick={() => shift(1)}><ChevronRight size={18} /></button>
+            {date !== todayStr && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setDate(todayStr); setSelected(undefined); }}>Hôm nay</button>}
+          </div>
+        </div>
+        <span className="small muted">{dowLong(dateObj)} · {dmy(dateObj)}</span>
+
+        {sessions.isLoading ? <SkeletonRows rows={5} />
+          : sessions.isError ? <ErrorBox error={sessions.error} onRetry={() => sessions.refetch()} />
+          : !sessions.data?.items.length ? <Empty title="Không có buổi lớp nào trong ngày này"><span className="small muted">Chọn ngày khác để xem lịch lớp.</span></Empty>
+          : (
+            <div className="stack" style={{ ['--gap' as string]: '8px', maxHeight: 560, overflowY: 'auto' }}>
+              {sessions.data.items.map((s) => {
+                const isSel = s.sessionId === selectedId;
+                return (
+                  <button
+                    key={s.sessionId}
+                    type="button"
+                    onClick={() => pick(s)}
+                    className="row-between"
+                    style={{
+                      textAlign: 'left', padding: '12px 14px', borderRadius: 10, cursor: 'pointer',
+                      border: `1px solid ${isSel ? 'var(--primary)' : 'var(--line)'}`,
+                      background: isSel ? 'var(--primary-soft)' : 'var(--surface)', color: 'inherit', width: '100%',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className="strong">{s.className}</div>
+                      <div className="small muted">{hm(s.startTime)} – {hm(s.endTime)} · {s.roomName} · HLV {s.coachName}</div>
+                    </div>
+                    <div className="stack" style={{ ['--gap' as string]: '4px', alignItems: 'flex-end' }}>
+                      <span className="mono strong small">{s.enrolledCount}/{s.maxCapacity}</span>
+                      <Badge tone={s.status === 'SCHEDULED' ? 'info' : s.status === 'ONGOING' ? 'warn' : s.status === 'CANCELLED' ? 'danger' : 'neutral'}>
+                        {s.status === 'SCHEDULED' ? 'Sắp diễn ra' : s.status === 'ONGOING' ? 'Đang diễn ra' : s.status === 'CANCELLED' ? 'Đã huỷ' : 'Đã kết thúc'}
+                      </Badge>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+      </section>
+
+      {/* CỘT PHẢI: ĐIỂM DANH HỌC VIÊN CỦA BUỔI */}
+      <aside className="side card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Điểm danh học viên của buổi">
+        {!selected ? (
+          <Empty title="Chưa chọn buổi lớp"><span className="small muted">Chọn một buổi ở cột bên trái để điểm danh học viên.</span></Empty>
+        ) : (
+          <>
+            <div className="row-between">
+              <h2 className="card-title" style={{ fontSize: 16 }}>{selected.className}</h2>
+              <span className="small muted">{hm(selected.startTime)} – {hm(selected.endTime)}</span>
+            </div>
+            <div className="row small" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap' }}>
+              <Badge tone="neutral">{active.length} học viên</Badge>
+              <Badge tone="success">Có mặt: {attended}</Badge>
+              <Badge tone="info">Chưa điểm danh: {Math.max(0, active.length - attended)}</Badge>
+            </div>
+
+            {roster.isLoading ? <SkeletonRows rows={4} />
+              : roster.isError ? <ErrorBox error={roster.error} onRetry={() => roster.refetch()} />
+              : !items.length ? <Empty title="Buổi này chưa có học viên đăng ký" />
+              : (
+                <div className="stack" style={{ ['--gap' as string]: '8px', maxHeight: 560, overflowY: 'auto' }}>
+                  {items.map((b) => {
+                    const done = b.status === 'ATTENDED' || b.status === 'NO_SHOW' || b.status === 'CANCELLED';
+                    return (
+                      <div key={b.bookingId} className="stack" style={{ padding: 10, borderRadius: 10, border: '1px solid var(--line-soft)', ['--gap' as string]: '8px' }}>
+                        <div className="row-between" style={{ flexWrap: 'nowrap' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <span className="strong">{b.memberName}</span>
+                            {b.memberCode && <span className="mono muted small" style={{ marginLeft: 8 }}>#{b.memberCode}</span>}
+                            <div className="small muted">{b.memberPhone}</div>
+                          </div>
+                          <StatusBadge map={bookingStatus} value={b.status} />
+                        </div>
+                        {!done && (
+                          <div className="segmented" role="group" aria-label={`Điểm danh ${b.memberName}`}>
+                            <button type="button" disabled={busyBookingId === b.bookingId} onClick={() => mark.mutate({ bookingId: b.bookingId, action: 'present' })}>
+                              {busyBookingId === b.bookingId ? <Spinner /> : <UserCheck size={14} style={{ verticalAlign: -2 }} />} Có mặt
+                            </button>
+                            <button type="button" disabled={busyBookingId === b.bookingId} onClick={() => mark.mutate({ bookingId: b.bookingId, action: 'absent' })}>
+                              <UserX size={14} style={{ verticalAlign: -2 }} /> Vắng
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+          </>
+        )}
+      </aside>
+    </div>
   );
 }
 

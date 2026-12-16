@@ -1,6 +1,6 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import { MemberLayout, RequireRole, StaffLayout } from './components/layouts';
-import { homeFor, useAuth } from './auth/authStore';
+import { LandingPage } from './pages/landing/LandingPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
 import MemberHome from './pages/member/MemberHome';
@@ -36,13 +36,8 @@ import NotFound from './pages/shared/NotFound';
 
 const ALL_STAFF = ['ADMIN', 'CENTER_MANAGER', 'RECEPTIONIST'] as const;
 
-function RootRedirect() {
-  const auth = useAuth();
-  return <Navigate to={homeFor(auth?.user.roleCode)} replace />;
-}
-
 export const router = createBrowserRouter([
-  { path: '/', element: <RootRedirect /> },
+  { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   {
