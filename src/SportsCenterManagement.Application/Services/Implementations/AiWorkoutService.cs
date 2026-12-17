@@ -324,7 +324,7 @@ public sealed class AiWorkoutService(
             try
             {
                 var prompt = BuildClassPlansPrompt(className, sport, clsLevel, focusOverride, slots, durationMinutes, notes, infos, classMembersForShared);
-                var text = await gemini.GenerateTextAsync(prompt, ct);
+                var text = await gemini.GenerateTextAsync(prompt, ct, jsonOutput: true);
                 var parsed = ParseGeminiClassPlans(text);
                 if (parsed is { Count: > 0 })
                 {
@@ -479,7 +479,7 @@ Quy tắc:
             {
                 var prompt = BuildGeminiPrompt(
                     goal, level, focus, days, avgPerformance, notes, profile, age, recentHistory, exercisePool);
-                var text = await gemini.GenerateTextAsync(prompt, ct);
+                var text = await gemini.GenerateTextAsync(prompt, ct, jsonOutput: true);
                 var parsed = ParseGeminiPlan(text);
                 var validated = parsed is null ? [] : ValidateGeminiPlan(parsed, exercisePool, days, goal);
                 if (validated.Count > 0)

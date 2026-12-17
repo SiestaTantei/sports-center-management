@@ -25,7 +25,7 @@ public sealed class GeminiAiClient(
     public bool IsConfigured =>
         options.Enabled && options.EffectiveKeys().Count > 0;
 
-    public async Task<string?> GenerateTextAsync(string prompt, CancellationToken ct = default)
+    public async Task<string?> GenerateTextAsync(string prompt, CancellationToken ct = default, bool jsonOutput = false)
     {
         var keys = options.EffectiveKeys();
         if (!options.Enabled || keys.Count == 0)
@@ -44,7 +44,7 @@ public sealed class GeminiAiClient(
             {
                 Temperature = 0.4,
                 MaxOutputTokens = 8192,
-                ResponseMimeType = "application/json",
+                ResponseMimeType = jsonOutput ? "application/json" : null,
             },
         };
         var body = JsonSerializer.Serialize(payload);
@@ -141,7 +141,9 @@ public sealed class GeminiAiClient(
     {
         [JsonPropertyName("temperature")] public double Temperature { get; init; }
         [JsonPropertyName("maxOutputTokens")] public int MaxOutputTokens { get; init; }
-        [JsonPropertyName("responseMimeType")] public string? ResponseMimeType { get; init; }
+        [JsonPropertyName("responseMimeType")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ResponseMimeType { get; init; }
     }
 
     private sealed class GeminiResponse
