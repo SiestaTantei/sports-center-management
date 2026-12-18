@@ -3,6 +3,12 @@
    ========================================================================== */
 .lp { background: var(--bg); color: var(--ink); min-height: 100vh; }
 .lp a { color: inherit; text-decoration: none; }
+/* Link dạng nút phải giữ màu chữ theo biến thể nút, không bị .lp a nuốt màu. */
+.lp a.btn { transition: transform .15s ease, box-shadow .2s ease, background-color .15s ease, border-color .15s ease; }
+.lp a.btn-primary { color: #fff; }
+.lp a.btn-outline { color: var(--primary-hover); }
+.lp a.btn-on-dark { color: #fff; }
+.lp a.btn-secondary { color: var(--ink); }
 .lp img { max-width: 100%; display: block; }
 .lp-wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 .lp-section { padding: 64px 0; }
@@ -44,7 +50,10 @@
 .lp-hero h1 .accent { color: var(--lime); }
 .lp-hero p.lead { margin: 18px 0 0; font-size: 17px; line-height: 1.6; color: #c7d2fe; max-width: 46ch; }
 .lp-hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-.lp-hero-cta .btn { min-height: 52px; }
+.lp-hero-cta .btn { min-height: 52px; font-weight: 700; }
+.lp-hero-cta .btn:hover, .lp-cta .btn:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -16px rgba(15,23,42,.65); }
+.lp-nav-actions .btn-primary { box-shadow: 0 10px 22px -12px rgba(37,99,235,.7); }
+.lp a.btn-outline:hover { background: var(--primary-soft); color: var(--primary-hover); }
 .lp-hero-stats { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 30px; }
 .lp-hero-stat b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .lp-hero-stat span { font-size: 12.5px; color: #a5b4d4; }
@@ -181,53 +190,18 @@
 .lp-btn-arrow svg { transition: transform .2s var(--ease-out); }
 .lp-btn-arrow:hover svg { transform: translateX(3px); }
 
-/* ── Athlete illustration (nhiều bài tập: jumping-jack · squat · chạy) ───── */
+/* ── Athlete illustration — đẩy tạ (overhead press) & hít đất (push-up) ─── */
 .ath { position: relative; z-index: 1; display: block; filter: drop-shadow(0 20px 46px rgba(0, 0, 0, .5)); }
-.ath-arm, .ath-leg { transform-box: view-box; }
-.ath-arm-l { transform-origin: 118px 100px; }
-.ath-arm-r { transform-origin: 142px 100px; }
-.ath-leg-l { transform-origin: 130px 152px; }
-.ath-leg-r { transform-origin: 130px 152px; }
-.ath-figure, .ath-torso, .ath-head { transform-box: view-box; transform-origin: 130px 216px; }
-
-/* Bài 1 — Jumping jack */
-.ath.ex-0 .ath-arm-l { animation: jjAL 1.1s ease-in-out infinite; }
-.ath.ex-0 .ath-arm-r { animation: jjAR 1.1s ease-in-out infinite; }
-.ath.ex-0 .ath-leg-l { animation: jjLL 1.1s ease-in-out infinite; }
-.ath.ex-0 .ath-leg-r { animation: jjLR 1.1s ease-in-out infinite; }
-.ath.ex-0 .ath-figure, .ath.ex-0 .ath-torso, .ath.ex-0 .ath-head { animation: jjBob 1.1s ease-in-out infinite; }
-
-/* Bài 2 — Squat */
-.ath.ex-1 .ath-arm-l { animation: sqAL 1.6s ease-in-out infinite; }
-.ath.ex-1 .ath-arm-r { animation: sqAR 1.6s ease-in-out infinite; }
-.ath.ex-1 .ath-leg-l { animation: sqLL 1.6s ease-in-out infinite; }
-.ath.ex-1 .ath-leg-r { animation: sqLR 1.6s ease-in-out infinite; }
-.ath.ex-1 .ath-figure, .ath.ex-1 .ath-torso, .ath.ex-1 .ath-head { animation: sqBob 1.6s ease-in-out infinite; }
-
-/* Bài 3 — Chạy tại chỗ */
-.ath.ex-2 .ath-arm-l { animation: runAL .62s ease-in-out infinite; }
-.ath.ex-2 .ath-arm-r { animation: runAR .62s ease-in-out infinite; }
-.ath.ex-2 .ath-leg-l { animation: runLL .62s ease-in-out infinite; }
-.ath.ex-2 .ath-leg-r { animation: runLR .62s ease-in-out infinite; }
-.ath.ex-2 .ath-figure, .ath.ex-2 .ath-torso, .ath.ex-2 .ath-head { animation: runBob .62s ease-in-out infinite; }
-
-@keyframes jjAL { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(150deg); } }
-@keyframes jjAR { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(-150deg); } }
-@keyframes jjLL { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(-16deg); } }
-@keyframes jjLR { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(16deg); } }
-@keyframes jjBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-
-@keyframes sqAL { 0%, 100% { transform: rotate(88deg); } 50% { transform: rotate(38deg); } }
-@keyframes sqAR { 0%, 100% { transform: rotate(-88deg); } 50% { transform: rotate(-38deg); } }
-@keyframes sqLL { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(22deg); } }
-@keyframes sqLR { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(-22deg); } }
-@keyframes sqBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(26px); } }
-
-@keyframes runAL { 0%, 100% { transform: rotate(55deg); } 50% { transform: rotate(-28deg); } }
-@keyframes runAR { 0%, 100% { transform: rotate(-55deg); } 50% { transform: rotate(28deg); } }
-@keyframes runLL { 0%, 100% { transform: rotate(-26deg); } 50% { transform: rotate(26deg); } }
-@keyframes runLR { 0%, 100% { transform: rotate(26deg); } 50% { transform: rotate(-26deg); } }
-@keyframes runBob { 0%, 100% { transform: translateY(-4px); } 50% { transform: translateY(3px); } }
+.ath .pose { opacity: 0; transition: opacity .5s ease; }
+.ath.scene-0 .pose-press { opacity: 1; }
+.ath.scene-1 .pose-pushup { opacity: 1; }
+.ath .press-lift, .ath .push-move { transform-box: view-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .press-lift { animation: pressRep 1.7s cubic-bezier(.4, 0, .2, 1) infinite; }
+  .push-move { animation: pushRep 1.5s cubic-bezier(.4, 0, .2, 1) infinite; }
+}
+@keyframes pressRep { 0%, 100% { transform: translateY(10px); } 50% { transform: translateY(-9px); } }
+@keyframes pushRep { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(7px); } }
 
 
 /* ── Marquee dải từ khoá chạy ngang ─────────────────────────────────────── */
@@ -281,6 +255,92 @@
 
 /* ── Stat b/ đếm số — nhấn nhá khi vào ──────────────────────────────────── */
 .lp-hero-stat b { background: linear-gradient(90deg, #fff, #c7d2fe); -webkit-background-clip: text; background-clip: text; }
+
+/* ==========================================================================
+   V2 — Tinh chỉnh cao cấp toàn trang (giữ nguyên bố cục & hành vi)
+   ========================================================================== */
+
+/* Nền có chiều sâu nhẹ phía sau nội dung */
+.lp {
+  background:
+    radial-gradient(900px 560px at 100% -8%, rgba(37,99,235,.07), transparent 60%),
+    radial-gradient(760px 520px at -8% 28%, rgba(47,224,168,.06), transparent 62%),
+    var(--bg);
+}
+
+/* Nhịp khoảng cách & tiêu đề mục rõ ràng hơn */
+.lp-section { padding: 80px 0; }
+.lp-section + .lp-section { padding-top: 40px; }
+.lp-h2 { font-weight: 800; letter-spacing: -0.025em; }
+.lp-head { margin-bottom: 40px; }
+.lp-eyebrow { box-shadow: inset 0 0 0 1px rgba(37,99,235,.14); }
+.lp-lead { font-size: 16.5px; }
+
+/* ── Card thống nhất: viền mảnh, đổ bóng mềm, hover nâng nhẹ ─────────────── */
+.lp-class, .lp-coach, .lp-zone, .lp-price, .lp-faq details {
+  box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 10px 26px -22px rgba(15,23,42,.35);
+}
+.lp-class, .lp-coach { position: relative; overflow: hidden; }
+.lp-class:hover, .lp-coach:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: var(--primary-soft-2); }
+.lp-class::before, .lp-coach::before, .lp-price::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 3px;
+  background: linear-gradient(90deg, var(--primary), var(--lime));
+  opacity: 0; transition: opacity .25s var(--ease-out);
+}
+.lp-class:hover::before, .lp-coach:hover::before, .lp-price:hover::before { opacity: 1; }
+
+/* Badge & meta trong card lớp gọn gàng hơn */
+.lp-class { padding: 22px; gap: 12px; }
+.lp-class h3 { font-size: 16.5px; }
+.lp-class .meta { gap: 6px; }
+
+/* ── Khu tập: chip icon nổi + sheen phủ gradient ─────────────────────────── */
+.lp-zone-top { height: 128px; }
+.lp-zone-top::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120px 90px at 30% 22%, rgba(255,255,255,.35), transparent 62%),
+    linear-gradient(180deg, rgba(255,255,255,.10), rgba(0,0,0,.22));
+}
+.lp-zone-top .ico {
+  width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.28);
+  backdrop-filter: blur(6px); box-shadow: 0 10px 22px -10px rgba(0,0,0,.5);
+}
+.lp-zone .cap { display: inline-flex; align-items: center; gap: 4px; }
+.lp-zone:hover .cap { color: var(--primary); }
+
+/* ── HLV: vòng sáng quanh avatar ─────────────────────────────────────────── */
+.lp-coach { padding: 28px 22px; }
+.lp-coach .avatar-lg { box-shadow: 0 0 0 4px var(--surface), 0 0 0 5px var(--primary-soft-2); }
+.lp-coach .btn { margin-top: 16px; }
+
+/* ── Bảng giá: gói phổ biến nổi bật hơn ─────────────────────────────────── */
+.lp-price { padding: 30px 26px; }
+.lp-price.popular { border-width: 2px; box-shadow: 0 26px 60px -26px rgba(37,99,235,.55); }
+@media (min-width: 961px) { .lp-price.popular { transform: translateY(-8px); } }
+.lp-price .tier-tag { box-shadow: 0 8px 18px -8px rgba(249,115,22,.7); }
+.lp-price .amount { font-size: 36px; }
+
+/* ── FAQ: trạng thái mở nổi bật ─────────────────────────────────────────── */
+.lp-faq details { transition: background-color .2s, border-color .2s, box-shadow .2s; }
+.lp-faq details[open] { background: var(--surface-2); border-color: var(--primary-soft-2); box-shadow: var(--shadow-md, 0 10px 26px -20px rgba(15,23,42,.4)); }
+.lp-faq details:hover { border-color: var(--primary-soft-2); }
+
+/* ── CTA band: hào quang động ───────────────────────────────────────────── */
+.lp-cta { position: relative; overflow: hidden; box-shadow: var(--shadow-lg); }
+.lp-cta::before, .lp-cta::after {
+  content: ''; position: absolute; border-radius: 50%; filter: blur(60px); pointer-events: none; opacity: .5;
+}
+.lp-cta::before { width: 320px; height: 320px; top: -120px; right: -60px; background: radial-gradient(circle, rgba(47,224,168,.6), transparent 70%); }
+.lp-cta::after { width: 300px; height: 300px; bottom: -130px; left: -60px; background: radial-gradient(circle, rgba(37,99,235,.7), transparent 70%); }
+.lp-cta > * { position: relative; z-index: 1; }
+
+/* ── Footer: link & tiêu đề tinh tế hơn ─────────────────────────────────── */
+.lp-footer a { transition: color .15s, transform .15s; }
+.lp-footer a:hover { transform: translateX(2px); }
+.lp-footer h4 { letter-spacing: .01em; }
+
 
 
 

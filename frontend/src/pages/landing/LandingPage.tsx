@@ -7,9 +7,11 @@ import {
 import { BrandMark } from '../../components/ui';
 import { GymBackdrop } from '../../components/GymBackdrop';
 import { MarketingNav } from './MarketingNav';
+import { homeFor, useAuth } from '../../auth/authStore';
 import '../../styles/landing.css';
 
 export function LandingPage() {
+  const auth = useAuth();
   useEffect(() => {
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]:not([data-reveal="in"])'));
     if (!('IntersectionObserver' in window)) {
@@ -50,8 +52,14 @@ export function LandingPage() {
               thứ đều nằm trong điện thoại của bạn.
             </p>
             <div className="lp-hero-cta" data-reveal style={{ transitionDelay: '270ms' }}>
-              <Link to="/login" className="btn btn-primary">Đăng nhập</Link>
-              <Link to="/register" className="btn btn-outline lp-btn-arrow">Đăng ký <ArrowRight size={18} aria-hidden="true" /></Link>
+              {auth ? (
+                <Link to={homeFor(auth.user.roleCode)} className="btn btn-primary lp-btn-arrow">Vào ứng dụng <ArrowRight size={18} aria-hidden="true" /></Link>
+              ) : (
+                <>
+                  <Link to="/register" className="btn btn-primary lp-btn-arrow">Đăng ký ngay <ArrowRight size={18} aria-hidden="true" /></Link>
+                  <Link to="/login" className="btn btn-outline">Đăng nhập</Link>
+                </>
+              )}
             </div>
             <div className="lp-hero-stats" data-reveal style={{ transitionDelay: '360ms' }}>
               {HERO_STATS.map((s) => (
@@ -209,7 +217,7 @@ function AthleteIllustration() {
   const [ex, setEx] = useState(0);
   useEffect(() => {
     if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = setInterval(() => setEx((e) => (e + 1) % 3), 3400);
+    const id = setInterval(() => setEx((e) => (e + 1) % 2), 3800);
     return () => clearInterval(id);
   }, []);
 
@@ -217,12 +225,12 @@ function AthleteIllustration() {
     <div className="ath-stage">
       <GymBackdrop className="ath-scene" />
       <svg
-        className={`ath ex-${ex}`}
+        className={`ath scene-${ex}`}
         viewBox="0 0 260 260"
         width="300"
         height="300"
         role="img"
-        aria-label="Hình minh hoạ người tập gym"
+        aria-label="Minh hoạ người tập: đẩy tạ và hít đất"
       >
         <defs>
           <radialGradient id="athGlow" cx="50%" cy="42%" r="42%">
@@ -230,20 +238,55 @@ function AthleteIllustration() {
             <stop offset="60%" stopColor="#2563eb" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#172554" stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="plateGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#bfdbfe" />
+            <stop offset="100%" stopColor="#2563eb" />
+          </linearGradient>
         </defs>
 
         {/* Halo / ánh sáng chân dung */}
-        <circle cx="130" cy="118" r="92" fill="url(#athGlow)" />
+        <circle cx="130" cy="120" r="92" fill="url(#athGlow)" />
 
-        <g className="ath-figure" stroke="#f0f7fe" strokeWidth="14" strokeLinecap="round" fill="none">
-          <line className="ath-leg ath-leg-l" x1="130" y1="152" x2="120" y2="216" />
-          <line className="ath-leg ath-leg-r" x1="130" y1="152" x2="140" y2="216" />
-          <line className="ath-arm ath-arm-l" x1="118" y1="100" x2="118" y2="144" />
-          <line className="ath-arm ath-arm-r" x1="142" y1="100" x2="142" y2="144" />
+        {/* ── Pose 1: Đẩy tạ (overhead press) ─────────────────────────────── */}
+        <g className="pose pose-press">
+          <g stroke="#f0f7fe" strokeWidth="14" strokeLinecap="round" fill="none">
+            <line x1="130" y1="150" x2="112" y2="226" />
+            <line x1="130" y1="150" x2="148" y2="226" />
+          </g>
+          <rect x="118" y="92" width="24" height="62" rx="12" fill="#dfe8ff" />
+          <circle cx="130" cy="64" r="16" fill="#ffb27a" />
+          {/* tay + tạ nâng lên/xuống cùng nhau */}
+          <g className="press-lift">
+            <line x1="121" y1="98" x2="110" y2="54" stroke="#f0f7fe" strokeWidth="12" strokeLinecap="round" />
+            <line x1="139" y1="98" x2="150" y2="54" stroke="#f0f7fe" strokeWidth="12" strokeLinecap="round" />
+            <line x1="90" y1="50" x2="170" y2="50" stroke="#cbd5e1" strokeWidth="7" strokeLinecap="round" />
+            <rect x="84" y="33" width="14" height="34" rx="5" fill="url(#plateGrad)" />
+            <rect x="162" y="33" width="14" height="34" rx="5" fill="url(#plateGrad)" />
+            <circle cx="110" cy="52" r="6.5" fill="#ffb27a" />
+            <circle cx="150" cy="52" r="6.5" fill="#ffb27a" />
+          </g>
         </g>
 
-        <rect className="ath-torso" x="118" y="90" width="24" height="62" rx="12" fill="#dfe8ff" />
-        <circle className="ath-head" cx="130" cy="62" r="16" fill="#ffb27a" />
+        {/* ── Pose 2: Hít đất (push-up) ───────────────────────────────────── */}
+        <g className="pose pose-pushup">
+          {/* chân chống (cố định) */}
+          <g stroke="#f0f7fe" strokeWidth="14" strokeLinecap="round" fill="none">
+            <line x1="182" y1="160" x2="232" y2="196" />
+          </g>
+          <circle cx="234" cy="198" r="6.5" fill="#ffb27a" />
+          {/* thân trên hạ lên/xuống */}
+          <g className="push-move">
+            <rect x="96" y="146" width="92" height="20" rx="10" fill="#dfe8ff" transform="rotate(-9 130 156)" />
+            <circle cx="82" cy="150" r="15" fill="#ffb27a" />
+            <g stroke="#f0f7fe" strokeWidth="12" strokeLinecap="round" fill="none">
+              <line x1="104" y1="158" x2="100" y2="197" />
+              <line x1="122" y1="160" x2="120" y2="197" strokeOpacity="0.6" />
+            </g>
+          </g>
+          {/* tay chống đất (cố định) */}
+          <circle cx="100" cy="199" r="6.5" fill="#ffb27a" />
+          <circle cx="120" cy="199" r="6.5" fill="#ffb27a" opacity="0.6" />
+        </g>
       </svg>
     </div>
   );
