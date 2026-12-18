@@ -585,7 +585,7 @@ export interface WorkoutScheduleDay {
 export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number }
 export interface ClassOccupancy {
   sessionId: number; className: string; sportName: string; coachName: string; roomName: string;
-  startTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
+  startTime: string; endTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
   attendedCount: number; attendanceRatePercent: number;
 }
 export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
@@ -663,6 +663,37 @@ export interface TodayCheckinList {
   totalToday: number;
   warningCount: number;
   checkins: Paged<CheckinRecord>;
+}
+
+export type CoachAttendanceStatus = 'PRESENT' | 'LATE' | 'ABSENT';
+
+export interface CoachAttendanceItem {
+  sessionId: number;
+  className: string;
+  roomName: string;
+  startTime: string;
+  endTime: string;
+  sessionStatus: SessionStatus;
+  coachId: number;
+  coachName: string;
+  coachPhone: string;
+  coachAvatarUrl?: string | null;
+  attendanceId?: number | null;
+  status?: CoachAttendanceStatus | null;
+  checkedInAt?: string | null;
+  lateMinutes?: number | null;
+  recordedByName?: string | null;
+  note?: string | null;
+}
+
+export interface CoachAttendanceList {
+  date: string;
+  total: number;
+  present: number;
+  late: number;
+  absent: number;
+  pending: number;
+  items: CoachAttendanceItem[];
 }
 
 export type SupportStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';

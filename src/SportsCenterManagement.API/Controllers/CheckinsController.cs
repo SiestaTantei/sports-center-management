@@ -7,7 +7,7 @@ using SportsCenterManagement.Application.Services.Interfaces;
 namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
-/// Điểm danh hội viên tại quầy Lễ tân (Check-in / Check-out / Tra cứu hiệu lực gói).
+/// Check-in thẻ hội viên ra/vào cổng trung tâm tại quầy Lễ tân (tra cứu hiệu lực gói tập; không điểm danh lớp học).
 /// </summary>
 [Route("api/v1/checkins")]
 [Authorize(Policy = "RequireStaff")]
@@ -30,7 +30,7 @@ public sealed class CheckinsController(ICheckinService checkinService) : BaseApi
         var result = await checkinService.CreateCheckinAsync(request, CurrentUserId, ct);
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, ApiResponse<CheckinResponse>.Ok(
-                result.Data!, result.Data!.WarningMessage ?? "Điểm danh hội viên thành công."))
+                result.Data!, result.Data!.WarningMessage ?? "Check-in hội viên vào cổng thành công."))
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

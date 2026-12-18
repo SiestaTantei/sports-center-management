@@ -9,6 +9,7 @@ import {
 } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 import { Pager } from '../../components/Pager';
+import { PageHeader } from '../../components/kit';
 
 type ManagedRole = 'MEMBER' | 'COACH';
 
@@ -18,7 +19,7 @@ const ROLE_TEXT: Record<ManagedRole, { title: string; noun: string; sub: string 
 };
 
 const STATUS_FILTERS: [UserStatus | '', string][] = [
-  ['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Vô hiệu hoá'], ['LOCKED', 'Bị khoá'], ['', 'Tất cả'],
+  ['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Vô hiệu hoá'], ['', 'Tất cả'],
 ];
 
 const GENDER_OPTIONS = Object.entries(genderLabel);
@@ -45,15 +46,15 @@ export default function UsersPage({ role }: { role: ManagedRole }) {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{text.title}</h1>
-          <p className="page-sub">{list.data ? `${list.data.pagination.totalCount} ${text.noun}` : '…'} · {text.sub}</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-          <Plus size={18} aria-hidden="true" /> Thêm {text.noun}
-        </button>
-      </div>
+      <PageHeader
+        title={text.title}
+        description={<>{list.data ? `${list.data.pagination.totalCount} ${text.noun}` : '…'} · {text.sub}</>}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            <Plus size={18} aria-hidden="true" /> Thêm {text.noun}
+          </button>
+        }
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
@@ -252,9 +253,6 @@ function UserDetailDialog({ userId, onClose, onChangeStatus }: {
       title={u ? u.fullName : 'Chi tiết tài khoản'}
       actions={u && (
         <>
-          {u.status !== 'LOCKED' && (
-            <button type="button" className="btn btn-danger" onClick={() => onChangeStatus(u, 'LOCKED')}>Khoá tài khoản</button>
-          )}
           {u.status === 'ACTIVE'
             ? <button type="button" className="btn btn-danger" onClick={() => onChangeStatus(u, 'INACTIVE')}>Vô hiệu hoá</button>
             : <button type="button" className="btn btn-outline" onClick={() => onChangeStatus(u, 'ACTIVE')}>Kích hoạt lại</button>}

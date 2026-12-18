@@ -8,6 +8,7 @@ import { dmyhm, initials, supportCategoryLabel, supportPriority, supportStatus }
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 export default function SupportRequestsPage() {
   const qc = useQueryClient();
@@ -30,15 +31,13 @@ export default function SupportRequestsPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Yêu cầu hỗ trợ</h1>
-          <p className="page-sub">Tiếp nhận phản ánh của hội viên tại quầy và cập nhật tiến độ xử lý (Pending → In Progress → Resolved).</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+      <PageHeader
+        title="Yêu cầu hỗ trợ"
+        description="Tiếp nhận phản ánh của hội viên tại quầy và cập nhật tiến độ xử lý (Pending → In Progress → Resolved)."
+        actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           <Plus size={18} aria-hidden="true" /> Tạo phiếu hỗ trợ
-        </button>
-      </div>
+        </button>}
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>

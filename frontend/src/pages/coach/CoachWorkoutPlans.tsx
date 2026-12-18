@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/client';
 import type { WorkoutPlanResponse, WorkoutPlanStatus } from '../../api/types';
 import { dmy } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { CreateWorkoutPlanDialog } from '../../components/WorkoutPlanDialog';
 import { exerciseMeta, groupExercisesWeekly, weeklyExerciseCount } from '../../components/WorkoutSchedule';
 
@@ -29,15 +30,13 @@ export default function CoachWorkoutPlans() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Kế hoạch tập luyện</h1>
-          <p className="page-sub">Tạo kế hoạch cho học viên hoặc cả lớp, nhập bài tập riêng cho từng ngày — bài sẽ xuất hiện trên lịch của học viên và HLV.</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+      <PageHeader
+        title="Kế hoạch tập luyện"
+        description="Tạo kế hoạch cho học viên hoặc cả lớp, nhập bài tập riêng cho từng ngày — bài sẽ xuất hiện trên lịch của học viên và HLV."
+        actions={<button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
           <Plus size={18} aria-hidden="true" /> Tạo kế hoạch
-        </button>
-      </div>
+        </button>}
+      />
 
       {q.isLoading ? <SkeletonRows rows={4} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />

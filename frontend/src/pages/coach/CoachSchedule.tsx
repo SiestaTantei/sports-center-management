@@ -6,6 +6,7 @@ import type { ClassSession } from '../../api/types';
 import { addDays, dmy, dow, hm, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Empty, ErrorBox, SkeletonRows, StatusBadge } from '../../components/ui';
 import { AttendanceRoster } from '../../components/AttendanceRoster';
+import { RoleHero } from '../../components/RoleHero';
 
 export default function CoachSchedule() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
@@ -31,19 +32,31 @@ export default function CoachSchedule() {
     .sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
   const today = toDateOnly(new Date());
   const active = (q.data?.items ?? []).filter((s) => s.status !== 'CANCELLED');
+  const items = q.data?.items ?? [];
+  const todayCount = items.filter((s) => toDateOnly(new Date(s.startTime)) === today && s.status !== 'CANCELLED').length;
+  const totalStudents = items.reduce((a, s) => a + s.enrolledCount, 0);
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Lịch dạy</h1>
-          <p className="page-sub">{dmy(weekStart)} – {dmy(addDays(weekStart, 6))} · {active.length} buổi</p>
-        </div>
-        <div className="row" style={{ ['--gap' as string]: '8px' }}>
-          <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} /></button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Tuần này</button>
-          <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} /></button>
-        </div>
+      <RoleHero
+        eyebrow={dmy(new Date())}
+        title="Lịch dạy của bạn"
+        subtitle={`Tuần ${dmy(weekStart)} – ${dmy(addDays(weekStart, 6))}. Bấm vào buổi để xem học viên & điểm danh.`}
+        badges={[`${active.length} buổi trong tuần`, `${todayCount} buổi hôm nay`, `${totalStudents} lượt học viên`]}
+        actions={
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={16} aria-hidden="true" /> Tuần trước</button>
+            <button type="button" className="btn btn-outline" onClick={() => setWeekStart(startOfWeek(new Date()))}>Tuần này</button>
+            <button type="button" className="btn btn-outline" onClick={() => setWeekStart((w) => addDays(w, 7))}>Tuần sau <ChevronRight size={16} aria-hidden="true" /></button>
+          </>
+        }
+      />
+
+      <div className="grid-auto" style={{ ['--min' as string]: '170px', gap: 12 }}>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Buổi trong tuần</span><span className="kpi-value">{active.length}</span><span className="small muted">Tuần đang xem</span></div></div>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Buổi hôm nay</span><span className="kpi-value">{todayCount}</span><span className="small muted">{dmy(new Date())}</span></div></div>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Lượt học viên</span><span className="kpi-value">{totalStudents}</span><span className="small muted">Đăng ký trong tuần</span></div></div>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Buổi kế tiếp</span><span className="kpi-value" style={{ fontSize: 20 }}>{next ? hm(next.startTime) : '—'}</span><span className="small muted">{next ? `${dow(next.startTime)} · ${next.className}` : 'Không có buổi sắp tới'}</span></div></div>
       </div>
 
       {next && (

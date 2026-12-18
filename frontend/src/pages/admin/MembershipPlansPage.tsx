@@ -6,6 +6,7 @@ import { membershipApi } from '../../api/endpoints';
 import type { CreateMembershipPlanRequest, Plan, UpdateMembershipPlanRequest } from '../../api/types';
 import { parseBenefits, vnd } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { Pager } from '../../components/Pager';
 
 const PAGE_SIZE = 12;
@@ -145,15 +146,13 @@ export default function MembershipPlansPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Gói thành viên</h1>
-          <p className="page-sub">Quản lý mức phí, thời hạn và số buổi trong từng gói tập.</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={openCreate}>
+      <PageHeader
+        title="Gói thành viên"
+        description="Quản lý mức phí, thời hạn và số buổi trong từng gói tập."
+        actions={<button type="button" className="btn btn-primary" onClick={openCreate}>
           <Plus size={18} aria-hidden="true" /> Tạo gói mới
-        </button>
-      </div>
+        </button>}
+      />
 
       <div className="segmented" role="group" aria-label="Lọc trạng thái gói">
         {([

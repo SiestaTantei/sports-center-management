@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageHeader } from '../../components/kit';
 import { useLocation } from 'react-router-dom';
 import { UserPlus, Users, X } from 'lucide-react';
 import type { ClassSession, UserResponse } from '../../api/types';
@@ -6,7 +7,7 @@ import { SessionBoard } from '../../components/SessionBoard';
 import { AttendanceRoster } from '../../components/AttendanceRoster';
 import { DeskBookDialog, isBookable } from '../../components/BookingDialogs';
 
-/** Lễ tân / quản lý: tra cứu lịch, đặt chỗ hộ hội viên, xem danh sách và điểm danh tại quầy. */
+/** Lễ tân / quản lý: tra cứu lịch, đặt chỗ hộ hội viên, xem danh sách học viên và hỗ trợ huỷ lớp tại quầy. */
 export default function SchedulePage() {
   const location = useLocation();
   const navState = location.state as { member?: UserResponse } | null;
@@ -16,12 +17,10 @@ export default function SchedulePage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Lịch lớp & đặt chỗ</h1>
-          <p className="page-sub">Tư vấn lớp, đặt chỗ hộ hội viên, hỗ trợ huỷ lớp và điểm danh khi hội viên tới quầy.</p>
-        </div>
-      </div>
+      <PageHeader
+        title={<>Lịch lớp &amp; đặt chỗ</>}
+        description="Tư vấn lớp, đặt chỗ hộ hội viên, xem danh sách học viên và hỗ trợ huỷ lớp tại quầy (điểm danh học viên do HLV thực hiện)."
+      />
 
       {targetMember && (
         <div className="alert alert-info">

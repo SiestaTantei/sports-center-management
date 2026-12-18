@@ -37,10 +37,13 @@ public sealed class AiAssistantService(
 
         var a = lower switch
         {
+            // Khiếu nại / lỗi / hoàn tiền: ưu tiên cao nhất, không để "dịch vụ"/"trung tâm" nuốt mất.
+            var _ when IsUrgentSupport(lower)    => EscalateAnswer(),
             var _ when IsMembership(lower)       => await MembershipAnswer(userId, ct),
             var _ when IsAvailableClasses(lower) => await AvailableClassesAnswer(userId, ct),
-            var _ when IsSchedule(lower)         => await ScheduleAnswer(userId, ct),
+            // Workout ưu tiên trước Schedule: tránh câu "tăng cường độ ... 3 buổi/tuần" bị hiểu nhầm là lịch tập.
             var _ when IsWorkout(lower)          => await WorkoutAnswerAsync(userId, message, request.History, ct),
+            var _ when IsSchedule(lower)         => await ScheduleAnswer(userId, ct),
             var _ when IsCenter(lower)           => CenterAnswer(),
             var _ when IsEscalate(lower)         => EscalateAnswer(),
             _                                    => UnknownAnswer(),
@@ -117,16 +120,21 @@ public sealed class AiAssistantService(
 
     // ── Phát hiện ý định ──────────────────────────────────────────────────
 
-    private static bool IsMembership(string s) =>
-        s.Contains("gói") || s.Contains("membership") || s.Contains("hạn") ||
-        s.Contains("lượt tập") || s.Contains("remaining") || s.Contains("thành viên") || s.Contains("gia hạn");
+    /// <summary>Khiếu nại / lỗi / hoàn tiền — cần chuyển nhân viên, ưu tiên cao nhất.</summary>
+    private static bool IsUrgentSupport(string s) =>
+        s.Contains("khiếu nại") || s.Contains("khiếu kiện") || s.Contains("phàn nàn") ||
+        s.Contains("hoàn tiền") || s.Contains("hoàn lại tiền") || s.Contains("refund") ||
+        s.Contains("lỗi") || s.Contains("sai sót") || s.Contains("trục trặc") ||
+        s.Contains("không hài lòng") || s.Contains("đền bù") || s.Contains("bị trừ") ||
+        s.Contains("mất tiền") || s.Contains("tố cáo");
 
-    private static bool IsSchedule(string s) =>
-        s.Contains("lịch tập") || s.Contains("buổi tập") || s.Contains("lịch của tôi") ||
-        s.Contains("tôi có buổi") || s.Contains("tôi học") || s.Contains("đã đặt") ||
-        s.Contains("lịch hôm nay") || s.Contains("lịch tuần") || s.Contains("lịch cá nhân") ||
-        s.Contains("session") || s.Contains("giờ học") || s.Contains("sắp tới") ||
-        s.Contains("lịch") || s.Contains("buổi") || s.Contains("ca học") || s.Contains("ca tập");
+    private static bool IsMembership(string s) =>
+        s.Contains("gói") || s.Contains("membership") || s.Contains("gia hạn") ||
+        s.Contains("hết hạn") || s.Contains("hạn sử dụng") || s.Contains("còn hạn") || s.Contains("hạn dùng") ||
+        s.Contains("lượt tập") || s.Contains("remaining") || s.Contains("thành viên") ||
+        s.Contains("còn mấy buổi") || s.Contains("còn bao nhiêu buổi") || s.Contains("buổi còn lại") ||
+        s.Contains("số buổi còn") || s.Contains("còn lại bao nhiêu") ||
+        s.Contains("thanh toán") || s.Contains("hoá đơn") || s.Contains("hóa đơn") || s.Contains("lịch sử thanh toán");
 
     /// <summary>Hỏi về LỚP/KHÓA có thể đăng ký (còn chỗ) — khác với lịch tập của chính hội viên.</summary>
     private static bool IsAvailableClasses(string s) =>
@@ -135,21 +143,32 @@ public sealed class AiAssistantService(
         s.Contains("khoá nào") || s.Contains("mở lớp") || s.Contains("lớp trống") ||
         s.Contains("các khóa") || s.Contains("các lớp") || s.Contains("khóa học") ||
         s.Contains("khoá học") || s.Contains("lịch lớp") || s.Contains("danh sách lớp") ||
-        s.Contains("lớp còn") || s.Contains("có lớp") || s.Contains("lớp mới");
+        s.Contains("lớp còn") || s.Contains("có lớp") || s.Contains("lớp mới") ||
+        s.Contains("đặt lớp") || s.Contains("đặt chỗ") || s.Contains("book lớp") || s.Contains("gợi ý lớp");
 
     private static bool IsWorkout(string s) =>
         s.Contains("bài tập") || s.Contains("gợi ý") || s.Contains("đề xuất") ||
         s.Contains("tập luyện") || s.Contains("giảm cân") || s.Contains("tăng cơ") ||
         s.Contains("cardio") || s.Contains("sức bền") || s.Contains("sức mạnh") ||
-        s.Contains("dẻo dai") || s.Contains("phục hồi") || s.Contains("cường độ");
+        s.Contains("dẻo dai") || s.Contains("phục hồi") || s.Contains("cường độ") ||
+        s.Contains("tập gì") || s.Contains("nên tập") || s.Contains("giáo án") ||
+        s.Contains("workout") || s.Contains("exercise") || s.Contains("thể hình");
+
+    private static bool IsSchedule(string s) =>
+        s.Contains("lịch tập") || s.Contains("buổi tập") || s.Contains("lịch của tôi") ||
+        s.Contains("tôi có buổi") || s.Contains("tôi học") || s.Contains("đã đặt") ||
+        s.Contains("lịch hôm nay") || s.Contains("lịch tuần") || s.Contains("lịch cá nhân") ||
+        s.Contains("session") || s.Contains("giờ học") || s.Contains("sắp tới") ||
+        s.Contains("lịch") || s.Contains("buổi") || s.Contains("ca học") || s.Contains("ca tập") ||
+        s.Contains("hủy lớp") || s.Contains("huỷ lớp") || s.Contains("hủy buổi") || s.Contains("huỷ buổi") ||
+        s.Contains("đổi lịch") || s.Contains("dời lịch") || s.Contains("hủy ca") || s.Contains("huỷ ca");
 
     private static bool IsCenter(string s) =>
-        s.Contains("giờ mở") || s.Contains("địa chỉ") || s.Contains("phí") ||
-        s.Contains("dịch vụ") || s.Contains("liên hệ") || s.Contains("trung tâm");
+        s.Contains("giờ mở") || s.Contains("mở cửa") || s.Contains("địa chỉ") || s.Contains("địa điểm") ||
+        s.Contains("phí") || s.Contains("dịch vụ") || s.Contains("liên hệ") || s.Contains("trung tâm") || s.Contains("ở đâu");
 
     private static bool IsEscalate(string s) =>
-        s.Contains("khiếu nại") || s.Contains("hoàn tiền") || s.Contains("lỗi") ||
-        s.Contains("sai") || s.Contains("bị") || s.Contains("hỗ trợ");
+        s.Contains("hỗ trợ") || s.Contains("cần giúp") || s.Contains("giúp đỡ") || s.Contains("tư vấn viên");
 
     // ── Câu trả lời ───────────────────────────────────────────────────────
 
@@ -182,6 +201,7 @@ public sealed class AiAssistantService(
         var focus = ResolveWorkoutValue(message, history, ResolveFocusFromText);
         var level = ResolveWorkoutValue(message, history, ResolveLevelFromText);
         var days = ResolveDaysPerWeek(message, history) ?? 3;
+        var intensity = ResolveIntensityMultiplier(message, history);
 
         // Flow 6 dùng cùng bộ sinh kế hoạch cá nhân hóa của Flow 5.
         var rec = await workoutService.RecommendForSelfAsync(
@@ -192,6 +212,7 @@ public sealed class AiAssistantService(
                 Level = level,
                 DaysPerWeek = days,
                 Notes = message,
+                IntensityMultiplier = intensity,
             }, ct);
 
         if (!rec.IsSuccess || rec.Data is null)
@@ -230,6 +251,10 @@ public sealed class AiAssistantService(
         }
         if (!string.IsNullOrWhiteSpace(r.Rationale))
             sb.AppendLine().AppendLine($"Vì sao phù hợp: {r.Rationale}");
+        if (intensity is { } iv && Math.Abs(iv - 1) > 0.01)
+            sb.AppendLine().AppendLine(iv > 1
+                ? $"Đã tăng cường độ ×{iv:0.##} so với mức thường (số hiệp & thời lượng đã tăng tương ứng). Muốn mạnh hơn hoặc nhẹ lại thì cứ nói nhé."
+                : $"Đã giảm cường độ ×{iv:0.##} (nhẹ hơn mức thường). Muốn tăng lại thì cứ nói nhé.");
         sb.AppendLine().Append("Muốn đổi mục tiêu hoặc số buổi/tuần thì cứ nói với tôi nhé.");
 
         return new("WORKOUT", sb.ToString().TrimEnd(), null, false,
@@ -290,6 +315,27 @@ public sealed class AiAssistantService(
         return null;
     }
 
+    /// <summary>Nhận diện yêu cầu tăng/giảm cường độ ("gấp đôi", "giảm một nửa"...). Ưu tiên câu hiện tại, rồi tới lịch sử.</summary>
+    private static double? ResolveIntensityMultiplier(string currentMessage, IReadOnlyList<AiChatTurn>? history)
+    {
+        IEnumerable<string> texts = new[] { currentMessage }
+            .Concat(history?.Where(t => t.Role.Equals("user", StringComparison.OrdinalIgnoreCase))
+                .TakeLast(6).Reverse().Select(t => t.Content) ?? []);
+        foreach (var raw in texts)
+        {
+            var t = raw.ToLowerInvariant();
+            if (t.Contains("gấp đôi") || t.Contains("gấp 2") || t.Contains("gấp hai")
+                || t.Contains("nhân đôi") || t.Contains("x2") || t.Contains("×2") || t.Contains("double")) return 2.0;
+            if (t.Contains("gấp ba") || t.Contains("gấp 3") || t.Contains("x3") || t.Contains("×3") || t.Contains("triple")) return 2.0;
+            if (t.Contains("gấp rưỡi") || t.Contains("x1.5") || t.Contains("×1.5") || t.Contains("1.5 lần")) return 1.5;
+            if (t.Contains("giảm một nửa") || t.Contains("giảm nửa") || t.Contains("một nửa cường độ")
+                || t.Contains("giảm 50") || t.Contains("nhẹ bằng một nửa")) return 0.5;
+            if (t.Contains("tăng cường độ") || t.Contains("tăng gấp")) return 1.25;
+            if (t.Contains("giảm cường độ") || t.Contains("nhẹ lại") || t.Contains("giảm nhẹ")) return 0.75;
+        }
+        return null;
+    }
+
     private static string GoalText(string goal) => goal switch
     {
         "WEIGHT_LOSS" => "giảm cân",
@@ -339,15 +385,15 @@ public sealed class AiAssistantService(
             Status = sub.Status,
         };
 
-        var clsLabel = plan?.MaxClasses is null ? "không giới hạn" : $"còn {sub.RemainingClasses} lượt";
+        var clsLabel = plan?.MaxClasses is null ? "không giới hạn số buổi" : $"{sub.RemainingClasses} lượt còn lại";
         var actions = new List<AiActionDto> { Nav("Gia hạn gói", "/app/plans", "primary") };
         if (daysLeft <= 7) actions.Add(Nav("Lịch sử thanh toán", "/app/payments"));
         else actions.Add(Nav("Xem lịch lớp", "/app/schedule"));
 
         return new("MEMBERSHIP",
-            $"Gói tập hiện tại của bạn là <b>{plan?.Name}</b> (mã {plan?.Code}), hiệu lực từ " +
-            $"{sub.StartDate:dd/MM/yyyy} đến {sub.EndDate:dd/MM/yyyy} — còn lại {daysLeft} ngày. " +
-            $"{clsLabel}. Gói này đang <b>hoạt động</b>.",
+            $"Gói tập hiện tại của bạn là {plan?.Name} (mã {plan?.Code}), hiệu lực từ " +
+            $"{sub.StartDate:dd/MM/yyyy} đến {sub.EndDate:dd/MM/yyyy} · còn {daysLeft} ngày · {clsLabel}. " +
+            $"Gói đang hoạt động.",
             data, false, actions);
     }
 

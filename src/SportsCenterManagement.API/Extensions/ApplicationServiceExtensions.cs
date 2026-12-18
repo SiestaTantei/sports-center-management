@@ -40,6 +40,7 @@ public static class ApplicationServiceExtensions
         // Receptionist Module — điểm danh & yêu cầu hỗ trợ
         services.AddScoped<ICheckinService,        CheckinService>();
         services.AddScoped<ISupportRequestService, SupportRequestService>();
+        services.AddScoped<ICoachAttendanceService, CoachAttendanceService>();
 
         // Flow 5 & 6 — AI workout recommendation & AI assistant (optional)
         services.AddScoped<IAiWorkoutService,   AiWorkoutService>();

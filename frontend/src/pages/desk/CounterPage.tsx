@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, CheckCircle2, CreditCard, Landmark, X } from 'lucide-react';
-import { membershipApi, paymentsApi } from '../../api/endpoints';
+import { Banknote, CalendarDays, CheckCircle2, CreditCard, Landmark, LifeBuoy, QrCode, Users, X } from 'lucide-react';
+import { checkinsApi, membershipApi, paymentsApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { CounterPaymentResult, Subscription, UserResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
@@ -11,6 +11,7 @@ import { invoicePath } from '../../lib/paths';
 import { Dialog, SkeletonRows, Spinner, useToast } from '../../components/ui';
 import { MemberSearch } from '../../components/MemberSearch';
 import { PendingTransfers } from './PendingTransfers';
+import { RoleHero } from '../../components/RoleHero';
 
 type Method = 'CASH' | 'CARD_POS' | 'BANK_TRANSFER';
 const METHODS: { v: Method; label: string; icon: typeof Banknote }[] = [
@@ -51,6 +52,7 @@ export default function CounterPage() {
 
   const plans = useQuery({ queryKey: ['plans'], queryFn: membershipApi.plans, staleTime: 5 * 60_000 });
   const activePlans = (plans.data ?? []).filter((p) => p.isActive);
+  const checkinsToday = useQuery({ queryKey: ['checkins-today-count'], queryFn: () => checkinsApi.today({ pageSize: 1 }), refetchInterval: 60_000 });
   const subs = useQuery({
     queryKey: ['member-subs', member?.userId],
     queryFn: () => membershipApi.subscriptions({ memberId: member!.userId, pageSize: 10 }),
@@ -92,11 +94,25 @@ export default function CounterPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Thu tiền tại quầy</h1>
-          <p className="page-sub">Chọn hội viên → chọn gói → nhận tiền. Hoá đơn được tạo ngay.</p>
-        </div>
+      <RoleHero
+        eyebrow={dmy(new Date())}
+        title="Quầy lễ tân"
+        subtitle="Thu tiền, điểm danh và hỗ trợ hội viên nhanh ngay tại quầy."
+        badges={[`${checkinsToday.data?.totalToday ?? 0} lượt vào cổng hôm nay`, `${activePlans.length} gói đang bán`]}
+        actions={
+          <>
+            <Link to="/desk/checkin" className="btn btn-primary"><QrCode size={17} aria-hidden="true" /> Điểm danh</Link>
+            <Link to="/desk/members" className="btn btn-outline"><Users size={17} aria-hidden="true" /> Hội viên</Link>
+            <Link to="/desk/schedule" className="btn btn-outline"><CalendarDays size={17} aria-hidden="true" /> Lịch lớp</Link>
+            <Link to="/desk/support" className="btn btn-outline"><LifeBuoy size={17} aria-hidden="true" /> Hỗ trợ</Link>
+          </>
+        }
+      />
+
+      <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 12 }}>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Vào cổng hôm nay</span><span className="kpi-value">{checkinsToday.data?.totalToday ?? 0}</span><span className="small muted">lượt check-in tại cổng</span></div></div>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Gói đang bán</span><span className="kpi-value">{activePlans.length}</span><span className="small muted">Có thể thu tiền ngay</span></div></div>
+        <div className="card kpi"><div className="stack" style={{ ['--gap' as string]: '4px' }}><span className="small strong muted">Đang thu tiền</span><span className="kpi-value" style={{ fontSize: 20 }}>{member ? (member.fullName) : '—'}</span><span className="small muted">{plan ? `${plan.name} · ${vnd(due)}` : 'Chưa chọn hội viên'}</span></div></div>
       </div>
 
       <div className="split">

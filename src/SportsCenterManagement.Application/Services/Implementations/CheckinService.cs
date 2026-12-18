@@ -108,7 +108,7 @@ public sealed class CheckinService(
                     $"Lượt đặt lớp đang ở trạng thái '{classBooking.Status}', không thể điểm danh.");
         }
 
-        // 3. Kiểm tra tự động hiệu lực gói tập
+        // 3. Kiểm tra tự động hiệu lực gói tập (check-in ra/vào cổng trung tâm của hội viên; điểm danh buổi học thuộc quyền HLV)
         var subs  = await subRepo.GetByMemberIdAsync(member.Id, ct);
         var today = VietnamClock.Today;
         var (chosenSub, canCheckin, evalStatus, evalMsg, errorCode) =
@@ -116,14 +116,6 @@ public sealed class CheckinService(
 
         if (!canCheckin)
             return ServiceResult<CheckinResponse>.Failure(errorCode ?? ErrorCodes.NoActiveSubscription, evalMsg);
-
-        // 4. Đồng bộ điểm danh buổi học nếu có chọn kèm lớp
-        if (classBooking is not null && classBooking.Status == BookingStatus.Booked)
-        {
-            classBooking.Status      = BookingStatus.Attended;
-            classBooking.CheckedInAt = now;
-            bookingRepo.Update(classBooking);
-        }
 
         var checkin = new MemberCheckin
         {

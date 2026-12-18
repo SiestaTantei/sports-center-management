@@ -9,6 +9,7 @@ import { WorkoutDayList } from '../../components/WorkoutSchedule';
 import {
   Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast,
 } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { CreateWorkoutPlanDialog } from '../../components/WorkoutPlanDialog';
 
 const planStatusMap: Record<string, [string, string]> = {
@@ -65,16 +66,14 @@ export default function CoachRoster() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Lớp &amp; học viên</h1>
-          <p className="page-sub">
-            {classes.length > 0
-              ? `Bạn phụ trách ${classes.length} lớp — hiển thị cả khi tuần này không có buổi dạy. Chọn lớp để xem và tìm học viên.`
-              : 'Các lớp và học viên bạn phụ trách.'}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title={<>Lớp &amp; học viên</>}
+        description={
+          classes.length > 0
+            ? `Bạn phụ trách ${classes.length} lớp — hiển thị cả khi tuần này không có buổi dạy. Chọn lớp để xem và tìm học viên.`
+            : 'Các lớp và học viên bạn phụ trách.'
+        }
+      />
 
       <section className="stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row-between">

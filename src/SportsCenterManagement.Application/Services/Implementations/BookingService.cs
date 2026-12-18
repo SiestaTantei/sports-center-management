@@ -275,10 +275,10 @@ public sealed class BookingService(
         if (booking is null)
             return Fail(ErrorCodes.BookingNotFound, "Không tìm thấy lượt đặt chỗ.");
 
-        var isCoach = actorRole == RoleCodes.Coach;
-        if (!isCoach && !IsStaff(actorRole))
-            return Fail(ErrorCodes.Forbidden, "Bạn không có quyền điểm danh.");
-        if (isCoach && booking.Session.CoachId != actorId)
+        // Chỉ HLV phụ trách buổi học được điểm danh học viên (Lễ tân / Quản lý chỉ điểm danh HLV).
+        if (actorRole != RoleCodes.Coach)
+            return Fail(ErrorCodes.Forbidden, "Chỉ HLV phụ trách buổi học mới được điểm danh học viên.");
+        if (booking.Session.CoachId != actorId)
             return Fail(ErrorCodes.Forbidden, "Bạn chỉ có thể điểm danh buổi học do mình phụ trách.");
 
         if (booking.Session.Status == SessionStatus.Cancelled)

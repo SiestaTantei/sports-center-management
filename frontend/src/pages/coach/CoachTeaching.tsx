@@ -7,6 +7,7 @@ import { errorMessage } from '../../api/client';
 import type { SessionRosterEntry, SessionResultResponse } from '../../api/types';
 import { addDays, attendanceWindow, dmy, dowLong, hm, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { WorkoutDayList } from '../../components/WorkoutSchedule';
 
 const bookingStatusMap: Record<string, [string, string]> = {
@@ -32,19 +33,17 @@ export default function CoachTeaching() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Điểm danh &amp; kết quả</h1>
-          <p className="page-sub">
-            {dmy(weekStart)} – {dmy(addDays(weekStart, 6))} · {sessions.length} buổi dạy. Chọn buổi để điểm danh và ghi kết quả.
-          </p>
-        </div>
-        <div className="row" style={{ ['--gap' as string]: '8px' }}>
-          <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} /></button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Tuần này</button>
-          <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} /></button>
-        </div>
-      </div>
+      <PageHeader
+        title={<>Điểm danh &amp; kết quả</>}
+        description={<>{dmy(weekStart)} – {dmy(addDays(weekStart, 6))} · {sessions.length} buổi dạy. Chọn buổi để điểm danh và ghi kết quả.</>}
+        actions={
+          <div className="row" style={{ ['--gap' as string]: '8px' }}>
+            <button type="button" className="icon-btn" aria-label="Tuần trước" onClick={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} /></button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Tuần này</button>
+            <button type="button" className="icon-btn" aria-label="Tuần sau" onClick={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} /></button>
+          </div>
+        }
+      />
 
       {q.isLoading ? <SkeletonRows rows={4} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />

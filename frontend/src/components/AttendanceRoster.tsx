@@ -4,6 +4,7 @@ import { CheckCheck, Clock, MapPin, UserCheck, UserX, Users } from 'lucide-react
 import { bookingsApi } from '../api/endpoints';
 import { errorMessage } from '../api/client';
 import type { Booking, ClassSession } from '../api/types';
+import { useAuth } from '../auth/authStore';
 import {
   attendanceWindow, bookingStatus, dmy, dow, hm, initials,
 } from '../lib/format';
@@ -24,14 +25,17 @@ function useNow(active: boolean) {
 }
 
 /**
- * Danh sách học viên của 1 buổi + điểm danh (có mặt / vắng).
- * COACH chỉ mở được buổi mình dạy (backend kiểm tra). Lễ tân / quản lý có thêm nút huỷ chỗ trước giờ học.
+ * Danh sách học viên của 1 buổi.
+ * Chỉ COACH phụ trách mới được điểm danh học viên (có mặt / vắng).
+ * Lễ tân / quản lý chỉ xem danh sách + trạng thái và có thể hỗ trợ huỷ chỗ trước giờ học.
  */
 export function AttendanceRoster({ session, onClose, canCancel = false }: {
   session?: ClassSession;
   onClose: () => void;
   canCancel?: boolean;
 }) {
+  const auth = useAuth();
+  const isCoach = auth?.user.roleCode === 'COACH';
   const qc = useQueryClient();
   const toast = useToast();
   const now = useNow(!!session);
@@ -49,8 +53,8 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
   // Khung điểm danh khớp backend; trong khung được sửa qua lại có mặt ↔ vắng.
   const win = session ? attendanceWindow(session.startTime, session.endTime, now) : null;
   const closed = !!win?.closed;
-  const canCheckIn = !cancelledSession && !!win?.canCheckIn;
-  const canNoShow = !cancelledSession && !!win?.canNoShow;
+  const canCheckIn = isCoach && !cancelledSession && !!win?.canCheckIn;
+  const canNoShow = isCoach && !cancelledSession && !!win?.canNoShow;
   const canAttendance = canCheckIn || canNoShow;
   const beforeStart = now < start;
 
@@ -93,7 +97,7 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
   const busyId = act.isPending ? act.variables?.id : undefined;
 
   const windowNote = useMemo(() => {
-    if (!session) return null;
+    if (!session || !isCoach) return null;
     if (cancelledSession) return <div className="alert alert-danger">Buổi học đã bị huỷ, không thể điểm danh.</div>;
     if (closed) return <div className="alert alert-info">Đã khoá sổ điểm danh (24 giờ sau khi buổi học kết thúc).</div>;
     if (!canCheckIn) {
@@ -106,11 +110,15 @@ export function AttendanceRoster({ session, onClose, canCancel = false }: {
     }
     if (!canNoShow) return <p className="hint" style={{ margin: 0 }}>Chỉ đánh dấu vắng được sau khi buổi học bắt đầu ({hm(session.startTime)}).</p>;
     return null;
-  }, [session, cancelledSession, closed, canCheckIn, canNoShow, win]);
+  }, [session, isCoach, cancelledSession, closed, canCheckIn, canNoShow, win]);
+
+  const dialogTitle = session
+    ? `${isCoach ? 'Điểm danh' : 'Danh sách học viên'} · ${session.className}`
+    : (isCoach ? 'Điểm danh' : 'Danh sách học viên');
 
   return (
     <Dialog open={!!session} wide onClose={() => { setConfirmCancel(undefined); onClose(); }}
-      title={session ? `Điểm danh · ${session.className}` : 'Điểm danh'}
+      title={dialogTitle}
       actions={<>
         {canCheckIn && pending.length > 0 && (
           <button type="button" className="btn btn-ghost" disabled={checkAll.isPending || act.isPending} onClick={() => checkAll.mutate()}>

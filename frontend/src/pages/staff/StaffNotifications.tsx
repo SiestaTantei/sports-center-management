@@ -7,6 +7,7 @@ import { dmy, hm } from '../../lib/format';
 import type { NotificationAudience, NotificationResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
 import { Dialog, Empty, ErrorBox, Spinner, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const typeLabel: Record<string, string> = {
   GENERAL: 'Thông báo',
@@ -86,27 +87,27 @@ export default function StaffNotifications() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Thông báo</h1>
-          <p className="page-sub">
-            {isManager
-              ? 'Quản lý gửi thông báo tới học viên, huấn luyện viên và nhân viên.'
-              : 'Lễ tân gửi thông báo tới học viên và huấn luyện viên.'}
-          </p>
-        </div>
-        <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <span style={{ fontWeight: 700 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
-          {hasUnread && (
-            <button type="button" className="btn btn-sm btn-ghost" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
-              {markAllRead.isPending ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />} Đánh dấu tất cả đã đọc
+      <PageHeader
+        title="Thông báo"
+        description={
+          isManager
+            ? 'Quản lý gửi thông báo tới học viên, huấn luyện viên và nhân viên.'
+            : 'Lễ tân gửi thông báo tới học viên và huấn luyện viên.'
+        }
+        actions={
+          <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <span style={{ fontWeight: 700 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
+            {hasUnread && (
+              <button type="button" className="btn btn-sm btn-ghost" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
+                {markAllRead.isPending ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />} Đánh dấu tất cả đã đọc
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+              <Plus size={18} aria-hidden="true" /> Gửi mới
             </button>
-          )}
-          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={18} aria-hidden="true" /> Gửi mới
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {open && <SendStaffNotificationDialog isManager={isManager} onClose={() => setOpen(false)} />}
 

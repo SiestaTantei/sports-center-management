@@ -161,6 +161,14 @@ public static class CheckinStatus
     public const string Denied  = "DENIED";
 }
 
+/// <summary>Điểm danh HLV theo từng buổi dạy (Lễ tân / Quản lý ghi nhận).</summary>
+public static class CoachAttendanceStatus
+{
+    public const string Present = "PRESENT";
+    public const string Late    = "LATE";
+    public const string Absent  = "ABSENT";
+}
+
 public static class SupportStatus
 {
     public const string Pending    = "PENDING";

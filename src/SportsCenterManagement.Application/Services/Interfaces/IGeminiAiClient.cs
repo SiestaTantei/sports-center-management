@@ -10,5 +10,6 @@ public interface IGeminiAiClient
     bool IsConfigured { get; }
 
     /// <summary>Gửi prompt, trả về nội dung text do model sinh ra (hoặc null nếu lỗi/không cấu hình).</summary>
-    Task<string?> GenerateTextAsync(string prompt, CancellationToken ct = default);
+    /// <param name="jsonOutput">true: ép model trả JSON (dùng khi cần parse); false: văn bản thường cho chat.</param>
+    Task<string?> GenerateTextAsync(string prompt, CancellationToken ct = default, bool jsonOutput = false);
 }

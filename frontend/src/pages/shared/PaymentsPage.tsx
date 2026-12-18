@@ -10,6 +10,7 @@ import { dmyhm, initials, methodLabel, paymentStatus, vnd } from '../../lib/form
 import { invoicePath } from '../../lib/paths';
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { Pager } from '../../components/Pager';
 
 const STATUS_TABS: [PaymentQuery['status'], string][] = [['', 'Tất cả'], ['PENDING', 'Chờ TT'], ['PAID', 'Đã TT'], ['REFUNDED', 'Hoàn tiền'], ['FAILED', 'Huỷ']];
@@ -43,12 +44,10 @@ export default function PaymentsPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{isManager ? 'Giao dịch & hoàn tiền' : 'Giao dịch'}</h1>
-          <p className="page-sub">Tra cứu theo trạng thái, phương thức và khoảng ngày.</p>
-        </div>
-      </div>
+      <PageHeader
+        title={isManager ? 'Giao dịch & hoàn tiền' : 'Giao dịch'}
+        description="Tra cứu theo trạng thái, phương thức và khoảng ngày."
+      />
 
       <div className="stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row">

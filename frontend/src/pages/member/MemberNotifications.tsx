@@ -7,6 +7,7 @@ import { errorMessage } from '../../api/client';
 import { dmy, hm } from '../../lib/format';
 import type { NotificationResponse } from '../../api/types';
 import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const typeLabel: Record<string, string> = {
   GENERAL: 'Thông báo',
@@ -38,16 +39,14 @@ export default function MemberNotifications() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Thông báo</h1>
-          <p className="page-sub">
-            {unread > 0
-              ? <span style={{ color: '#e41e3f', fontWeight: 700 }}>Bạn có {unread} thông báo chưa đọc</span>
-              : 'Bạn không có thông báo mới'}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Thông báo"
+        description={
+          unread > 0
+            ? <span style={{ color: '#e41e3f', fontWeight: 700 }}>Bạn có {unread} thông báo chưa đọc</span>
+            : 'Bạn không có thông báo mới'
+        }
+      />
 
       <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row-between">

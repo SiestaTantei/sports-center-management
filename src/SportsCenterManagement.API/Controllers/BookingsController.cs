@@ -13,8 +13,8 @@ namespace SportsCenterManagement.API.Controllers;
 /// Flow 2 — Đặt chỗ buổi học và điểm danh.
 /// <list type="bullet">
 /// <item>MEMBER: tự đặt / huỷ / xem booking của mình.</item>
-/// <item>RECEPTIONIST, CENTER_MANAGER: đặt hộ, huỷ, xem mọi booking, điểm danh.</item>
-/// <item>COACH: xem danh sách và điểm danh các buổi mình dạy.</item>
+/// <item>RECEPTIONIST, CENTER_MANAGER: đặt hộ, huỷ, xem mọi booking (KHÔNG điểm danh học viên — chỉ điểm danh HLV).</item>
+/// <item>COACH: xem danh sách và điểm danh học viên các buổi mình dạy.</item>
 /// </list>
 /// </summary>
 [Authorize]
@@ -108,9 +108,9 @@ public sealed class BookingsController(IBookingService bookingService, INotifica
     public Task<IActionResult> CancelWithBody(long id, [FromBody] CancelBookingRequest? request, CancellationToken ct) =>
         CancelCore(id, request ?? new CancelBookingRequest(), ct);
 
-    /// <summary>Điểm danh CÓ MẶT (COACH buổi mình dạy / RECEPTIONIST / CENTER_MANAGER).</summary>
+    /// <summary>Điểm danh CÓ MẶT — chỉ COACH buổi mình dạy.</summary>
     [HttpPut("{id:long}/checkin")]
-    [Authorize(Policy = "RequireStaffOrCoach")]
+    [Authorize(Policy = "RequireCoach")]
     [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> CheckIn(long id, CancellationToken ct)
     {
@@ -120,9 +120,9 @@ public sealed class BookingsController(IBookingService bookingService, INotifica
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
-    /// <summary>Đánh dấu VẮNG MẶT sau khi buổi học bắt đầu (COACH buổi mình dạy / RECEPTIONIST / CENTER_MANAGER).</summary>
+    /// <summary>Đánh dấu VẮNG MẶT sau khi buổi học bắt đầu — chỉ COACH buổi mình dạy.</summary>
     [HttpPut("{id:long}/no-show")]
-    [Authorize(Policy = "RequireStaffOrCoach")]
+    [Authorize(Policy = "RequireCoach")]
     [ProducesResponseType(typeof(ApiResponse<BookingResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> MarkNoShow(long id, CancellationToken ct)
     {

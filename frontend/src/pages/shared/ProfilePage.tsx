@@ -5,6 +5,7 @@ import { usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { authStore, useAuth } from '../../auth/authStore';
 import { Badge, ErrorBox, Skeleton, Spinner, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { dmy, initials } from '../../lib/format';
 import type { RoleCode, UpdateMemberProfileRequest, UserResponse } from '../../api/types';
 
@@ -43,12 +44,7 @@ export default function ProfilePage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Thông tin cá nhân</h1>
-          <p className="page-sub">Xem và cập nhật hồ sơ tài khoản của bạn.</p>
-        </div>
-      </div>
+      <PageHeader title="Thông tin cá nhân" description="Xem và cập nhật hồ sơ tài khoản của bạn." />
 
       {me.isLoading ? (
         <div className="card stack">

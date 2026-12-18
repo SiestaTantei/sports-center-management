@@ -5,6 +5,7 @@ import { auditLogsApi } from '../../api/endpoints';
 import { dmyhm } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Empty, ErrorBox, SkeletonRows, useDebounced } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 export default function AuditLogsPage() {
   const [keyword, setKeyword] = useState('');
@@ -19,12 +20,10 @@ export default function AuditLogsPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Nhật ký thao tác hệ thống (Audit Logs)</h1>
-          <p className="page-sub">Truy vết đầy đủ lịch sử tạo Admin/Staff, khoá mở tài khoản, giao dịch và cấu hình hệ thống.</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Nhật ký thao tác hệ thống (Audit Logs)"
+        description="Truy vết đầy đủ lịch sử tạo Admin/Staff, khoá mở tài khoản, giao dịch và cấu hình hệ thống."
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 300px' }}>
