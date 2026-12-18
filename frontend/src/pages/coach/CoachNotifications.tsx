@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/client';
 import { dmy, hm } from '../../lib/format';
 import type { NotificationResponse } from '../../api/types';
 import { Dialog, Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const typeLabel: Record<string, string> = {
   GENERAL: 'Thông báo',
@@ -57,23 +58,23 @@ export default function CoachNotifications() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Thông báo</h1>
-          <p className="page-sub">Gửi lời nhắc và thông báo đến học viên.</p>
-        </div>
-        <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <span style={{ fontWeight: 700 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
-          {hasUnread && (
-            <button type="button" className="btn btn-sm btn-ghost" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
-              {markAllRead.isPending ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />} Đánh dấu tất cả đã đọc
+      <PageHeader
+        title="Thông báo"
+        description="Gửi lời nhắc và thông báo đến học viên."
+        actions={
+          <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <span style={{ fontWeight: 700 }}>{hasUnread ? (unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc` : 'Bạn có thông báo chưa đọc') : 'Không thông báo mới'}</span>
+            {hasUnread && (
+              <button type="button" className="btn btn-sm btn-ghost" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
+                {markAllRead.isPending ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />} Đánh dấu tất cả đã đọc
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+              <Plus size={18} aria-hidden="true" /> Gửi mới
             </button>
-          )}
-          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={18} aria-hidden="true" /> Gửi mới
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {open && <SendNotificationDialog onClose={() => setOpen(false)} />}
 

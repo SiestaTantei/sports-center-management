@@ -8,6 +8,7 @@ import type { Subscription, SubscriptionStatus, UserResponse, UserStatus } from 
 import { bookingStatus, dmy, hm, initials, subscriptionStatus, userStatus } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const GOALS: [string, string][] = [
   ['GENERAL_FITNESS', 'Tăng cường sức khoẻ'],
@@ -42,15 +43,13 @@ export default function MembersPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Hội viên &amp; Gói tập</h1>
-          <p className="page-sub">Tra cứu theo tên, SĐT, email hoặc mã thành viên · đăng ký mới tại quầy · kiểm tra &amp; bảo lưu gói tập.</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+      <PageHeader
+        title={<>Hội viên &amp; Gói tập</>}
+        description="Tra cứu theo tên, SĐT, email hoặc mã thành viên · đăng ký mới tại quầy · kiểm tra & bảo lưu gói tập."
+        actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           <UserPlus size={18} aria-hidden="true" /> Đăng ký hội viên mới
-        </button>
-      </div>
+        </button>}
+      />
 
       <div className="split">
       <section className="main card stack" style={{ ['--gap' as string]: '16px' }} aria-label="Danh sách hội viên">

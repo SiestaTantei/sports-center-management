@@ -14,6 +14,7 @@ import {
 } from '../../lib/format';
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Badge, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 type DeskTab = 'class' | 'coach' | 'gate';
 
@@ -52,44 +53,44 @@ export default function CheckinPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{head[tab].title}</h1>
-          <p className="page-sub">{head[tab].sub}</p>
-        </div>
-        <div className="segmented" role="tablist" aria-label="Chế độ tại quầy">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'class'}
-            aria-pressed={tab === 'class'}
-            onClick={() => setTab('class')}
-          >
-            <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
-            Điểm danh lớp
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'coach'}
-            aria-pressed={tab === 'coach'}
-            onClick={() => setTab('coach')}
-          >
-            <ClipboardCheck size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
-            Điểm danh HLV
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'gate'}
-            aria-pressed={tab === 'gate'}
-            onClick={() => setTab('gate')}
-          >
-            <QrCode size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
-            Check-in thẻ hội viên
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title={head[tab].title}
+        description={head[tab].sub}
+        actions={
+          <div className="segmented" role="tablist" aria-label="Chế độ tại quầy">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'class'}
+              aria-pressed={tab === 'class'}
+              onClick={() => setTab('class')}
+            >
+              <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
+              Điểm danh lớp
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'coach'}
+              aria-pressed={tab === 'coach'}
+              onClick={() => setTab('coach')}
+            >
+              <ClipboardCheck size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
+              Điểm danh HLV
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'gate'}
+              aria-pressed={tab === 'gate'}
+              onClick={() => setTab('gate')}
+            >
+              <QrCode size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
+              Check-in thẻ hội viên
+            </button>
+          </div>
+        }
+      />
 
       {tab === 'class' ? <ClassAttendanceSection /> : tab === 'coach' ? <CoachAttendanceSection /> : <MemberGateCheckinSection />}
     </main>

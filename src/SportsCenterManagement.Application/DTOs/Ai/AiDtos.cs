@@ -23,6 +23,10 @@ public sealed class AiWorkoutRecommendationRequest
     public string? Focus { get; init; }
 
     public string? Notes { get; init; }
+
+    /// <summary>Hệ số cường độ áp dụng cho kế hoạch (0.5–2.0). 1 = bình thường; "gấp đôi" → 2, "giảm một nửa" → 0.5.</summary>
+    [Range(0.5, 2.0)]
+    public double? IntensityMultiplier { get; init; }
 }
 
 /// <summary>Một bài tập được AI đề xuất.</summary>

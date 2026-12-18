@@ -8,6 +8,7 @@ import type { InternalRoleCode, InternalUser, UserStatus } from '../../api/types
 import { dmyhm, initials } from '../../lib/format';
 import { Pager } from '../../components/Pager';
 import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const INTERNAL_ROLES: { code: InternalRoleCode; label: string; tone: string }[] = [
   { code: 'ADMIN', label: 'Admin hệ thống', tone: 'danger' },
@@ -66,17 +67,13 @@ export default function InternalUsersPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Quản lý Tài khoản Nội bộ</h1>
-          <p className="page-sub">
-            Tạo &amp; quản lý tài khoản nhân sự (Quản lý, HLV, Lễ tân) · đang đăng nhập: <strong>{auth.user.fullName}</strong> (#{auth.user.userId}).
-          </p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+      <PageHeader
+        title="Quản lý Tài khoản Nội bộ"
+        description={<>Tạo & quản lý tài khoản nhân sự (Quản lý, HLV, Lễ tân) · đang đăng nhập: <strong>{auth.user.fullName}</strong> (#{auth.user.userId}).</>}
+        actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           <UserPlus size={18} aria-hidden="true" /> Tạo tài khoản nội bộ
-        </button>
-      </div>
+        </button>}
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 280px' }}>

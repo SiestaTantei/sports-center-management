@@ -35,7 +35,7 @@ export function MarketingNav() {
                 <LogIn size={17} aria-hidden="true" /> Đăng nhập
               </Link>
               <Link to="/register" className="btn btn-primary">
-                Tập thử 3 ngày <ArrowRight size={17} aria-hidden="true" />
+                Đăng ký ngay <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </>
           )}

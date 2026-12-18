@@ -51,7 +51,7 @@ export function LandingPage() {
             </p>
             <div className="lp-hero-cta" data-reveal style={{ transitionDelay: '270ms' }}>
               <Link to="/login" className="btn btn-primary">Đăng nhập</Link>
-              <Link to="/register" className="btn btn-outline lp-btn-arrow">Tập thử 3 ngày <ArrowRight size={18} aria-hidden="true" /></Link>
+              <Link to="/register" className="btn btn-outline lp-btn-arrow">Đăng ký <ArrowRight size={18} aria-hidden="true" /></Link>
             </div>
             <div className="lp-hero-stats" data-reveal style={{ transitionDelay: '360ms' }}>
               {HERO_STATS.map((s) => (
@@ -157,9 +157,9 @@ export function LandingPage() {
         <div className="lp-wrap">
           <div className="lp-cta">
             <h2>Sẵn sàng bắt đầu?</h2>
-            <p>Đăng ký hôm nay nhận ngay buổi tập thử miễn phí kèm buổi đo InBody và tư vấn lộ trình với HLV.</p>
+            <p>Đăng ký hôm nay để nhận buổi đo InBody và tư vấn lộ trình tập cùng HLV.</p>
             <div className="lp-hero-cta">
-              <Link to="/register" className="btn btn-primary">Tập thử 3 ngày miễn phí <ArrowRight size={18} aria-hidden="true" /></Link>
+              <Link to="/register" className="btn btn-primary">Đăng ký ngay <ArrowRight size={18} aria-hidden="true" /></Link>
               <Link to="/login" className="btn btn-on-dark">Đăng nhập</Link>
             </div>
           </div>

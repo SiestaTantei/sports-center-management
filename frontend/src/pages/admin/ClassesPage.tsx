@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/client';
 import type { ClassItem, ClassSession } from '../../api/types';
 import { addDays, dmy, dow, hm, levelLabel, sessionStatus, startOfWeek, toDateOnly } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 import { AttendanceRoster } from '../../components/AttendanceRoster';
 import { ClassFormDialog } from './classes/ClassFormDialog';
 import { ScheduleDialog } from './classes/ScheduleDialog';
@@ -42,20 +43,18 @@ export default function ClassesPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Lớp học &amp; lịch</h1>
-          <p className="page-sub">{classes.data ? `${classes.data.pagination.totalCount} lớp` : '…'} · hệ thống tự chặn trùng phòng và trùng HLV khi xếp buổi.</p>
-        </div>
-        <div className="row" style={{ ['--gap' as string]: '8px' }}>
+      <PageHeader
+        title={<>Lớp học &amp; lịch</>}
+        description={<>{classes.data ? `${classes.data.pagination.totalCount} lớp` : '…'} · hệ thống tự chặn trùng phòng và trùng HLV khi xếp buổi.</>}
+        actions={<div className="row" style={{ ['--gap' as string]: '8px' }}>
           <button type="button" className="btn btn-outline" onClick={() => setSchedule({})}>
             <CalendarPlus size={18} aria-hidden="true" /> Xếp lịch
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setClassForm({})}>
             <Plus size={18} aria-hidden="true" /> Tạo lớp
           </button>
-        </div>
-      </div>
+        </div>}
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>

@@ -94,8 +94,9 @@ public sealed class AiWorkoutService(
 
         var age = GetAge(user.DateOfBirth);
         var pool = ApplyMemberPreferencesAndSafety(ExercisePool(goal, focus), profile);
+        var intensityFactor = request.IntensityMultiplier is { } mult ? Math.Clamp(mult, 0.5, 2.0) : 1.0;
         var (exercises, summary, rationale) = await BuildPlanAsync(
-            goal, level, focus, days, avgPerformance, request.Notes, profile, age, recentHistory, pool, ct);
+            goal, level, focus, days, avgPerformance, request.Notes, profile, age, recentHistory, pool, intensityFactor, ct);
         var enrolled = await LoadEnrolledClassesAsync(memberId, ct);
 
         return ServiceResult<AiWorkoutRecommendationResponse>.Success(new AiWorkoutRecommendationResponse
@@ -470,7 +471,7 @@ Quy tắc:
     private async Task<(List<AiExerciseDto> Exercises, string Summary, string Rationale)> BuildPlanAsync(
         string goal, string level, string focus, int days, double? avgPerformance, string? notes,
         MemberProfile? profile, int? age, IReadOnlyList<SessionResult> recentHistory,
-        IReadOnlyList<Exercise> exercisePool, CancellationToken ct)
+        IReadOnlyList<Exercise> exercisePool, double intensityFactor, CancellationToken ct)
     {
         // Ưu tiên gọi Gemini nếu đã cấu hình; lỗi/không có key ⇒ rơi về engine luật bên dưới.
         if (gemini.IsConfigured)
@@ -478,7 +479,7 @@ Quy tắc:
             try
             {
                 var prompt = BuildGeminiPrompt(
-                    goal, level, focus, days, avgPerformance, notes, profile, age, recentHistory, exercisePool);
+                    goal, level, focus, days, avgPerformance, notes, profile, age, recentHistory, exercisePool, intensityFactor);
                 var text = await gemini.GenerateTextAsync(prompt, ct, jsonOutput: true);
                 var parsed = ParseGeminiPlan(text);
                 var validated = parsed is null ? [] : ValidateGeminiPlan(parsed, exercisePool, days, goal);
@@ -486,8 +487,9 @@ Quy tắc:
                 {
                     var levelLabel = LevelLabel(level);
                     var goalLabel = GoalText(goal);
+                    var intensityNote = intensityFactor > 1.01 ? $" Cường độ tăng ×{intensityFactor:0.##}." : intensityFactor < 0.99 ? $" Cường độ giảm ×{intensityFactor:0.##}." : "";
                     return (validated,
-                        $"Kế hoạch {days} buổi/tuần do AI (Gemini) tạo cho mục tiêu {goalLabel} (trình độ {levelLabel}, hướng {FocusLabel(focus)}).",
+                        $"Kế hoạch {days} buổi/tuần do AI (Gemini) tạo cho mục tiêu {goalLabel} (trình độ {levelLabel}, hướng {FocusLabel(focus)}).{intensityNote}",
                         BuildRationale(goal, level, avgPerformance, recentHistory, profile, age, notes, true) +
                         "HLV nên xem lại và điều chỉnh trước khi áp dụng.");
                 }
@@ -498,12 +500,13 @@ Quy tắc:
             }
         }
 
-        return BuildPlan(goal, level, focus, days, avgPerformance, notes, recentHistory, profile, age, exercisePool);
+        return BuildPlan(goal, level, focus, days, avgPerformance, notes, recentHistory, profile, age, exercisePool, intensityFactor);
     }
 
     private static string BuildGeminiPrompt(
         string goal, string level, string focus, int days, double? avgPerformance, string? notes,
-        MemberProfile? profile, int? age, IReadOnlyList<SessionResult> recentHistory, IReadOnlyList<Exercise> pool)
+        MemberProfile? profile, int? age, IReadOnlyList<SessionResult> recentHistory, IReadOnlyList<Exercise> pool,
+        double intensityFactor = 1.0)
     {
         var history = avgPerformance is { } ap ? $"{ap:0.0}/5 (điểm hiệu suất gần đây)" : "chưa có dữ liệu";
         var note = string.IsNullOrWhiteSpace(notes) ? "(không)" : notes!.Trim();
@@ -524,6 +527,7 @@ Trọng tâm: {focus}
 Lịch sử 8 buổi gần nhất (mới trước): {performanceTrail}; điểm hiệu suất trung bình: {history}.
 Sở thích bài tập: {(preferences.Count == 0 ? "chưa ghi nhận" : string.Join(", ", preferences))}
 Ghi chú: {note}
+Cường độ yêu cầu: nhân hệ số ×{intensityFactor:0.##} cho sets/reps (bài sức mạnh) và durationMinutes (bài cardio) so với mức thông thường; vẫn giữ trong giới hạn an toàn.
 
 Chỉ chọn tên bài tập trong danh sách được phép dưới đây. Không tự tạo bài khác.
 Với mục tiêu này, bắt buộc chọn ít nhất một bài đặc trưng: {(goalSpecific.Length == 0 ? "không có" : string.Join(", ", goalSpecific))}.
@@ -676,7 +680,8 @@ Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; b�
 
     private static (List<AiExerciseDto> Exercises, string Summary, string Rationale) BuildPlan(
         string goal, string level, string focus, int days, double? avgPerformance, string? notes,
-        IReadOnlyList<SessionResult> recentHistory, MemberProfile? profile, int? age, IReadOnlyList<Exercise> pool)
+        IReadOnlyList<SessionResult> recentHistory, MemberProfile? profile, int? age, IReadOnlyList<Exercise> pool,
+        double intensityFactor = 1.0)
     {
         var dayLabels = WeekSplits[days - 1];
 
@@ -690,6 +695,8 @@ Quy tắc: dayOfWeek thuộc MON,TUE,WED,THU,FRI,SAT,SUN; rải {days} ngày; b�
         if (avgPerformance is >= 4.0) intensity += 0.1;     // tập tốt → tăng nhẹ
         else if (avgPerformance is <= 2.0) intensity -= 0.15; // mệt/chưa theo được → giảm
         if (age is < 18 or >= 60) intensity = Math.Min(intensity, 1.0);
+        // Áp dụng hệ số do người dùng yêu cầu (vd "gấp đôi cường độ" = 2.0) — ưu tiên ý người dùng.
+        intensity = Math.Clamp(intensity * intensityFactor, 0.5, 3.5);
 
         var exercises = new List<AiExerciseDto>();
         var startTimes = new[] { "18:00", "18:00", "07:00", "18:00", "18:00", "08:00", "09:00" };

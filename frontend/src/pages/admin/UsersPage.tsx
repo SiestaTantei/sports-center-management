@@ -9,6 +9,7 @@ import {
 } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 import { Pager } from '../../components/Pager';
+import { PageHeader } from '../../components/kit';
 
 type ManagedRole = 'MEMBER' | 'COACH';
 
@@ -45,15 +46,15 @@ export default function UsersPage({ role }: { role: ManagedRole }) {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{text.title}</h1>
-          <p className="page-sub">{list.data ? `${list.data.pagination.totalCount} ${text.noun}` : '…'} · {text.sub}</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-          <Plus size={18} aria-hidden="true" /> Thêm {text.noun}
-        </button>
-      </div>
+      <PageHeader
+        title={text.title}
+        description={<>{list.data ? `${list.data.pagination.totalCount} ${text.noun}` : '…'} · {text.sub}</>}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            <Plus size={18} aria-hidden="true" /> Thêm {text.noun}
+          </button>
+        }
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>

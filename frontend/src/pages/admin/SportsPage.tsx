@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/client';
 import type { Sport } from '../../api/types';
 import { dmy } from '../../lib/format';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useDebounced, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/kit';
 
 const CODE_RE = /^[A-Za-z0-9_-]{1,30}$/;
 
@@ -52,15 +53,13 @@ export default function SportsPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Bộ môn</h1>
-          <p className="page-sub">{sports.data ? `${sports.data.length} bộ môn` : '…'} · bộ môn đang hoạt động mới được dùng khi tạo lớp.</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setForm({})}>
+      <PageHeader
+        title="Bộ môn"
+        description={<>{sports.data ? `${sports.data.length} bộ môn` : '…'} · bộ môn đang hoạt động mới được dùng khi tạo lớp.</>}
+        actions={<button type="button" className="btn btn-primary" onClick={() => setForm({})}>
           <Plus size={18} aria-hidden="true" /> Tạo bộ môn
-        </button>
-      </div>
+        </button>}
+      />
 
       <div className="row">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
