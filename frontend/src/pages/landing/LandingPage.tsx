@@ -12,6 +12,7 @@ import '../../styles/landing.css';
 
 export function LandingPage() {
   const auth = useAuth();
+  const [heroBg, setHeroBg] = useState(0);
   useEffect(() => {
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]:not([data-reveal="in"])'));
     if (!('IntersectionObserver' in window)) {
@@ -30,12 +31,24 @@ export function LandingPage() {
     return () => io.disconnect();
   }, []);
 
+  // Nền hero: chuyển cảnh giữa các ảnh gym thực tế.
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => setHeroBg((b) => (b + 1) % HERO_BG.length), 6000);
+    return () => clearInterval(id);
+  }, []);
+
   return (
     <main className="lp">
       <MarketingNav />
 
       {/* Hero */}
       <section className="lp-section lp-hero">
+        <div className="lp-hero-bg" aria-hidden="true">
+          {HERO_BG.map((u, i) => (
+            <div key={u} className={`lp-hero-slide${i === heroBg ? ' on' : ''}`} style={{ backgroundImage: `url("${u}")` }} />
+          ))}
+        </div>
         <span className="lp-blob b1"></span>
         <span className="lp-blob b2"></span>
         <div className="lp-wrap lp-hero-grid">
@@ -208,6 +221,15 @@ const HERO_STATS: HeroStat[] = [
   { text: 'AI', label: 'Giáo án riêng mỗi người' },
 ];
 
+/** Ảnh gym thực tế (Unsplash) — có nền tối/màu dự phòng nếu không tải được. */
+const photo = (id: string, w = 1600) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`;
+const HERO_BG = [
+  photo('photo-1534438327276-14e5300c3a48'),
+  photo('photo-1571902943202-507ec2618e8f'),
+  photo('photo-1517836357463-d25dfeac3438'),
+  photo('photo-1583454110551-21f2fa2afe61'),
+];
+
 const MARQUEE = [
   'AI PERFORMANCE COACH', 'LIVE CLASS BOOKING', 'VIETQR INSTANT PAY',
   'INBODY TRACKING', 'ZERO WAIT DESK', 'ĐẶT LỊCH TRONG 3 GIÂY',
@@ -293,11 +315,11 @@ function AthleteIllustration() {
 }
 
 const ZONES = [
-  { icon: <Dumbbell size={26} aria-hidden="true" />, color: 'var(--sp-hiit)', title: 'Strength & Power', desc: 'Sàn tạ Olympic & Power Racks chuẩn quốc tế, bê tông–cao su giảm chấn.' },
-  { icon: <Flame size={26} aria-hidden="true" />, color: '#ef4444', title: 'Boxing & Combat', desc: 'Sàn đấu gỗ–thép đen cùng bao cát da cho Boxing & Kickfit.' },
-  { icon: <Leaf size={26} aria-hidden="true" />, color: 'var(--sp-yoga)', title: 'Studio Zen', desc: 'Yoga & Pilates ánh sáng dịu, phục hồi cột sống.' },
-  { icon: <Waves size={26} aria-hidden="true" />, color: 'var(--sp-boxing)', title: 'Cardio Panorama', desc: 'Máy chạy bộ, Rowing, Assault Bike theo khung kính tràn.' },
-  { icon: <Droplets size={26} aria-hidden="true" />, color: '#0ea5e9', title: 'Aqua Pool', desc: 'Hồ bơi 4 mùa 25m chuẩn làn bơi, nước ấm quanh năm.' },
+  { icon: <Dumbbell size={26} aria-hidden="true" />, color: 'var(--sp-hiit)', img: photo('photo-1534438327276-14e5300c3a48', 900), title: 'Strength & Power', desc: 'Sàn tạ Olympic & Power Racks chuẩn quốc tế, bê tông–cao su giảm chấn.' },
+  { icon: <Flame size={26} aria-hidden="true" />, color: '#ef4444', img: photo('photo-1549719386-74dfcbf7dbed', 900), title: 'Boxing & Combat', desc: 'Sàn đấu gỗ–thép đen cùng bao cát da cho Boxing & Kickfit.' },
+  { icon: <Leaf size={26} aria-hidden="true" />, color: 'var(--sp-yoga)', img: photo('photo-1544367567-0f2fcb009e0b', 900), title: 'Studio Zen', desc: 'Yoga & Pilates ánh sáng dịu, phục hồi cột sống.' },
+  { icon: <Waves size={26} aria-hidden="true" />, color: 'var(--sp-boxing)', img: photo('photo-1571019613454-1cb2f99b2d8b', 900), title: 'Cardio Panorama', desc: 'Máy chạy bộ, Rowing, Assault Bike theo khung kính tràn.' },
+  { icon: <Droplets size={26} aria-hidden="true" />, color: '#0ea5e9', img: photo('photo-1530549387789-4c1017266635', 900), title: 'Aqua Pool', desc: 'Hồ bơi 4 mùa 25m chuẩn làn bơi, nước ấm quanh năm.' },
 ];
 
 function Zones() {
@@ -305,7 +327,7 @@ function Zones() {
     <div className="lp-grid cols-3">
       {ZONES.map((z, i) => (
         <div key={i} className="lp-zone" data-reveal="zoom" style={{ transitionDelay: `${i * 70}ms` }}>
-          <div className="lp-zone-top" style={{ background: z.color }}>
+          <div className="lp-zone-top" style={{ backgroundColor: z.color, backgroundImage: `url("${z.img}")` }}>
             <span className="ico">{z.icon}</span>
           </div>
           <div className="lp-zone-body">

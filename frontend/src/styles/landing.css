@@ -341,6 +341,43 @@
 .lp-footer a:hover { transform: translateX(2px); }
 .lp-footer h4 { letter-spacing: .01em; }
 
+/* ==========================================================================
+   Nền ảnh gym thực tế (slideshow hero · ảnh khu tập · dải CTA)
+   ========================================================================== */
+
+/* Hero slideshow */
+.lp-hero-bg { position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; }
+.lp-hero-slide {
+  position: absolute; inset: 0; background-size: cover; background-position: center;
+  opacity: 0; transition: opacity 1.4s ease; will-change: opacity;
+}
+.lp-hero-slide.on { opacity: 1; }
+.lp-hero-bg::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(680px 380px at 88% -10%, rgba(249,115,22,.20), transparent 60%),
+    radial-gradient(600px 360px at -6% 110%, rgba(37,99,235,.28), transparent 60%),
+    linear-gradient(135deg, rgba(15,23,42,.84) 0%, rgba(16,26,58,.72) 45%, rgba(11,17,32,.90) 100%);
+}
+.lp-hero .lp-wrap { position: relative; z-index: 2; }
+.lp-hero .lp-blob { z-index: 1; }
+
+/* Ảnh thật cho phần đầu mỗi khu tập */
+.lp-zone-top { background-size: cover; background-position: center; }
+.lp-zone-top::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(140px 100px at 28% 20%, rgba(255,255,255,.16), transparent 60%),
+    linear-gradient(180deg, rgba(6,10,20,.30), rgba(6,10,20,.64));
+}
+
+/* Dải CTA: nền ảnh gym + lớp phủ tối */
+.lp-cta {
+  background:
+    linear-gradient(135deg, rgba(23,37,84,.90), rgba(11,17,32,.94)),
+    url("https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=1600&q=70") center / cover no-repeat;
+}
+
 
 
 
