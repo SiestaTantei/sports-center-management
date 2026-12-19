@@ -159,6 +159,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-dark:hover:not(:disabled) { background: var(--forest-2); color: #fff; }
 .btn-on-dark { background: transparent; border-color: rgba(219, 234, 254, .4); color: #fff; }
 .btn-on-dark:hover:not(:disabled) { background: var(--forest-2); color: #fff; }
+/* "Nâng cấp gói" — khác biệt rõ với "Gia hạn/Thanh toán" (nền xanh primary): dùng accent cam thương hiệu + chữ navy. */
+.btn-upgrade {
+  background: linear-gradient(135deg, #fb923c 0%, #f97316 55%, #ea580c 100%);
+  color: #172554; border-color: transparent; font-weight: 700;
+  box-shadow: 0 10px 24px -12px rgba(249, 115, 22, .65);
+}
+.btn-upgrade:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 55%, #c2410c 100%);
+  color: #0b1120; box-shadow: 0 12px 28px -12px rgba(249, 115, 22, .75);
+}
 .btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
 .btn-lg { min-height: 52px; padding: 0 24px; font-size: 16px; }.btn-block { width: 100%; }
 .icon-btn {

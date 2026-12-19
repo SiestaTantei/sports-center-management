@@ -73,10 +73,22 @@ export default function MemberPlans() {
 
     const oldMax = currentPlan.maxClasses ?? null;
     const rem = current.remainingClasses ?? null;
-    // Tiền còn lại = giá gói cũ × (số buổi còn lại / tổng số buổi). Gói không giới hạn buổi → không quy đổi.
-    const credit = oldMax && oldMax > 0 && rem != null
-      ? (currentPlan.price / oldMax) * rem
-      : 0;
+    let credit = 0;
+    if (oldMax && oldMax > 0 && rem != null && rem > 0) {
+      // Gói giới hạn buổi: theo số buổi còn lại.
+      credit = (currentPlan.price / oldMax) * rem;
+    } else if (currentPlan.durationDays > 0) {
+      // Gói không giới hạn buổi: quy đổi theo số ngày còn lại (khớp backend).
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const end = parseDateOnly(current.endDate);
+      const totalDays = currentPlan.durationDays;
+      let remainingDays = Math.floor((end.getTime() - now.getTime()) / 86_400_000) + 1;
+      if (remainingDays < 0) remainingDays = 0;
+      if (remainingDays > totalDays) remainingDays = totalDays;
+      credit = (currentPlan.price * remainingDays) / totalDays;
+    }
+    credit = Math.min(Math.max(credit, 0), currentPlan.price);
     const amountDue = Math.max(0, selected.price - credit);
     return { credit, amountDue };
   }, [current, currentPlan, selected]);
@@ -232,7 +244,7 @@ export default function MemberPlans() {
               <b>{vnd(effAmount)}</b>
             </div>
             {step === 'select' && (
-              <button type="button" className="btn btn-primary btn-lg sum-pay" disabled={!selected || busy} aria-busy={busy || undefined} onClick={pay}>
+              <button type="button" className={`btn btn-lg sum-pay ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={!selected || busy} aria-busy={busy || undefined} onClick={pay}>
                 {busy ? <Spinner /> : isUpgrade ? <ArrowUpRight size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />} {isUpgrade ? 'Nâng cấp gói' : current ? 'Gia hạn & thanh toán' : 'Thanh toán bằng QR'}
               </button>
             )}
@@ -275,7 +287,7 @@ export default function MemberPlans() {
             <strong>{selected.name}</strong>
             <span>{vnd(effAmount)}{isUpgrade ? ' · nâng cấp' : current ? ` · nối gói từ ${startDate.getDate()}/${startDate.getMonth() + 1}` : ''}</span>
           </div>
-          <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={pay}>
+          <button type="button" className={`btn ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={busy} aria-busy={busy || undefined} onClick={pay}>
             {busy ? <Spinner /> : isUpgrade ? <ArrowUpRight size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />} {isUpgrade ? 'Nâng cấp' : 'Thanh toán'}
           </button>
         </div>

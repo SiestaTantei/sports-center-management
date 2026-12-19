@@ -561,12 +561,26 @@ public sealed class MembershipService(
         var oldUsedClasses = 0;
         decimal creditAmount = 0m;
 
-        if (oldPlan.MaxClasses.HasValue && oldPlan.MaxClasses.Value > 0 && current.RemainingClasses.HasValue)
+        if (oldPlan.MaxClasses.HasValue && oldPlan.MaxClasses.Value > 0
+            && current.RemainingClasses.HasValue && current.RemainingClasses.Value > 0)
         {
+            // Goi gioi han buoi -> tinh theo so buoi con lai.
             oldUsedClasses   = oldPlan.MaxClasses.Value - current.RemainingClasses.Value;
             var pricePerSession = oldPlan.Price / oldPlan.MaxClasses.Value;
             creditAmount     = pricePerSession * current.RemainingClasses.Value;
         }
+        else if (oldPlan.DurationDays > 0)
+        {
+            // Goi khong gioi han buoi (RemainingClasses = null) -> quy doi theo so ngay con lai.
+            var totalDays     = oldPlan.DurationDays;
+            var remainingDays = current.EndDate.DayNumber - VietnamClock.Today.DayNumber + 1;
+            if (remainingDays < 0) remainingDays = 0;
+            if (remainingDays > totalDays) remainingDays = totalDays;
+            creditAmount = oldPlan.Price * remainingDays / totalDays;
+        }
+
+        if (creditAmount < 0m) creditAmount = 0m;
+        if (creditAmount > oldPlan.Price) creditAmount = oldPlan.Price;
 
         // 6. TÃ­nh chÃªnh lá»¥ch phÃ£i trá» thÃªm
         var amountDue = newPlan.Price - creditAmount;
