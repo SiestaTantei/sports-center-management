@@ -30,7 +30,6 @@ public sealed class BookingService(
 
     /// <summary>Sau khi buổi học kết thúc bao lâu thì khoá sổ điểm danh.</summary>
     private static readonly TimeSpan AttendanceClosesAfter = TimeSpan.FromHours(24);
-
     // =========================================================================
     // ĐẶT CHỖ
     // =========================================================================
