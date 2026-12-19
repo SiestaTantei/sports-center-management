@@ -4,7 +4,9 @@ import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { authStore, homeFor, useAuth } from '../../auth/authStore';
 import { Spinner, useToast } from '../../components/ui';
+import { GymBackdrop } from '../../components/GymBackdrop';
 import { AuthHero } from './AuthHero';
+import '../../styles/auth.css';
 
 export default function RegisterPage() {
   const auth = useAuth();
@@ -40,9 +42,13 @@ export default function RegisterPage() {
   }
 
   return (
-    <div style={{ minHeight: '100%', display: 'flex', flexWrap: 'wrap' }}>
+    <div className="auth-shell">
+      <GymBackdrop className="auth-bg" />
+      <div className="auth-scrim" aria-hidden="true" />
+      <div className="auth-content">
       <AuthHero />
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <main className="auth-form-wrap">
+        <div className="auth-panel">
         <form onSubmit={submit} className="stack" style={{ width: '100%', maxWidth: 420, ['--gap' as string]: '16px' }} noValidate>
           <div>
             <h1 style={{ fontSize: 28, fontWeight: 700 }}>Đăng ký hội viên</h1>
@@ -71,7 +77,9 @@ export default function RegisterPage() {
           </button>
           <p className="muted" style={{ margin: 0, textAlign: 'center' }}>Đã có tài khoản? <Link to="/login" className="strong">Đăng nhập</Link></p>
         </form>
+        </div>
       </main>
+      </div>
     </div>
   );
 }
