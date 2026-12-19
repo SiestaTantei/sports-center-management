@@ -4,6 +4,7 @@ import { CheckCheck, Plus, Send, UserSearch, Users } from 'lucide-react';
 import { notificationsApi, staffNotificationsApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { dmy, hm } from '../../lib/format';
+import { MEMBER_SCHEDULE_PATH, relatedUrlForType } from '../../lib/paths';
 import type { NotificationAudience, NotificationResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
 import { Dialog, Empty, ErrorBox, Spinner, useDebounced, useToast } from '../../components/ui';
@@ -169,8 +170,16 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
   const recipients = useMemo(() => recipientsQ.data ?? [], [recipientsQ.data]);
   const currentHint = audiences.find((a) => a.id === audience)?.hint;
 
+  // Chỉ hộp thư hội viên hiện link ⇒ chỉ tự điền khi người nhận có học viên.
+  const reachesMembers = (a: NotificationAudience) => a === 'MEMBERS' || a === 'EVERYONE';
+
   function switchAudience(next: NotificationAudience) {
     setAudience(next);
+    if (type === 'SCHEDULE_CHANGE') {
+      setRelatedUrl((cur) => reachesMembers(next)
+        ? relatedUrlForType(type, cur)
+        : relatedUrlForType('', cur));
+    }
     setSelectedIds([]);
     setSearch('');
   }
@@ -326,7 +335,10 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
           </div>
           <div className="field">
             <label className="label" htmlFor="sn-type">Loại</label>
-            <select id="sn-type" className="select" value={type} onChange={(e) => setType(e.target.value)}>
+            <select id="sn-type" className="select" value={type} onChange={(e) => {
+              setType(e.target.value);
+              setRelatedUrl((cur) => relatedUrlForType(e.target.value, cur, reachesMembers(audience)));
+            }}>
               <option value="GENERAL">Thông báo chung</option>
               <option value="REMINDER">Lời nhắc</option>
               <option value="SCHEDULE_CHANGE">Lịch thay đổi</option>
@@ -342,7 +354,8 @@ function SendStaffNotificationDialog({ isManager, onClose }: { isManager: boolea
 
         <div className="field">
           <label className="label" htmlFor="sn-url">Liên kết (tùy chọn)</label>
-          <input id="sn-url" className="input" placeholder="/app/schedule hoặc /coach" value={relatedUrl} onChange={(e) => setRelatedUrl(e.target.value)} />
+          <input id="sn-url" className="input" placeholder={MEMBER_SCHEDULE_PATH} value={relatedUrl} onChange={(e) => setRelatedUrl(e.target.value)} aria-describedby="sn-url-hint" />
+          <span id="sn-url-hint" className="hint">Chỉ học viên thấy liên kết. Dùng trang khu hội viên, bắt đầu bằng /app/ (vd. {MEMBER_SCHEDULE_PATH}). Chọn loại “Lịch thay đổi” sẽ tự điền trang lịch học.</span>
         </div>
       </form>
     </Dialog>

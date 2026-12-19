@@ -4,6 +4,7 @@ import { BellRing, CheckCheck, Plus, UserSearch, Users } from 'lucide-react';
 import { coachApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import { dmy, hm } from '../../lib/format';
+import { MEMBER_SCHEDULE_PATH, relatedUrlForType } from '../../lib/paths';
 import type { NotificationResponse } from '../../api/types';
 import { Dialog, Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
 import { PageHeader } from '../../components/kit';
@@ -288,7 +289,10 @@ function SendNotificationDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="field">
             <label className="label" htmlFor="nt-type">Loại</label>
-            <select id="nt-type" className="select" value={type} onChange={(e) => setType(e.target.value)}>
+            <select id="nt-type" className="select" value={type} onChange={(e) => {
+              setType(e.target.value);
+              setRelatedUrl((cur) => relatedUrlForType(e.target.value, cur));
+            }}>
               <option value="GENERAL">Thông báo chung</option>
               <option value="REMINDER">Lời nhắc</option>
               <option value="SCHEDULE_CHANGE">Lịch thay đổi</option>
@@ -304,7 +308,8 @@ function SendNotificationDialog({ onClose }: { onClose: () => void }) {
 
         <div className="field">
           <label className="label" htmlFor="nt-url">Liên kết (tùy chọn)</label>
-          <input id="nt-url" className="input" placeholder="/schedule/100" value={relatedUrl} onChange={(e) => setRelatedUrl(e.target.value)} />
+          <input id="nt-url" className="input" placeholder={MEMBER_SCHEDULE_PATH} value={relatedUrl} onChange={(e) => setRelatedUrl(e.target.value)} aria-describedby="nt-url-hint" />
+          <span id="nt-url-hint" className="hint">Trang trong khu hội viên, bắt đầu bằng /app/ (vd. {MEMBER_SCHEDULE_PATH}, /app/progress). Chọn loại “Lịch thay đổi” sẽ tự điền trang lịch học.</span>
         </div>
       </form>
     </Dialog>
