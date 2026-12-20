@@ -113,6 +113,7 @@ export const membershipApi = {
 
 export interface PaymentQuery {
   memberId?: number;
+  code?: string;
   status?: PaymentStatus | '';
   paymentMethod?: PaymentMethod | '';
   from?: string;

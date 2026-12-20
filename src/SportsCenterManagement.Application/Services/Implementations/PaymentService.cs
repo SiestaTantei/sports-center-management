@@ -22,6 +22,7 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 public sealed class PaymentService(
     IUnitOfWork               unitOfWork,
     IPaymentRepository        paymentRepo,
+    IPaymentEventRepository   paymentEventRepo,
     IInvoiceRepository        invoiceRepo,
     ISubscriptionRepository   subRepo,
     IMembershipPlanRepository planRepo,
@@ -122,7 +123,7 @@ public sealed class PaymentService(
     public async Task<ServiceResult<PagedResult<PaymentResponse>>> GetMyPaymentsAsync(
         long memberId, int page, int pageSize, CancellationToken ct = default)
     {
-        var (items, total) = await paymentRepo.GetPagedAsync(memberId, null, null, null, null, page, pageSize, ct);
+        var (items, total) = await paymentRepo.GetPagedAsync(memberId, null, null, null, null, null, page, pageSize, ct);
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
             PagedResult<PaymentResponse>.From(items.Select(payment => PaymentMapper.ToResponse(payment)).ToList(), total, page, pageSize));
     }
@@ -227,7 +228,7 @@ public sealed class PaymentService(
         var to   = query.To.HasValue   ? VietnamClock.StartOfDay(query.To.Value.AddDays(1)) : (DateTimeOffset?)null;
 
         var (items, total) = await paymentRepo.GetPagedAsync(
-            query.MemberId, query.Status, query.PaymentMethod, from, to, query.Page, query.PageSize, ct);
+            query.MemberId, query.Code, query.Status, query.PaymentMethod, from, to, query.Page, query.PageSize, ct);
 
         var recorderIds = items
             .Where(payment => payment.RecordedBy.HasValue)
@@ -368,6 +369,7 @@ public sealed class PaymentService(
             sub.UpdatedAt = now;
         }
 
+        await RecordEventAsync(payment, PaymentStatus.Paid, "REFUNDED", request.Reason, actorId, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await auditLogRepo.LogAsync(actorId, "PAYMENT_REFUNDED", nameof(Payment), payment.Id.ToString(),
             oldValues: JsonSerializer.Serialize(new { Status = PaymentStatus.Paid, SubscriptionStatus = oldSubStatus }),
@@ -673,6 +675,7 @@ public sealed class PaymentService(
             CreatedAt  = now,
         }, ct);
 
+        await RecordEventAsync(payment, PaymentStatus.Pending, "PAID", null, recordedBy, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(recordedBy, auditAction, nameof(Payment), payment.Id.ToString(),
@@ -707,6 +710,7 @@ public sealed class PaymentService(
             sub.UpdatedAt = now;
         }
 
+        await RecordEventAsync(payment, PaymentStatus.Pending, auditAction, reason, actorId, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await auditLogRepo.LogAsync(actorId, auditAction, nameof(Payment), payment.Id.ToString(),
             oldValues: JsonSerializer.Serialize(new { Status = PaymentStatus.Pending }),
@@ -766,6 +770,7 @@ public sealed class PaymentService(
             UpdatedAt      = now,
         };
         await paymentRepo.AddAsync(payment, ct);
+        await RecordEventAsync(payment, null, "CREATED", note, null, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return payment;
     }
@@ -874,4 +879,59 @@ public sealed class PaymentService(
 
     private static ServiceResult<T> Fail<T>(string code, string message) =>
         ServiceResult<T>.Failure(code, message);
+
+    // ── Lịch sử đơn (timeline) ───────────────────────────────────────────────
+    private async Task<ServiceResult<PaymentTimelineResponse>> BuildTimelineAsync(Payment payment, CancellationToken ct)
+    {
+        var events = await paymentEventRepo.GetByPaymentIdAsync(payment.Id, ct);
+        return ServiceResult<PaymentTimelineResponse>.Success(new PaymentTimelineResponse
+        {
+            PaymentId     = payment.Id,
+            PaymentCode   = payment.PaymentCode,
+            Status        = payment.Status,
+            PaymentMethod = payment.PaymentMethod,
+            Amount        = payment.Amount,
+            MemberId      = payment.MemberId,
+            CreatedAt     = payment.CreatedAt,
+            Events = events.Select(e => new PaymentEventResponse
+            {
+                Id             = e.Id,
+                PreviousStatus = e.PreviousStatus,
+                Status         = e.Status,
+                Action         = e.Action,
+                Amount         = e.Amount,
+                Note           = e.Note,
+                ActorId        = e.ActorId,
+                CreatedAt      = e.CreatedAt,
+            }).ToList(),
+        });
+    }
+
+    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByIdAsync(long paymentId, CancellationToken ct = default)
+    {
+        var payment = await paymentRepo.GetByIdAsync(paymentId, ct);
+        if (payment is null) return Fail<PaymentTimelineResponse>(ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch.");
+        return await BuildTimelineAsync(payment, ct);
+    }
+
+    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByCodeAsync(string paymentCode, CancellationToken ct = default)
+    {
+        var payment = await paymentRepo.GetByCodeAsync(paymentCode.Trim(), ct);
+        if (payment is null) return Fail<PaymentTimelineResponse>(ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch theo mã.");
+        return await BuildTimelineAsync(payment, ct);
+    }
+
+    /// <summary>Ghi 1 mốc sự kiện cho đơn (dùng lại SaveChanges của transaction hiện tại).</summary>
+    private Task RecordEventAsync(Payment p, string? previousStatus, string action, string? note, long? actorId, CancellationToken ct)
+        => paymentEventRepo.AddAsync(new PaymentEvent
+        {
+            PaymentId      = p.Id,
+            PreviousStatus = previousStatus,
+            Status         = p.Status,
+            Action         = action,
+            Amount         = p.Amount,
+            Note           = note,
+            ActorId        = actorId,
+            CreatedAt      = DateTimeOffset.UtcNow,
+        }, ct);
 }

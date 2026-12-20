@@ -55,6 +55,7 @@ public static class InfrastructureServiceExtensions
 
         // Flow 3 — Payment, Invoice & Report
         services.AddScoped<IPaymentRepository,         PaymentRepository>();
+        services.AddScoped<IPaymentEventRepository,    PaymentEventRepository>();
         services.AddScoped<IInvoiceRepository,         InvoiceRepository>();
         services.AddScoped<IReportRepository,          ReportRepository>();
 

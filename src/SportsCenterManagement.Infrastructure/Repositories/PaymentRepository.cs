@@ -47,7 +47,7 @@ public sealed class PaymentRepository(SportsCenterDbContext db)
             .ToListAsync(ct);
 
     public async Task<(IReadOnlyList<Payment> Items, int TotalCount)> GetPagedAsync(
-        long? memberId, string? status, string? paymentMethod,
+        long? memberId, string? code, string? status, string? paymentMethod,
         DateTimeOffset? from, DateTimeOffset? to,
         int page, int pageSize, CancellationToken ct = default)
     {
@@ -55,6 +55,11 @@ public sealed class PaymentRepository(SportsCenterDbContext db)
 
         if (memberId.HasValue)
             query = query.Where(p => p.MemberId == memberId.Value);
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            var pattern = "%" + EscapeLike(code.Trim()) + "%";
+            query = query.Where(p => EF.Functions.ILike(p.PaymentCode, pattern, @"\"));
+        }
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(p => p.Status == status);
         if (!string.IsNullOrWhiteSpace(paymentMethod))
@@ -73,6 +78,9 @@ public sealed class PaymentRepository(SportsCenterDbContext db)
 
         return (items, total);
     }
+
+    private static string EscapeLike(string value) =>
+        value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 
     private IQueryable<Payment> WithDetails() =>
         Set

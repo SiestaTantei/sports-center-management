@@ -23,7 +23,7 @@ public interface IPaymentRepository : IBaseRepository<Payment>
         DateTimeOffset createdBefore, int take, CancellationToken ct = default);
 
     Task<(IReadOnlyList<Payment> Items, int TotalCount)> GetPagedAsync(
-        long? memberId, string? status, string? paymentMethod,
+        long? memberId, string? code, string? status, string? paymentMethod,
         DateTimeOffset? from, DateTimeOffset? to,
         int page, int pageSize, CancellationToken ct = default);
 }

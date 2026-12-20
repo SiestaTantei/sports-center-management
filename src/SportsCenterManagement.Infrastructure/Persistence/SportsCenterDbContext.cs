@@ -18,6 +18,7 @@ public class SportsCenterDbContext(DbContextOptions<SportsCenterDbContext> optio
     public DbSet<ClassSession>   ClassSessions   => Set<ClassSession>();
     public DbSet<ClassBooking>   ClassBookings   => Set<ClassBooking>();
     public DbSet<Payment>        Payments        => Set<Payment>();
+    public DbSet<PaymentEvent>   PaymentEvents   => Set<PaymentEvent>();
     public DbSet<Invoice>        Invoices        => Set<Invoice>();
     public DbSet<AuditLog>       AuditLogs       => Set<AuditLog>();
     public DbSet<WorkoutPlan>    WorkoutPlans    => Set<WorkoutPlan>();

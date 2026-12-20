@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw, Search, Printer, X } from 'lucide-react';
@@ -21,13 +21,23 @@ export default function PaymentsPage() {
   const toast = useToast();
   const isManager = auth.user.roleCode === 'CENTER_MANAGER' || auth.user.roleCode === 'ADMIN';
   const [filter, setFilter] = useState<PaymentQuery>({ status: '', paymentMethod: '', from: '', to: '' });
+  const [codeInput, setCodeInput] = useState('');
   const [memberFilter, setMemberFilter] = useState<UserResponse>();
   const [page, setPage] = useState(1);
   const [refunding, setRefunding] = useState<Payment>();
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const code = codeInput.trim();
+      setFilter((f) => (f.code === code ? f : { ...f, code }));
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [codeInput]);
+
   const q = useQuery({
     queryKey: ['payments', filter, memberFilter?.userId, page],
-    queryFn: () => paymentsApi.list({ ...filter, memberId: memberFilter?.userId, page, pageSize: 15 }),
+    queryFn: () => paymentsApi.list({ ...filter, code: filter.code?.trim() || undefined, memberId: memberFilter?.userId, page, pageSize: 15 }),
     placeholderData: (p) => p,
   });
   const update = (patch: Partial<PaymentQuery>) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
@@ -46,12 +56,29 @@ export default function PaymentsPage() {
     <main className="page">
       <PageHeader
         title={isManager ? 'Giao dịch & hoàn tiền' : 'Giao dịch'}
-        description="Tra cứu theo trạng thái, phương thức và khoảng ngày."
+        description="Tra cứu theo mã đơn, trạng thái, phương thức và khoảng ngày."
       />
 
       <div className="stack" style={{ ['--gap' as string]: '12px' }}>
         <div className="row">
-          <div style={{ flex: '1 1 280px', maxWidth: 420 }}>
+          <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 320 }}>
+            <Search size={16} aria-hidden="true" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
+            <input
+              className="input"
+              style={{ paddingLeft: 34, paddingRight: codeInput ? 34 : undefined }}
+              placeholder="Tìm mã đơn (VD: PAY2026120019)"
+              aria-label="Tìm theo mã đơn thanh toán"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+            />
+            {codeInput && (
+              <button type="button" className="icon-btn" aria-label="Xoá mã đơn" onClick={() => setCodeInput('')}
+                style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)' }}>
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <div style={{ flex: '1 1 260px', maxWidth: 420 }}>
             {!memberFilter ? (
               <MemberAutocomplete
                 placeholder="Lọc giao dịch & hoá đơn theo hội viên (tên, SĐT, mã MEM…)"
@@ -88,8 +115,8 @@ export default function PaymentsPage() {
           <label className="row small strong" style={{ ['--gap' as string]: '8px' }}>Đến
             <input type="date" className="input" style={{ width: 'auto' }} value={filter.to} onChange={(e) => update({ to: e.target.value })} />
           </label>
-          {(filter.status || filter.paymentMethod || filter.from || filter.to || memberFilter) && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setMemberFilter(undefined); update({ status: '', paymentMethod: '', from: '', to: '' }); }}>Xoá lọc</button>
+          {(filter.status || filter.paymentMethod || filter.from || filter.to || filter.code || memberFilter) && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCodeInput(''); setMemberFilter(undefined); update({ status: '', paymentMethod: '', from: '', to: '', code: '' }); }}>Xoá lọc</button>
           )}
         </div>
       </div>

@@ -24,6 +24,7 @@ public sealed class PayOsPaymentTests
 
     private readonly IUnitOfWork               _uow          = Substitute.For<IUnitOfWork>();
     private readonly IPaymentRepository        _paymentRepo  = Substitute.For<IPaymentRepository>();
+    private readonly IPaymentEventRepository   _paymentEventRepo = Substitute.For<IPaymentEventRepository>();
     private readonly IInvoiceRepository        _invoiceRepo  = Substitute.For<IInvoiceRepository>();
     private readonly ISubscriptionRepository   _subRepo      = Substitute.For<ISubscriptionRepository>();
     private readonly IMembershipPlanRepository _planRepo     = Substitute.For<IMembershipPlanRepository>();
@@ -75,7 +76,7 @@ public sealed class PayOsPaymentTests
         var gateway = new PayOsPaymentGateway(
             new HttpClient(http ?? new StubHandler(_ => throw new InvalidOperationException("Không được gọi payOS"))),
             options, NullLogger<PayOsPaymentGateway>.Instance);
-        return new PaymentService(_uow, _paymentRepo, _invoiceRepo, _subRepo, _planRepo, _userRepo,
+        return new PaymentService(_uow, _paymentRepo, _paymentEventRepo, _invoiceRepo, _subRepo, _planRepo, _userRepo,
             _auditRepo, gateway, _notifRepo, options);
     }
 

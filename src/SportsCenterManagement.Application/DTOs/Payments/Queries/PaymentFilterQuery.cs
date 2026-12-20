@@ -6,6 +6,9 @@ public sealed class PaymentFilterQuery
 {
     public long? MemberId { get; init; }
 
+    /// <summary>Tìm theo mã đơn thanh toán (PAY...), không phân biệt hoa/thường, khớp một phần.</summary>
+    public string? Code { get; init; }
+
     [RegularExpression(@"^(PENDING|PAID|FAILED|REFUNDED)$")]
     public string? Status { get; init; }
 

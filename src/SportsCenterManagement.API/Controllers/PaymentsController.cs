@@ -56,7 +56,7 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
-    // GET /api/v1/payments — danh sách giao dịch (lọc member/status/method/ngày)
+    // GET /api/v1/payments — danh sách giao dịch (lọc mã đơn/member/status/method/ngày)
     [HttpGet]
     [Authorize(Policy = "RequireStaff")]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
@@ -77,6 +77,26 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
     public async Task<IActionResult> GetById(long id, CancellationToken ct)
     {
         var result = await paymentService.GetByIdAsync(id, CurrentUserId, CurrentRoleCode, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // GET /api/v1/payments/{id}/timeline — lịch sử/hành trình của đơn
+    [HttpGet("{id:long}/timeline")]
+    [Authorize]
+    [ProducesResponseType(typeof(PaymentTimelineResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTimeline(long id, CancellationToken ct)
+    {
+        var result = await paymentService.GetTimelineByIdAsync(id, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // GET /api/v1/payments/by-code/{code}/timeline — tra cứu lịch sử theo MÃ giao dịch (PAY-...)
+    [HttpGet("by-code/{code}/timeline")]
+    [Authorize]
+    [ProducesResponseType(typeof(PaymentTimelineResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTimelineByCode(string code, CancellationToken ct)
+    {
+        var result = await paymentService.GetTimelineByCodeAsync(code, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

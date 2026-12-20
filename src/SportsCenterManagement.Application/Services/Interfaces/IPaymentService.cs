@@ -30,6 +30,14 @@ public interface IPaymentService
     Task<ServiceResult<PaymentResponse>> GetByIdAsync(
         long paymentId, long actorId, string actorRole, CancellationToken ct = default);
 
+    /// <summary>Tra cứu lịch sử (timeline) một đơn theo Id.</summary>
+    Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByIdAsync(
+        long paymentId, CancellationToken ct = default);
+
+    /// <summary>Tra cứu lịch sử (timeline) một đơn theo MÃ giao dịch (PAY-...).</summary>
+    Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByCodeAsync(
+        string paymentCode, CancellationToken ct = default);
+
     Task<ServiceResult<InvoiceResponse>> GetInvoiceByPaymentAsync(
         long paymentId, long actorId, string actorRole, CancellationToken ct = default);
 
