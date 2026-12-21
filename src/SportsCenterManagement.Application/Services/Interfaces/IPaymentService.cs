@@ -17,7 +17,7 @@ public interface IPaymentService
         CreateCheckoutRequest request, long memberId, CancellationToken ct = default);
 
     Task<ServiceResult<PagedResult<PaymentResponse>>> GetMyPaymentsAsync(
-        long memberId, int page, int pageSize, CancellationToken ct = default);
+        long memberId, PaymentFilterQuery query, CancellationToken ct = default);
 
     // ── Lễ tân / Quản lý: thu tiền tại quầy ──────────────────────────────────
     Task<ServiceResult<CounterPaymentResponse>> RecordCounterPaymentAsync(
@@ -30,13 +30,13 @@ public interface IPaymentService
     Task<ServiceResult<PaymentResponse>> GetByIdAsync(
         long paymentId, long actorId, string actorRole, CancellationToken ct = default);
 
-    /// <summary>Tra cứu lịch sử (timeline) một đơn theo Id.</summary>
+    /// <summary>Tra cứu lịch sử (timeline) một đơn theo Id (Member chỉ xem được đơn của mình).</summary>
     Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByIdAsync(
-        long paymentId, CancellationToken ct = default);
+        long paymentId, long actorId, string actorRole, CancellationToken ct = default);
 
-    /// <summary>Tra cứu lịch sử (timeline) một đơn theo MÃ giao dịch (PAY-...).</summary>
+    /// <summary>Tra cứu lịch sử (timeline) một đơn theo MÃ giao dịch (PAY-...) (Member chỉ xem được đơn của mình).</summary>
     Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByCodeAsync(
-        string paymentCode, CancellationToken ct = default);
+        string paymentCode, long actorId, string actorRole, CancellationToken ct = default);
 
     Task<ServiceResult<InvoiceResponse>> GetInvoiceByPaymentAsync(
         long paymentId, long actorId, string actorRole, CancellationToken ct = default);

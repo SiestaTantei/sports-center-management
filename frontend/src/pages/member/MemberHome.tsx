@@ -82,7 +82,7 @@ export default function MemberHome() {
           <>
             <Link to="/app/schedule" className="btn btn-primary"><CalendarDays size={17} aria-hidden="true" /> Đặt lớp</Link>
             <Link to="/app/plans" className="btn btn-outline"><LayoutGrid size={17} aria-hidden="true" /> Gói tập</Link>
-            <Link to="/app/payments" className="btn btn-outline"><QrCode size={17} aria-hidden="true" /> Thanh toán</Link>
+            <Link to="/app/payments" className="btn btn-outline"><QrCode size={17} aria-hidden="true" /> Lịch sử mua hàng</Link>
             <Link to="/app/progress" className="btn btn-outline"><UserRound size={17} aria-hidden="true" /> Tiến độ</Link>
           </>
         }
@@ -131,7 +131,7 @@ export default function MemberHome() {
       <WeekStrip now={now} sessions={week.data?.items} loading={week.isLoading} bookedIds={bookedIds} />
 
       <section aria-labelledby="home-pay">
-        <SectionHead id="home-pay" title="Thanh toán gần đây"
+        <SectionHead id="home-pay" title="Lịch sử mua hàng gần đây"
           action={<Link to="/app/payments" className="link-more">Xem tất cả <ArrowRight size={16} aria-hidden="true" /></Link>} />
         <div className="card home-pays">
           {payments.isLoading ? <div className="stack" style={{ padding: 16 }}><Skeleton h={40} /><Skeleton h={40} /></div>

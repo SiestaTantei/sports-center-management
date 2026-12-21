@@ -31,14 +31,14 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
-    // GET /api/v1/payments/my — lịch sử giao dịch của tôi
+    // GET /api/v1/payments/my — lịch sử mua hàng & giao dịch của hội viên (lọc mã đơn/trạng thái/phương thức/khoảng ngày)
     [HttpGet("my")]
     [Authorize(Policy = "RequireMember")]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMine(
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+        [FromQuery] PaymentFilterQuery query, CancellationToken ct = default)
     {
-        var result = await paymentService.GetMyPaymentsAsync(CurrentUserId, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);
+        var result = await paymentService.GetMyPaymentsAsync(CurrentUserId, query, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
@@ -86,7 +86,7 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
     [ProducesResponseType(typeof(PaymentTimelineResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTimeline(long id, CancellationToken ct)
     {
-        var result = await paymentService.GetTimelineByIdAsync(id, ct);
+        var result = await paymentService.GetTimelineByIdAsync(id, CurrentUserId, CurrentRoleCode, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
@@ -96,7 +96,7 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
     [ProducesResponseType(typeof(PaymentTimelineResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTimelineByCode(string code, CancellationToken ct)
     {
-        var result = await paymentService.GetTimelineByCodeAsync(code, ct);
+        var result = await paymentService.GetTimelineByCodeAsync(code, CurrentUserId, CurrentRoleCode, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

@@ -124,7 +124,7 @@ const MEMBER_NAV: ShellConfig = {
       { to: '/app/coaches', label: 'Huấn luyện viên', icon: Dumbbell },
     ] },
     { title: 'Tài khoản', items: [
-      { to: '/app/payments', label: 'Thanh toán', icon: CreditCard },
+      { to: '/app/payments', label: 'Lịch sử mua hàng', icon: CreditCard },
       { to: '/app/notifications', label: 'Thông báo', icon: Bell },
       { to: '/app/profile', label: 'Tài khoản', icon: UserRound },
     ] },

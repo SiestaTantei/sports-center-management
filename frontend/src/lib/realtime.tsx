@@ -27,8 +27,8 @@ const BOOKING_KEYS = [
   'bookings', 'my-bookings', 'member-bookings', 'member-booking-history', 'session-roster', 'coach-roster',
   'coach-class-members', 'coach-my-members', 'coach-my-members-all', 'checkin-lookup',
 ];
-const SUBSCRIPTION_KEYS = ['member-subs', 'subscriptions', 'my-subscription', 'checkin-lookup', 'desk-members'];
-const PAYMENT_KEYS = ['payments', 'payment', 'my-payments', 'my-payments-page', 'my-payments-all', 'invoice'];
+const SUBSCRIPTION_KEYS = ['member-subs', 'subscriptions', 'my-subscription', 'my-subscriptions', 'checkin-lookup', 'desk-members'];
+const PAYMENT_KEYS = ['payments', 'payment', 'payment-timeline', 'my-payments', 'my-payments-page', 'my-payments-all', 'invoice'];
 const WORKOUT_SCHEDULE_KEYS = ['my-workout-schedule', 'coach-member-schedule'];
 
 export const ENTITY_QUERY_KEYS: Record<string, string[]> = {
@@ -39,6 +39,7 @@ export const ENTITY_QUERY_KEYS: Record<string, string[]> = {
   MembershipPlan: ['plans', 'admin-membership-plans', ...SUBSCRIPTION_KEYS],
   Subscription: [...SUBSCRIPTION_KEYS, 'reports'],
   Payment: [...PAYMENT_KEYS, ...SUBSCRIPTION_KEYS, 'reports'],
+  PaymentEvent: PAYMENT_KEYS,
   Invoice: [...PAYMENT_KEYS, 'reports'],
   Sport: ['sports', ...SESSION_KEYS],
   Room: ['rooms', ...SESSION_KEYS],

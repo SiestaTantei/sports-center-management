@@ -7,7 +7,7 @@ import type {
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
   MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
-  Payment, PaymentMethod, PaymentStatus, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  Payment, PaymentMethod, PaymentStatus, PaymentTimeline, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpgradeSubscriptionResult,
@@ -99,6 +99,8 @@ export const membershipApi = {
   deletePlan: (id: number) =>
     api<void>(`/memberships/plans/${id}`, { method: 'DELETE' }),
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
+  mySubscriptions: (q: { status?: string; page?: number; pageSize?: number } = {}) =>
+    api<Paged<Subscription>>('/memberships/my-subscriptions', { query: { page: 1, pageSize: 20, ...q } }),
   upgradeMySubscription: (newPlanId: number) =>
     api<UpgradeSubscriptionResult>('/memberships/subscriptions/upgrade', { method: 'POST', body: { newPlanId } }),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
@@ -125,7 +127,14 @@ export interface PaymentQuery {
 export const paymentsApi = {
   checkout: (planId: number) => api<Checkout>('/payments/checkout', { method: 'POST', body: { planId } }),
   get: (id: number) => api<Payment>(`/payments/${id}`),
-  mine: (page = 1, pageSize = 20) => api<Paged<Payment>>('/payments/my', { query: { page, pageSize } }),
+  mine: (pageOrQuery: number | Omit<PaymentQuery, 'memberId'> = 1, pageSize = 20) => {
+    const query = typeof pageOrQuery === 'number'
+      ? { page: pageOrQuery, pageSize }
+      : { page: 1, pageSize: 20, ...pageOrQuery };
+    return api<Paged<Payment>>('/payments/my', { query });
+  },
+  timeline: (id: number) => api<PaymentTimeline>(`/payments/${id}/timeline`),
+  timelineByCode: (code: string) => api<PaymentTimeline>(`/payments/by-code/${encodeURIComponent(code)}/timeline`),
   list: (q: PaymentQuery) => api<Paged<Payment>>('/payments', { query: { page: 1, pageSize: 20, ...q } }),
   invoice: (id: number) => api<Invoice>(`/payments/${id}/invoice`),
   cancel: (id: number) => api<Payment>(`/payments/${id}/cancel`, { method: 'POST' }),

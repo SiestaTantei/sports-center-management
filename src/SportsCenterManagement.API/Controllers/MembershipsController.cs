@@ -139,6 +139,23 @@ public sealed class MembershipsController(IMembershipService membershipService) 
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/my-subscriptions  — toàn bộ lịch sử gói đã mua của tôi (MEMBER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("my-subscriptions")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMySubscriptions(
+        [FromQuery] string? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var result = await membershipService.GetSubscriptionsPagedAsync(
+            CurrentUserId, status, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // POST /api/v1/memberships/subscriptions  — đăng ký gói (STAFF)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpPost("subscriptions")]

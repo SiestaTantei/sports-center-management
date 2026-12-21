@@ -121,9 +121,15 @@ public sealed class PaymentService(
     }
 
     public async Task<ServiceResult<PagedResult<PaymentResponse>>> GetMyPaymentsAsync(
-        long memberId, int page, int pageSize, CancellationToken ct = default)
+        long memberId, PaymentFilterQuery query, CancellationToken ct = default)
     {
-        var (items, total) = await paymentRepo.GetPagedAsync(memberId, null, null, null, null, null, page, pageSize, ct);
+        var page     = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var from     = query.From.HasValue ? VietnamClock.StartOfDay(query.From.Value) : (DateTimeOffset?)null;
+        var to       = query.To.HasValue   ? VietnamClock.StartOfDay(query.To.Value.AddDays(1)) : (DateTimeOffset?)null;
+
+        var (items, total) = await paymentRepo.GetPagedAsync(
+            memberId, query.Code, query.Status, query.PaymentMethod, from, to, page, pageSize, ct);
         return ServiceResult<PagedResult<PaymentResponse>>.Success(
             PagedResult<PaymentResponse>.From(items.Select(payment => PaymentMapper.ToResponse(payment)).ToList(), total, page, pageSize));
     }
@@ -907,17 +913,23 @@ public sealed class PaymentService(
         });
     }
 
-    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByIdAsync(long paymentId, CancellationToken ct = default)
+    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByIdAsync(
+        long paymentId, long actorId, string actorRole, CancellationToken ct = default)
     {
         var payment = await paymentRepo.GetByIdAsync(paymentId, ct);
         if (payment is null) return Fail<PaymentTimelineResponse>(ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch.");
+        if (!CanAccess(payment, actorId, actorRole))
+            return Fail<PaymentTimelineResponse>(ErrorCodes.Forbidden, "Bạn không có quyền xem giao dịch này.");
         return await BuildTimelineAsync(payment, ct);
     }
 
-    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByCodeAsync(string paymentCode, CancellationToken ct = default)
+    public async Task<ServiceResult<PaymentTimelineResponse>> GetTimelineByCodeAsync(
+        string paymentCode, long actorId, string actorRole, CancellationToken ct = default)
     {
         var payment = await paymentRepo.GetByCodeAsync(paymentCode.Trim(), ct);
         if (payment is null) return Fail<PaymentTimelineResponse>(ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch theo mã.");
+        if (!CanAccess(payment, actorId, actorRole))
+            return Fail<PaymentTimelineResponse>(ErrorCodes.Forbidden, "Bạn không có quyền xem giao dịch này.");
         return await BuildTimelineAsync(payment, ct);
     }
 

@@ -264,6 +264,28 @@ export interface CounterPaymentResult {
   changeAmount?: number | null;
 }
 
+export interface PaymentEventItem {
+  id: number;
+  previousStatus?: PaymentStatus | null;
+  status: PaymentStatus;
+  action: string;
+  amount?: number | null;
+  note?: string | null;
+  actorId?: number | null;
+  createdAt: string;
+}
+
+export interface PaymentTimeline {
+  paymentId: number;
+  paymentCode: string;
+  status: PaymentStatus;
+  paymentMethod: PaymentMethod;
+  amount: number;
+  memberId: number;
+  createdAt: string;
+  events: PaymentEventItem[];
+}
+
 export type SessionStatus = 'SCHEDULED' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
 
 export interface ClassSession {

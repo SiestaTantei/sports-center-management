@@ -268,6 +268,52 @@ public sealed class PayOsPaymentTests
         await _uow.DidNotReceive().BeginTransactionAsync(Arg.Any<CancellationToken>());
     }
 
+    // ── Lịch sử mua hàng của Member (bộ lọc & phân quyền timeline) ───────────
+
+    [Fact]
+    public async Task GetMyPayments_PassesMemberFiltersAndDateBounds()
+    {
+        var from = new DateOnly(2026, 12, 1);
+        var to   = new DateOnly(2026, 12, 20);
+        _paymentRepo.GetPagedAsync(
+            MemberId, "PAY-202612", PaymentStatus.Paid, PaymentMethod.OnlineGateway,
+            VietnamClock.StartOfDay(from), VietnamClock.StartOfDay(to.AddDays(1)),
+            1, 10, Arg.Any<CancellationToken>())
+            .Returns(([_payment], 1));
+
+        var result = await CreateService().GetMyPaymentsAsync(MemberId, new()
+        {
+            Code          = "PAY-202612",
+            Status        = PaymentStatus.Paid,
+            PaymentMethod = PaymentMethod.OnlineGateway,
+            From          = from,
+            To            = to,
+            Page          = 1,
+            PageSize      = 10,
+        });
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.Items.Should().HaveCount(1);
+        result.Data.Items[0].PaymentCode.Should().Be(_payment.PaymentCode);
+    }
+
+    [Fact]
+    public async Task GetTimeline_MemberCanViewOwnOrder_ButForbiddenForOtherMembersOrder()
+    {
+        _paymentEventRepo.GetByPaymentIdAsync(PaymentId, Arg.Any<CancellationToken>()).Returns(
+        [
+            new PaymentEvent { Id = 1, PaymentId = PaymentId, Status = PaymentStatus.Pending, Action = "CREATED", CreatedAt = DateTimeOffset.UtcNow },
+        ]);
+
+        var own = await CreateService().GetTimelineByIdAsync(PaymentId, MemberId, RoleCodes.Member);
+        own.IsSuccess.Should().BeTrue();
+        own.Data!.Events.Should().ContainSingle(e => e.Action == "CREATED");
+
+        var other = await CreateService().GetTimelineByIdAsync(PaymentId, MemberId + 99, RoleCodes.Member);
+        other.IsSuccess.Should().BeFalse();
+        other.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
