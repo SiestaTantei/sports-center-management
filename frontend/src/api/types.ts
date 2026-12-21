@@ -64,6 +64,8 @@ export interface UserResponse {
   nextSessionAt?: string | null;
   /** Chỉ có ở danh sách học viên của một lớp (HLV): buổi đã qua gần nhất. */
   lastSessionAt?: string | null;
+  /** Chỉ có ở danh sách học viên của một lớp (HLV): giờ bắt đầu mọi buổi sắp tới học viên đã đặt trong lớp. */
+  upcomingSessionStarts?: string[] | null;
 }
 
 export interface UpdateUserRequest {

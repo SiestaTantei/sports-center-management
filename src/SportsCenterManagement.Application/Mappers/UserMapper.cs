@@ -21,14 +21,18 @@ public static class UserMapper
     public static UserResponse ToListItemResponse(User user) => ToResponse(user, includeSensitive: false);
 
     /// <summary>Học viên trong danh sách lớp của HLV — kèm buổi sắp tới / đã qua gần nhất trong lớp đó.</summary>
-    public static UserResponse ToCoachClassMemberResponse(User user, DateTimeOffset? nextSessionAt, DateTimeOffset? lastSessionAt) =>
-        ToResponse(user, includeSensitive: true, nextSessionAt, lastSessionAt);
+    public static UserResponse ToCoachClassMemberResponse(
+        User user, DateTimeOffset? nextSessionAt, DateTimeOffset? lastSessionAt,
+        IReadOnlyList<DateTimeOffset>? upcomingSessionStarts = null) =>
+        ToResponse(user, includeSensitive: true, nextSessionAt, lastSessionAt, upcomingSessionStarts);
 
     private static UserResponse ToResponse(
-        User user, bool includeSensitive, DateTimeOffset? nextSessionAt = null, DateTimeOffset? lastSessionAt = null) => new()
+        User user, bool includeSensitive, DateTimeOffset? nextSessionAt = null, DateTimeOffset? lastSessionAt = null,
+        IReadOnlyList<DateTimeOffset>? upcomingSessionStarts = null) => new()
     {
         NextSessionAt = nextSessionAt,
         LastSessionAt = lastSessionAt,
+        UpcomingSessionStarts = upcomingSessionStarts,
         UserId      = user.Id,
         FullName    = user.FullName,
         Phone       = user.Phone,

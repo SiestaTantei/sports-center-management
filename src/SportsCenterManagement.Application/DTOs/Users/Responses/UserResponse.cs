@@ -24,6 +24,8 @@ public sealed class UserResponse
     public DateTimeOffset? NextSessionAt { get; init; }
     /// <summary>Chỉ có ở GET /coach/classes/{id}/members: buổi đã qua gần nhất của học viên trong lớp.</summary>
     public DateTimeOffset? LastSessionAt { get; init; }
+    /// <summary>Chỉ có ở GET /coach/classes/{id}/members: giờ bắt đầu mọi buổi sắp tới học viên đã đặt trong lớp.</summary>
+    public IReadOnlyList<DateTimeOffset>? UpcomingSessionStarts { get; init; }
 }
 
 public sealed class MemberProfileResponse

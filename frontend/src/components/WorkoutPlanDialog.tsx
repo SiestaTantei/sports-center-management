@@ -121,7 +121,6 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   // Chỉ học viên còn buổi sắp tới mới nhận kế hoạch: người chỉ đặt các buổi đã qua sẽ không đi các buổi gắn giáo án.
   const classMembers = useMemo(() => allClassMembers.filter((m) => m.nextSessionAt), [allClassMembers]);
   const pastOnlyCount = allClassMembers.length - classMembers.length;
-  const memberById = useMemo(() => new Map(classMembers.map((m) => [m.userId, m] as const)), [classMembers]);
 
   const today = toDateOnly(new Date());
   const scheduleQ = useQuery({
@@ -137,7 +136,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
 
   /** Buổi học thật sắp tới của lớp (không gồm buổi đã huỷ). */
   const upcoming = useMemo(() => (scheduleQ.data?.items ?? [])
-      .filter((s) => s.status !== 'CANCELLED')
+    .filter((s) => s.status !== 'CANCELLED')
     .map((s) => ({ date: toDateOnly(new Date(s.startTime)), time: hm(s.startTime), minutes: Math.round((+new Date(s.endTime) - +new Date(s.startTime)) / 60000) }))
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)), [scheduleQ.data]);
   const firstDate = upcoming[0]?.date ?? '';
@@ -162,6 +161,18 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   const scheduleText = slots.map((s) => `${DAY_LABELS[s.day]} ${s.time}`).join(', ');
   const rangeError = fromDate && toDate && toDate < fromDate ? 'Ngày kết thúc phải sau ngày bắt đầu.' : null;
 
+  /** Số buổi học viên đã đặt nằm trong khoảng ngày áp dụng (ngày theo giờ máy = giờ VN). */
+  const bookedInRange = (m: UserResponse) => (m.upcomingSessionStarts ?? [])
+    .map((t) => toDateOnly(new Date(t)))
+    .filter((d) => d >= fromDate && d <= toDate).length;
+  // Chỉ học viên có đặt ít nhất 1 buổi trong khoảng ngày mới được chọn — kế hoạch chỉ gắn vào các buổi đó.
+  const eligibleMembers = useMemo(
+    () => classMembers.filter((m) => bookedInRange(m) > 0),
+    [classMembers, fromDate, toDate], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const outOfRangeCount = classMembers.length - eligibleMembers.length;
+  const memberById = useMemo(() => new Map(eligibleMembers.map((m) => [m.userId, m] as const)), [eligibleMembers]);
+
   /* ── Đối tượng ───────────────────────────────────────────────────────── */
 
   const targetKeys: string[] = target === 'CLASS'
@@ -173,11 +184,16 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
   const nameOf = (key: string) => (key === CLASS_KEY ? `Cả lớp ${cls?.className ?? ''}`.trim() : memberById.get(Number(key))?.fullName ?? key);
 
   const initialMemberMissing = initialMember != null && classMembersQ.data != null && !memberById.has(initialMember.userId);
-  const initialMemberPastOnly = initialMemberMissing && allClassMembers.some((m) => m.userId === initialMember!.userId);
+  const initialMemberWhy = !initialMemberMissing ? null
+    : classMembers.some((m) => m.userId === initialMember!.userId)
+      ? `${initialMember!.fullName} chưa đặt buổi nào của lớp trong khoảng ${dmy(fromDate)} – ${dmy(toDate)}. Hãy nới khoảng ngày hoặc chọn lớp khác.`
+      : allClassMembers.some((m) => m.userId === initialMember!.userId)
+        ? `${initialMember!.fullName} chỉ học các buổi đã qua của lớp này, không còn buổi sắp tới. Hãy chọn lớp khác.`
+        : `${initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.`;
   const memberList = useMemo(() => {
     const kw = search.trim().toLowerCase();
-    return kw ? classMembers.filter((u) => u.fullName.toLowerCase().includes(kw) || u.phone.includes(kw)) : classMembers;
-  }, [classMembers, search]);
+    return kw ? eligibleMembers.filter((u) => u.fullName.toLowerCase().includes(kw) || u.phone.includes(kw)) : eligibleMembers;
+  }, [eligibleMembers, search]);
 
   function pickClass(value: string) {
     setClassId(value);
@@ -422,18 +438,18 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
         {/* ═════════ BƯỚC 1 · LỚP & ĐỐI TƯỢNG ═════════ */}
         {step === 0 && (
           <div className="stack" style={{ ['--gap' as string]: '14px' }}>
-        <div className="field">
-          <label className="label" htmlFor="wp-class">Lớp *</label>
-          <select id="wp-class" className="select" value={classId} onChange={(e) => pickClass(e.target.value)}>
-            <option value="">— Chọn lớp bạn dạy —</option>
+            <div className="field">
+              <label className="label" htmlFor="wp-class">Lớp *</label>
+              <select id="wp-class" className="select" value={classId} onChange={(e) => pickClass(e.target.value)}>
+                <option value="">— Chọn lớp bạn dạy —</option>
                 {classes.map((c) => (
                   <option key={c.classId} value={c.classId}>
                     {c.className} ({c.upcomingMemberCount} học viên{c.upcomingSessionCount === 0 ? ' · chưa có lịch' : ''})
                   </option>
                 ))}
-          </select>
-          {classesQ.isSuccess && classes.length === 0 && <span className="small muted">Bạn chưa được phân công lớp nào.</span>}
-        </div>
+              </select>
+              {classesQ.isSuccess && classes.length === 0 && <span className="small muted">Bạn chưa được phân công lớp nào.</span>}
+            </div>
 
             {cls && (
               <section className="card stack" style={{ ['--gap' as string]: '10px', padding: 14, background: 'var(--surface-2)' }} aria-label="Thông tin lớp">
@@ -476,8 +492,8 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
             )}
 
             {cls && upcoming.length > 0 && (
-          <div className="field">
-            <label className="label">Áp dụng cho *</label>
+              <div className="field">
+                <label className="label">Áp dụng cho *</label>
                 <div className="grid-auto" style={{ ['--min' as string]: '180px', gap: 8 }} role="radiogroup" aria-label="Đối tượng áp dụng">
                   <TargetOption value="CLASS" current={target} onPick={setTarget} title="Cả lớp"
                     hint="1 giáo án chung. Mọi học viên thấy, kể cả người vào lớp sau." />
@@ -485,53 +501,57 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                     hint="Giáo án riêng theo hồ sơ của 1 người." />
                   <TargetOption value="MANY" current={target} onPick={setTarget} title="Nhiều học viên"
                     hint="Mỗi người 1 giáo án riêng, soạn và sửa riêng." />
-            </div>
+                </div>
 
-                {initialMemberMissing && (
-                  <span className="small" style={{ color: 'var(--danger)' }}>
-                    {initialMemberPastOnly
-                      ? `${initialMember!.fullName} chỉ học các buổi đã qua của lớp này, không còn buổi sắp tới. Hãy chọn lớp khác.`
-                      : `${initialMember!.fullName} không học lớp này. Hãy chọn lớp khác.`}
-                  </span>
+                {initialMemberWhy && (
+                  <span className="small" style={{ color: 'var(--danger)' }}>{initialMemberWhy}</span>
                 )}
                 {classMembersQ.isSuccess && classMembers.length === 0 && target !== 'CLASS' && (
                   <span className="small muted">Lớp chưa có học viên nào đặt buổi sắp tới.</span>
                 )}
-                {classMembersQ.isSuccess && pastOnlyCount > 0 && target !== 'CLASS' && (
-                  <span className="small muted">{pastOnlyCount} học viên chỉ học các buổi đã qua nên không được chọn.</span>
+                {classMembersQ.isSuccess && classMembers.length > 0 && eligibleMembers.length === 0 && target !== 'CLASS' && (
+                  <span className="small muted">Không có học viên nào đặt buổi trong khoảng ngày đã chọn.</span>
+                )}
+                {classMembersQ.isSuccess && (pastOnlyCount > 0 || outOfRangeCount > 0) && target !== 'CLASS' && (
+                  <span className="small muted">
+                    {[
+                      pastOnlyCount > 0 && `${pastOnlyCount} học viên chỉ học các buổi đã qua`,
+                      outOfRangeCount > 0 && `${outOfRangeCount} học viên chưa đặt buổi nào trong khoảng ngày áp dụng`,
+                    ].filter(Boolean).join(' · ')} — không được chọn.
+                  </span>
                 )}
 
-                {target === 'ONE' && classMembers.length > 0 && (
+                {target === 'ONE' && eligibleMembers.length > 0 && (
                   <div className="stack" style={{ ['--gap' as string]: '8px', marginTop: 8 }}>
                     <select className="select" aria-label="Học viên" value={oneId} onChange={(e) => setOneId(e.target.value ? Number(e.target.value) : '')}>
                       <option value="">— Chọn học viên —</option>
-                      {classMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
+                      {eligibleMembers.map((m) => <option key={m.userId} value={m.userId}>{m.fullName} · đặt {bookedInRange(m)} buổi</option>)}
                     </select>
                     {oneId !== '' && memberById.has(oneId) && <ProfileCard member={memberById.get(oneId)!} sport={cls.sportName} />}
                   </div>
                 )}
 
-                {target === 'MANY' && classMembers.length > 0 && (
+                {target === 'MANY' && eligibleMembers.length > 0 && (
                   <div className="stack" style={{ ['--gap' as string]: '8px', marginTop: 8 }}>
-                <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
-                  <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
-                  <input className="input" placeholder="Tìm theo tên/SĐT trong lớp" value={search} onChange={(e) => setSearch(e.target.value)} />
-                </div>
+                    <div className="row" style={{ ['--gap' as string]: '8px', flexWrap: 'nowrap' }}>
+                      <Search size={16} aria-hidden="true" style={{ flex: 'none' }} />
+                      <input className="input" placeholder="Tìm theo tên/SĐT trong lớp" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    </div>
                     <div className="stack" style={{ ['--gap' as string]: '2px', maxHeight: 240, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 6 }}>
                       {memberList.length === 0 && <span className="small muted" style={{ padding: 8 }}>Không tìm thấy học viên phù hợp.</span>}
-                    {memberList.map((m) => {
-                      const checked = selected.includes(m.userId);
-                      return (
+                      {memberList.map((m) => {
+                        const checked = selected.includes(m.userId);
+                        return (
                           <label key={m.userId} className="row-between" style={{ ['--gap' as string]: '8px', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: checked ? 'var(--primary-soft)' : 'transparent' }}>
                             <span className="row" style={{ ['--gap' as string]: '8px' }}>
                               <input type="checkbox" checked={checked}
                                 onChange={() => setSelected((xs) => (checked ? xs.filter((x) => x !== m.userId) : [...xs, m.userId]))} />
-                          <span className="strong" style={{ fontSize: 14 }}>{m.fullName}</span>
+                              <span className="strong" style={{ fontSize: 14 }}>{m.fullName}</span>
                             </span>
-                            <span className="small muted">{goalText(m.memberProfile?.fitnessGoal)} · {levelText(m.memberProfile?.experienceLevel)}</span>
-                        </label>
-                      );
-                    })}
+                            <span className="small muted">{goalText(m.memberProfile?.fitnessGoal)} · {levelText(m.memberProfile?.experienceLevel)} · đặt {bookedInRange(m)} buổi</span>
+                          </label>
+                        );
+                      })}
                     </div>
                     <span className="small muted">Đã chọn {targetKeys.length} học viên — mỗi người nhận 1 kế hoạch riêng.</span>
                   </div>
@@ -592,7 +612,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                   {targetKeys.map((k) => {
                     const n = draftCount(drafts[k]);
                     const active = k === activeKey;
-              return (
+                    return (
                       <button key={k} type="button" onClick={() => setActiveKey(k)} aria-current={active ? 'true' : undefined}
                         style={{
                           textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer',
@@ -601,7 +621,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                         }}>
                         <div className="strong" style={{ fontSize: 14 }}>{nameOf(k)}</div>
                         <StatusBadge saved={isSaved(k)} count={n} />
-                        </button>
+                      </button>
                     );
                   })}
                 </nav>
@@ -625,7 +645,7 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                     ) : null}
                   />
                 )}
-                    </div>
+              </div>
             ) : (
               <DraftEditor
                 member={target === 'ONE' ? memberById.get(Number(targetKeys[0])) : undefined}
@@ -642,17 +662,17 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                 setDescription={(v) => patchDraft(targetKeys[0], (d) => ({ ...d, description: v }))}
               />
             )}
-                    </div>
-                  )}
+          </div>
+        )}
 
         {/* ═════════ BƯỚC 3 · XEM LẠI & LƯU ═════════ */}
         {step === 2 && cls && (
           <div className="stack" style={{ ['--gap' as string]: '14px' }}>
-                  <div className="field">
+            <div className="field">
               <label className="label" htmlFor="wp-title">Tiêu đề kế hoạch *</label>
               <input id="wp-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Giảm cân 4 tuần" />
               {target === 'MANY' && <span className="small muted">Mỗi kế hoạch được thêm tên học viên phía sau, VD “{baseTitle || '…'} — {nameOf(targetKeys[0])}”.</span>}
-                  </div>
+            </div>
 
             <ContextBar className={cls.className} schedule={scheduleText} duration={durationMinutes} sessions={inRange.length} from={fromDate} to={toDate} />
 
@@ -682,8 +702,8 @@ export function CreateWorkoutPlanDialog({ onClose, initialMember }: {
                           {isSaved(k) ? <span className="badge badge-success">Đã lưu ✓</span> : <span className="badge badge-neutral">Chưa lưu</span>}
                         </td>
                       </tr>
-              );
-            })}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

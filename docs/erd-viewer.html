@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ERD Viewer — Sports Center Management System (14 Tables)</title>
+  <title>ERD Viewer — Sports Center Management System (20 Tables)</title>
   <style>
     :root, [data-theme="dark"] {
       --bg: #0b1120;
@@ -19,6 +19,7 @@
       --f1: #38bdf8;
       --f2: #a78bfa;
       --f3: #fb923c;
+      --f4: #2dd4bf;
       --pk: #fbbf24;
       --fk: #60a5fa;
       --ai: #34d399;
@@ -38,6 +39,7 @@
       --f1: #0284c7;
       --f2: #7c3aed;
       --f3: #ea580c;
+      --f4: #0d9488;
       --pk: #d97706;
       --fk: #2563eb;
       --ai: #059669;
@@ -129,7 +131,7 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 1850px;
+      width: 2660px;
       height: 1120px;
       transform-origin: 0 0;
     }
@@ -137,7 +139,7 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 1850px;
+      width: 2660px;
       height: 1120px;
       pointer-events: none;
       overflow: visible;
@@ -267,15 +269,16 @@
   <header>
     <div class="brand">
       <span>Sports Center Management — ERD</span>
-      <span class="brand-badge">PostgreSQL 15+ · 14 Tables</span>
+      <span class="brand-badge">PostgreSQL 15+ · 20 Tables</span>
     </div>
 
     <div class="toolbar">
       <input id="search-input" type="text" placeholder="Tìm bảng hoặc cột..." />
-      <button class="filter-btn active" data-filter="ALL">Tất cả (14)</button>
+      <button class="filter-btn active" data-filter="ALL">Tất cả (20)</button>
       <button class="filter-btn" data-filter="F1">Flow 1: User & Gói</button>
       <button class="filter-btn" data-filter="F2">Flow 2: Lịch & Đặt lớp</button>
       <button class="filter-btn" data-filter="F3">Flow 3: Thanh toán & Audit</button>
+      <button class="filter-btn" data-filter="F4">Vận hành: HLV, Quầy & Thông báo</button>
       <button class="filter-btn" data-filter="AI">Hooks AI (Flow 4–6)</button>
     </div>
 
@@ -298,6 +301,7 @@
       <span><i class="dot" style="background: var(--f1)"></i>Flow 1 (User/Gói)</span>
       <span><i class="dot" style="background: var(--f2)"></i>Flow 2 (Lịch/Đặt lớp)</span>
       <span><i class="dot" style="background: var(--f3)"></i>Flow 3 (Thanh toán/Audit)</span>
+      <span><i class="dot" style="background: var(--f4)"></i>Vận hành (HLV/Quầy/Thông báo)</span>
       <span class="tag tag-pk">PK</span>
       <span class="tag tag-fk">FK</span>
       <span class="tag tag-ai">HOOK AI</span>
@@ -495,7 +499,7 @@
           ['end_time', 'timestamptz', ''],
           ['max_capacity', 'int', ''],
           ['enrolled_count', 'int', ''],
-          ['workout_plan_id', 'bigint', 'AI']
+          ['workout_plan_id', 'bigint', 'FK,AI']
         ]
       },
       {
@@ -511,6 +515,105 @@
           ['status', 'varchar(20)', 'AI'],
           ['booked_at', 'timestamptz', ''],
           ['checked_in_at', 'timestamptz', 'AI']
+        ]
+      },
+      {
+        id: 'session_results', x: 1840, y: 40, flow: 'F4', hasHook: true,
+        label: 'Kết quả buổi tập (HLV chấm)',
+        note: 'HLV ghi điểm danh, điểm phong độ và nhận xét cho từng hội viên sau buổi học. Unique (session_id, member_id): mỗi hội viên 1 kết quả / buổi. Dữ liệu tiến độ đầu vào cho AI.',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['session_id', 'bigint', 'FK'],
+          ['member_id', 'bigint', 'FK'],
+          ['coach_id', 'bigint', 'FK'],
+          ['attendance_status', 'varchar(20)', ''],
+          ['performance_score', 'int', 'AI'],
+          ['coach_feedback', 'varchar(1000)', ''],
+          ['progress_note', 'varchar(1000)', 'AI'],
+          ['created_at / updated_at', 'timestamptz', '']
+        ]
+      },
+      {
+        id: 'coach_attendances', x: 1840, y: 345, flow: 'F4', hasHook: false,
+        label: 'Chấm công HLV (1–1 buổi)',
+        note: 'Lễ tân/quản lý ghi nhận HLV có mặt dạy buổi học. Unique session_id: mỗi buổi chỉ 1 bản ghi chấm công. Xoá buổi ⇒ xoá chấm công (CASCADE).',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['session_id', 'bigint', 'UK,FK'],
+          ['coach_id', 'bigint', 'FK'],
+          ['recorded_by', 'bigint', 'FK'],
+          ['status', 'varchar(20)', ''],
+          ['checked_in_at', 'timestamptz', ''],
+          ['note', 'varchar(255)', ''],
+          ['created_at / updated_at', 'timestamptz', '']
+        ]
+      },
+      {
+        id: 'member_checkins', x: 1840, y: 630, flow: 'F4', hasHook: false,
+        label: 'Check-in Hội viên tại quầy',
+        note: 'Lượt vào/ra cổng của hội viên do lễ tân ghi (checked_in_by). checkin_status = ALLOWED / cảnh báo (gói sắp hết, hết buổi...). subscription_id, class_booking_id có thể NULL (SET NULL khi xoá).',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['member_id', 'bigint', 'FK'],
+          ['subscription_id', 'bigint', 'FK'],
+          ['class_booking_id', 'bigint', 'FK'],
+          ['checked_in_by', 'bigint', 'FK'],
+          ['checkin_status', 'varchar(20)', ''],
+          ['warning_message', 'varchar(255)', ''],
+          ['checked_in_at', 'timestamptz', ''],
+          ['checked_out_at', 'timestamptz', ''],
+          ['note', 'varchar(255)', '']
+        ]
+      },
+      {
+        id: 'workout_plans', x: 2290, y: 40, flow: 'F4', hasHook: true,
+        label: 'Giáo án / Kế hoạch tập',
+        note: 'HLV soạn giáo án cho 1 hội viên (member_id) hoặc cho 1 lớp (class_id). exercises là mảng JSONB bài tập. class_sessions.workout_plan_id trỏ tới bảng này (liên kết logic, chưa có FK constraint trong DB).',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['coach_id', 'bigint', 'FK'],
+          ['member_id', 'bigint', 'FK'],
+          ['class_id', 'int', 'FK'],
+          ['title', 'varchar(150)', ''],
+          ['description', 'varchar(1000)', ''],
+          ['exercises', 'jsonb', 'AI'],
+          ['start_date / end_date', 'date', ''],
+          ['status', 'varchar(20)', ''],
+          ['created_at / updated_at', 'timestamptz', '']
+        ]
+      },
+      {
+        id: 'support_requests', x: 2290, y: 375, flow: 'F4', hasHook: false,
+        label: 'Yêu cầu Hỗ trợ (Ticket)',
+        note: 'Ticket hỗ trợ hội viên do lễ tân tạo (created_by) và phân công (assigned_to). Index (status, priority, created_at) cho hàng đợi xử lý.',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['ticket_code', 'varchar(30)', 'UK'],
+          ['member_id', 'bigint', 'FK'],
+          ['created_by', 'bigint', 'FK'],
+          ['assigned_to', 'bigint', 'FK'],
+          ['category', 'varchar(30)', ''],
+          ['priority', 'varchar(15)', ''],
+          ['subject', 'varchar(200)', ''],
+          ['description', 'text', ''],
+          ['status', 'varchar(20)', ''],
+          ['resolution_note / resolved_at', 'text / timestamptz', '']
+        ]
+      },
+      {
+        id: 'notifications', x: 2290, y: 740, flow: 'F4', hasHook: false,
+        label: 'Thông báo người dùng',
+        note: 'Hộp chuông thông báo cho mọi vai trò: thanh toán thành công, nhắc gói sắp hết hạn, đổi lịch... related_url là link mở khi bấm. Index (user_id, is_read) để đếm chưa đọc.',
+        cols: [
+          ['id', 'bigint', 'PK'],
+          ['user_id', 'bigint', 'FK'],
+          ['created_by', 'bigint', 'FK'],
+          ['title', 'varchar(200)', ''],
+          ['message', 'varchar(1000)', ''],
+          ['type', 'varchar(30)', ''],
+          ['related_url', 'varchar(500)', ''],
+          ['is_read', 'boolean', ''],
+          ['created_at / read_at', 'timestamptz', '']
         ]
       }
     ];
@@ -533,10 +636,22 @@
       ['class_sessions', 'class_bookings', '1:N', 'session_id'],
       ['subscriptions', 'class_bookings', '1:N', 'subscription_id'],
       ['users', 'class_bookings', '1:N', 'member_id'],
-      ['users', 'audit_logs', '1:N', 'actor_id']
+      ['users', 'audit_logs', '1:N', 'actor_id'],
+      ['class_sessions', 'session_results', '1:N', 'session_id'],
+      ['users', 'session_results', '1:N', 'member_id, coach_id'],
+      ['class_sessions', 'coach_attendances', '1:1', 'session_id'],
+      ['users', 'coach_attendances', '1:N', 'coach_id, recorded_by'],
+      ['users', 'member_checkins', '1:N', 'member_id, checked_in_by'],
+      ['subscriptions', 'member_checkins', '1:N', 'subscription_id'],
+      ['class_bookings', 'member_checkins', '1:N', 'class_booking_id'],
+      ['users', 'workout_plans', '1:N', 'coach_id, member_id'],
+      ['classes', 'workout_plans', '1:N', 'class_id'],
+      ['workout_plans', 'class_sessions', '1:N', 'workout_plan_id (logic)'],
+      ['users', 'support_requests', '1:N', 'member_id, created_by, assigned_to'],
+      ['users', 'notifications', '1:N', 'user_id, created_by']
     ];
 
-    const FLOW_COLOR = { F1: 'var(--f1)', F2: 'var(--f2)', F3: 'var(--f3)' };
+    const FLOW_COLOR = { F1: 'var(--f1)', F2: 'var(--f2)', F3: 'var(--f3)', F4: 'var(--f4)' };
     const CARD_WIDTH = 330;
 
     const stage = document.getElementById('stage');
@@ -773,10 +888,10 @@
 
     function fitToStage() {
       const r = stage.getBoundingClientRect();
-      const sX = (r.width - 48) / 1760;
+      const sX = (r.width - 48) / 2620;
       const sY = (r.height - 68) / 1100;
-      scale = Math.max(0.35, Math.min(1.05, Math.min(sX, sY)));
-      panX = Math.round((r.width - 1760 * scale) / 2);
+      scale = Math.max(0.3, Math.min(1.05, Math.min(sX, sY)));
+      panX = Math.round((r.width - 2620 * scale) / 2);
       panY = 16;
       applyTransform();
     }

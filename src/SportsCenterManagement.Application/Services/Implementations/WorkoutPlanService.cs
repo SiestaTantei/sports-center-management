@@ -112,6 +112,24 @@ public sealed class WorkoutPlanService(
                     return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
                         ErrorCodes.ValidationError,
                         "Có học viên không còn buổi sắp tới nào trong lớp này (chỉ đặt các buổi đã qua).");
+
+                // Học viên phải đặt ít nhất một buổi nằm trong khoảng ngày áp dụng (theo ngày giờ VN),
+                // nếu không kế hoạch sẽ gắn vào những buổi họ không đi. Việc đặt chỗ đã bắt buộc gói tập còn hiệu lực
+                // và còn lượt vào đúng ngày học, nên điều kiện này cũng bảo đảm gói tập phủ khoảng ngày đó.
+                if (request.StartDate is { } from && request.EndDate is { } to)
+                {
+                    var starts = await sessionRepo.GetCoachClassMemberUpcomingStartsAsync(coachId, classId, nowUtc, ct);
+                    bool BookedInRange(long id) => starts.TryGetValue(id, out var xs) && xs.Any(t =>
+                    {
+                        var d = DateOnly.FromDateTime(t.ToOffset(VietnamClock.Offset).DateTime);
+                        return d >= from && d <= to;
+                    });
+                    var outside = memberIds.Where(id => !BookedInRange(id)).ToList();
+                    if (outside.Count > 0)
+                        return ServiceResult<IReadOnlyList<WorkoutPlanResponse>>.Failure(
+                            ErrorCodes.ValidationError,
+                            $"{outside.Count} học viên chưa đặt buổi nào của lớp trong khoảng {from:dd/MM/yyyy} – {to:dd/MM/yyyy}. Hãy thu hẹp khoảng ngày hoặc bỏ chọn học viên đó.");
+                }
             }
         }
         else if (memberIds.Count > 0)

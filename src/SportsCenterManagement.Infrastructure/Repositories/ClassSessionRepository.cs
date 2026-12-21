@@ -79,6 +79,27 @@ public sealed class ClassSessionRepository(SportsCenterDbContext db)
             .ToList();
     }
 
+    public async Task<IReadOnlyDictionary<long, IReadOnlyList<DateTimeOffset>>> GetCoachClassMemberUpcomingStartsAsync(
+        long coachId,
+        int classId,
+        DateTimeOffset nowUtc,
+        CancellationToken ct = default)
+    {
+        var rows = await Set
+            .Where(s => s.CoachId == coachId && s.ClassId == classId
+                        && s.Status != SessionStatus.Cancelled && s.EndTime > nowUtc)
+            .SelectMany(s => s.Bookings
+                .Where(b => b.Status != BookingStatus.Cancelled)
+                .Select(b => new { b.MemberId, s.StartTime }))
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(r => r.MemberId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<DateTimeOffset>)g.Select(r => r.StartTime).Distinct().OrderBy(t => t).ToList());
+    }
+
     public async Task<IReadOnlyList<(int ClassId, string ClassName, int MemberCount, int UpcomingMemberCount, int UpcomingSessionCount, string SportName, string Level)>> GetCoachClassesAsync(
         long coachId,
         DateTimeOffset nowUtc,

@@ -46,6 +46,13 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
         long coachId, int classId, DateTimeOffset nowUtc, CancellationToken ct = default);
 
     /// <summary>
+    /// Giờ bắt đầu các buổi sắp tới (chưa huỷ, chưa kết thúc tại <paramref name="nowUtc"/>) mà từng học viên
+    /// đã đặt chỗ (booking chưa huỷ) trong MỘT lớp do HLV phụ trách. Học viên không có buổi sắp tới không có trong kết quả.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, IReadOnlyList<DateTimeOffset>>> GetCoachClassMemberUpcomingStartsAsync(
+        long coachId, int classId, DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    /// <summary>
     /// Các lớp HLV đang dạy (kể cả tuần không có buổi) kèm số học viên từng đặt chỗ (<c>MemberCount</c>),
     /// số học viên có buổi sắp tới (<c>UpcomingMemberCount</c>) và số buổi sắp tới do HLV dạy (<c>UpcomingSessionCount</c>).
     /// </summary>

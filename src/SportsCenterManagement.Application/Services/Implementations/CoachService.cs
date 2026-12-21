@@ -137,17 +137,21 @@ public sealed class CoachService(
     public async Task<ServiceResult<IReadOnlyList<UserResponse>>> GetClassMembersAsync(
         long coachId, int classId, CancellationToken ct = default)
     {
-        var activity = await sessionRepo.GetCoachClassMemberActivityAsync(coachId, classId, DateTimeOffset.UtcNow, ct);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var activity = await sessionRepo.GetCoachClassMemberActivityAsync(coachId, classId, nowUtc, ct);
         if (activity.Count == 0)
             return ServiceResult<IReadOnlyList<UserResponse>>.Success([]);
 
         var byMember = activity.ToDictionary(a => a.MemberId);
+        var upcomingStarts = await sessionRepo.GetCoachClassMemberUpcomingStartsAsync(coachId, classId, nowUtc, ct);
         var users = await userRepo.GetByIdsAsync(byMember.Keys.ToList(), ct);
         // Người còn buổi sắp tới lên trước, rồi tới người chỉ học các buổi đã qua.
         var result = users
             .OrderBy(u => byMember[u.Id].NextSessionAt is null)
             .ThenBy(u => u.FullName)
-            .Select(u => UserMapper.ToCoachClassMemberResponse(u, byMember[u.Id].NextSessionAt, byMember[u.Id].LastSessionAt))
+            .Select(u => UserMapper.ToCoachClassMemberResponse(
+                u, byMember[u.Id].NextSessionAt, byMember[u.Id].LastSessionAt,
+                upcomingStarts.TryGetValue(u.Id, out var starts) ? starts : []))
             .ToList();
 
         return ServiceResult<IReadOnlyList<UserResponse>>.Success(result);

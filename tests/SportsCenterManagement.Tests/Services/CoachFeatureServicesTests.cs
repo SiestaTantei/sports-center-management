@@ -156,6 +156,58 @@ public sealed class CoachFeatureServicesTests
         await _planRepo.DidNotReceive().AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>Buổi học lúc 18:00 giờ VN của ngày <paramref name="d"/>.</summary>
+    private static DateTimeOffset VnEvening(DateOnly d) => new(d.Year, d.Month, d.Day, 18, 0, 0, TimeSpan.FromHours(7));
+
+    private void MembersBooked(params (long MemberId, DateOnly Date)[] bookings) =>
+        _planSessionRepo.GetCoachClassMemberUpcomingStartsAsync(CoachId, ClassId, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(bookings.GroupBy(b => b.MemberId).ToDictionary(
+                g => g.Key, g => (IReadOnlyList<DateTimeOffset>)g.Select(b => VnEvening(b.Date)).ToList()));
+
+    [Fact]
+    public async Task CreateWorkoutPlan_MemberWithoutBookingInRange_ReturnsValidationError()
+    {
+        var from = DateOnly.FromDateTime(DateTime.Today.AddDays(10));
+        var to = from.AddDays(14);
+        CoachTeaches(ClassId, MemberId, MemberId + 1);
+        MembersBooked((MemberId, from.AddDays(3)), (MemberId + 1, to.AddDays(7)));   // người thứ 2 chỉ đặt sau khoảng
+
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest
+        {
+            ClassId = ClassId,
+            MemberIds = [MemberId, MemberId + 1],
+            Title = "X",
+            StartDate = from,
+            EndDate = to,
+            Exercises = Ex(),
+        }, CoachId);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _planRepo.DidNotReceive().AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutPlan_MembersBookedInRange_Succeeds()
+    {
+        var from = DateOnly.FromDateTime(DateTime.Today.AddDays(10));
+        var to = from.AddDays(14);
+        CoachTeaches(ClassId, MemberId, MemberId + 1);
+        MembersBooked((MemberId, from), (MemberId + 1, to), (MemberId + 1, to.AddDays(7)));   // biên khoảng ngày vẫn tính
+
+        var result = await NewPlanService().CreateAsync(new CreateWorkoutPlanRequest
+        {
+            ClassId = ClassId,
+            MemberIds = [MemberId, MemberId + 1],
+            Title = "X",
+            StartDate = from,
+            EndDate = to,
+            Exercises = Ex(),
+        }, CoachId);
+
+        result.IsSuccess.Should().BeTrue(result.ErrorMessage);
+        await _planRepo.Received(2).AddAsync(Arg.Any<WorkoutPlan>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task CreateWorkoutPlan_ClassWithoutUpcomingSessions_ReturnsValidationError()
     {
