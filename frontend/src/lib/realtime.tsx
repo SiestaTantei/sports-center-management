@@ -27,8 +27,8 @@ const BOOKING_KEYS = [
   'bookings', 'my-bookings', 'member-bookings', 'member-booking-history', 'session-roster', 'coach-roster',
   'coach-class-members', 'coach-my-members', 'coach-my-members-all', 'checkin-lookup',
 ];
-const SUBSCRIPTION_KEYS = ['member-subs', 'subscriptions', 'my-subscription', 'my-subscriptions', 'checkin-lookup', 'desk-members'];
-const PAYMENT_KEYS = ['payments', 'payment', 'payment-timeline', 'my-payments', 'my-payments-page', 'my-payments-all', 'invoice'];
+const SUBSCRIPTION_KEYS = ['member-subs', 'subscriptions', 'my-subscription', 'my-subscriptions', 'my-package-summary', 'checkout-preview', 'checkin-lookup', 'desk-members'];
+const PAYMENT_KEYS = ['payments', 'payment', 'payment-timeline', 'my-payments', 'my-payments-page', 'my-payments-all', 'invoice', 'my-package-summary'];
 const WORKOUT_SCHEDULE_KEYS = ['my-workout-schedule', 'coach-member-schedule'];
 
 export const ENTITY_QUERY_KEYS: Record<string, string[]> = {
@@ -45,7 +45,7 @@ export const ENTITY_QUERY_KEYS: Record<string, string[]> = {
   Room: ['rooms', ...SESSION_KEYS],
   Class: SESSION_KEYS,
   ClassSession: [...SESSION_KEYS, ...BOOKING_KEYS, ...WORKOUT_SCHEDULE_KEYS, 'reports'],
-  ClassBooking: [...BOOKING_KEYS, ...SESSION_KEYS, ...WORKOUT_SCHEDULE_KEYS, 'member-subs', 'my-subscription', 'reports'],
+  ClassBooking: [...BOOKING_KEYS, ...SESSION_KEYS, ...WORKOUT_SCHEDULE_KEYS, 'member-subs', 'my-subscription', 'my-package-summary', 'reports'],
   MemberCheckin: ['checkins-today', 'checkin-lookup', 'member-subs', 'my-subscription', 'reports'],
   CoachAttendance: ['coach-attendances', 'audit-logs'],
   SessionResult: ['coach-results', 'coach-member-results', 'member-session-results'],

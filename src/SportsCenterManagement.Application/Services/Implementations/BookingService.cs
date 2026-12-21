@@ -84,7 +84,8 @@ public sealed class BookingService(
 
         // 5. Gói tập còn hiệu lực vào ngày học (theo giờ VN) và còn lượt
         var sessionDate = DateOnly.FromDateTime(session.StartTime.ToOffset(VietnamClock.Offset).DateTime);
-        var usable = await subRepo.GetUsableForBookingAsync(memberId, sessionDate, ct);
+        var usable = await subRepo.GetUsableForBookingAsync(memberId, sessionDate, ct)
+                     ?? await ActivateNextQueuedEarlyAsync(memberId, sessionDate, actorId, ct);
         if (usable is null)
             return Fail(ErrorCodes.NoActiveSubscription,
                 $"Hội viên không có gói tập còn hiệu lực và còn lượt vào ngày {sessionDate:dd/MM/yyyy}.");
@@ -356,5 +357,86 @@ public sealed class BookingService(
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Gói đang dùng đã HẾT BUỔI nhưng hội viên đã thanh toán gói kế tiếp ⇒ kích hoạt gói kế tiếp ngay hôm nay
+    /// (không chờ gói cũ hết ngày), các gói sau dời theo. Chạy trong transaction đặt lớp.
+    /// Trả về gói dùng được cho ngày học sau khi kích hoạt (null nếu không có gì để kích hoạt).
+    /// </summary>
+    private async Task<Subscription?> ActivateNextQueuedEarlyAsync(
+        long memberId, DateOnly sessionDate, long actorId, CancellationToken ct)
+    {
+        var today = VietnamClock.Today;
+        var subs  = await subRepo.GetByMemberIdAsync(memberId, ct);
+
+        var next  = SubscriptionQueue.FindEarlyActivation(subs, today, sessionDate);
+        if (next is null)
+            return null;
+
+        var locked = await subRepo.GetByIdForUpdateAsync(next.Id, ct);
+        if (locked is null || locked.Status != SubscriptionStatus.Active || locked.StartDate <= today)
+            return null;
+
+        var oldStart = locked.StartDate;
+        var length   = locked.EndDate.DayNumber - locked.StartDate.DayNumber;
+        locked.StartDate = today;
+        locked.EndDate   = today.AddDays(length);
+        locked.UpdatedAt = DateTimeOffset.UtcNow;
+        var shifted = SubscriptionQueue.Rechain(subs, today);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(actorId, "EARLY_ACTIVATE_SUBSCRIPTION", nameof(Subscription), locked.Id.ToString(),
+            oldValues: JsonSerializer.Serialize(new { StartDate = oldStart.ToString("yyyy-MM-dd") }),
+            newValues: JsonSerializer.Serialize(new
+            {
+                StartDate = locked.StartDate.ToString("yyyy-MM-dd"),
+                EndDate   = locked.EndDate.ToString("yyyy-MM-dd"),
+                Reason    = "Gói trước đã hết buổi",
+                Shifted   = shifted.Select(x => new { x.Sub.Id, NewStartDate = x.Sub.StartDate.ToString("yyyy-MM-dd") }),
+            }),
+            ct: ct);
+
+        return await subRepo.GetUsableForBookingAsync(memberId, sessionDate, ct);
+    }
+
+    /// <summary>
+    /// Cho hội viên biết TRƯỚC khi đặt: buổi học này sẽ trừ vào gói nào (gói đang dùng hay gói kế tiếp,
+    /// có kích hoạt sớm gói kế tiếp không). Cùng quy tắc chọn gói với <see cref="CreateBookingAsync"/>.
+    /// </summary>
+    public async Task<ServiceResult<BookingSubscriptionPreviewResponse>> PreviewSubscriptionAsync(
+        long memberId, long sessionId, CancellationToken ct = default)
+    {
+        var session = await sessionRepo.GetByIdAsync(sessionId, ct);
+        if (session is null)
+            return ServiceResult<BookingSubscriptionPreviewResponse>.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
+
+        var today       = VietnamClock.Today;
+        var sessionDate = DateOnly.FromDateTime(session.StartTime.ToOffset(VietnamClock.Offset).DateTime);
+        var subs        = await subRepo.GetByMemberIdAsync(memberId, ct);
+
+        var usable = await subRepo.GetUsableForBookingAsync(memberId, sessionDate, ct);
+        var target = usable is null ? null : subs.FirstOrDefault(s => s.Id == usable.Id) ?? usable;
+        var early  = false;
+        if (target is null)
+        {
+            target = SubscriptionQueue.FindEarlyActivation(subs, today, sessionDate);
+            early  = target is not null;
+        }
+        if (target is null)
+            return ServiceResult<BookingSubscriptionPreviewResponse>.Failure(ErrorCodes.NoActiveSubscription,
+                $"Bạn không có gói tập còn hiệu lực và còn lượt vào ngày {sessionDate:dd/MM/yyyy}.");
+
+        var length = target.EndDate.DayNumber - target.StartDate.DayNumber;
+        return ServiceResult<BookingSubscriptionPreviewResponse>.Success(new BookingSubscriptionPreviewResponse
+        {
+            SubscriptionId   = target.Id,
+            PlanName         = target.Plan?.Name ?? string.Empty,
+            RemainingClasses = target.RemainingClasses,
+            StartDate        = early ? today : target.StartDate,
+            EndDate          = early ? today.AddDays(length) : target.EndDate,
+            IsCurrentPackage = !early && target.StartDate <= today,
+            ActivatesEarly   = early,
+        });
     }
 }

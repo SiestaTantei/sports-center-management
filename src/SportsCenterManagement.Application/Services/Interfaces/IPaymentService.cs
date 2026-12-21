@@ -1,4 +1,5 @@
 using SportsCenterManagement.Application.Common;
+using SportsCenterManagement.Application.DTOs.Memberships.Responses;
 using SportsCenterManagement.Application.DTOs.Payments.Queries;
 using SportsCenterManagement.Application.DTOs.Payments.Requests;
 using SportsCenterManagement.Application.DTOs.Payments.Responses;
@@ -15,6 +16,17 @@ public interface IPaymentService
     // ── Member: mua / gia hạn online (QR) ────────────────────────────────────
     Task<ServiceResult<CheckoutResponse>> CheckoutAsync(
         CreateCheckoutRequest request, long memberId, CancellationToken ct = default);
+
+    /// <summary>Báo giá trước khi mua: ngày bắt đầu/kết thúc & số tiền cho Gia hạn và Nâng cấp (nguồn duy nhất cho UI).</summary>
+    Task<ServiceResult<CheckoutPreviewResponse>> PreviewCheckoutAsync(
+        long memberId, int planId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Nâng cấp từ gói đang dùng lên <paramref name="newPlanId"/>: tạo đơn thu phần chênh lệch
+    /// (gói cũ chỉ bị huỷ khi đơn được thanh toán). <paramref name="buildCheckout"/> = trả kèm QR (hội viên tự mua).
+    /// </summary>
+    Task<ServiceResult<UpgradeSubscriptionResult>> CreateUpgradeOrderAsync(
+        long memberId, int newPlanId, long actorId, bool buildCheckout, CancellationToken ct = default);
 
     Task<ServiceResult<PagedResult<PaymentResponse>>> GetMyPaymentsAsync(
         long memberId, PaymentFilterQuery query, CancellationToken ct = default);

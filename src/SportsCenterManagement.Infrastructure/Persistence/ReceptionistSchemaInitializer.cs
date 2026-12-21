@@ -19,6 +19,13 @@ public static class ReceptionistSchemaInitializer
             ADD CONSTRAINT subscriptions_status_check
                 CHECK (status IN ('PENDING_PAYMENT', 'ACTIVE', 'FROZEN', 'EXPIRED', 'CANCELLED'));
 
+        -- Mua gói lần 2+: phân biệt gói đầu / gia hạn / nâng cấp + số buổi chuyển từ gói trước.
+        ALTER TABLE subscriptions
+            ADD COLUMN IF NOT EXISTS purchase_type VARCHAR(20)
+                CHECK (purchase_type IS NULL OR purchase_type IN ('NEW', 'RENEW', 'UPGRADE')),
+            ADD COLUMN IF NOT EXISTS carried_over_classes INT NOT NULL DEFAULT 0
+                CHECK (carried_over_classes >= 0);
+
         CREATE INDEX IF NOT EXISTS idx_member_profiles_code_lower
             ON member_profiles (LOWER(member_code));
 

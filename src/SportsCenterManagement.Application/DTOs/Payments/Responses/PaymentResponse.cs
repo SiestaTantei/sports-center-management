@@ -12,6 +12,8 @@ public sealed class PaymentResponse
     public string MemberName { get; init; } = default!;
     public int PlanId { get; init; }
     public string PlanName { get; init; } = default!;
+    /// <summary>NEW | RENEW | UPGRADE (null với đơn cũ).</summary>
+    public string? PurchaseType { get; init; }
     public decimal Amount { get; init; }
     public string PaymentMethod { get; init; } = default!;
     public string Status { get; init; } = default!;

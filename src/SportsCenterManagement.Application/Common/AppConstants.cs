@@ -101,6 +101,21 @@ public static class SubscriptionStatus
     public const string Cancelled      = "CANCELLED";
 }
 
+/// <summary>Loại lần mua gói (cột subscriptions.purchase_type).</summary>
+public static class SubscriptionPurchaseType
+{
+    public const string New     = "NEW";
+    public const string Renew   = "RENEW";
+    public const string Upgrade = "UPGRADE";
+}
+
+/// <summary>Quy tắc mua gói lần 2+ (đã chốt với nhóm).</summary>
+public static class SubscriptionRules
+{
+    /// <summary>Buổi dư chuyển sang gói sau tối đa = tỉ lệ này × số buổi của gói sau.</summary>
+    public const decimal CarryOverMaxRatio = 0.5m;
+}
+
 public static class BookingStatus
 {
     public const string Booked    = "BOOKED";

@@ -15,6 +15,10 @@ public interface IBookingService
     Task<ServiceResult<BookingResponse>> CreateBookingAsync(
         CreateBookingRequest request, long actorId, string actorRole, CancellationToken ct = default);
 
+    /// <summary>Buổi học <paramref name="sessionId"/> sẽ trừ vào gói nào của hội viên (chưa ghi gì).</summary>
+    Task<ServiceResult<BookingSubscriptionPreviewResponse>> PreviewSubscriptionAsync(
+        long memberId, long sessionId, CancellationToken ct = default);
+
     /// <summary>MEMBER chỉ xem booking của mình; COACH chỉ xem booking thuộc buổi mình dạy.</summary>
     Task<ServiceResult<BookingResponse>> GetByIdAsync(
         long bookingId, long actorId, string actorRole, CancellationToken ct = default);

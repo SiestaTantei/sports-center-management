@@ -13,6 +13,10 @@ public class Subscription
     public DateOnly? FrozenAt { get; set; }
     public DateOnly? FrozenUntil { get; set; }
     public string? FreezeReason { get; set; }
+    /// <summary>Loại lần mua: NEW (gói đầu) | RENEW (gia hạn, xếp hàng sau gói hiện có) | UPGRADE (nâng cấp, thay gói đang dùng). Null với dữ liệu cũ.</summary>
+    public string? PurchaseType { get; set; }
+    /// <summary>Số buổi chưa dùng được chuyển sang từ gói trước khi gói trước hết hạn (đã nằm trong RemainingClasses).</summary>
+    public int CarriedOverClasses { get; set; }
     public long? CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

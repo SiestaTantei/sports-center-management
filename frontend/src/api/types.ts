@@ -161,6 +161,59 @@ export interface Subscription {
   frozenAt?: string | null;
   frozenUntil?: string | null;
   freezeReason?: string | null;
+  /** NEW = gói đầu, RENEW = gia hạn (xếp sau gói hiện có), UPGRADE = nâng cấp. */
+  purchaseType?: PurchaseType | null;
+  /** Số buổi chuyển từ gói trước (đã nằm trong remainingClasses). */
+  carriedOverClasses?: number;
+  /** Tổng buổi của gói (null = không giới hạn). */
+  planMaxClasses?: number | null;
+  planDurationDays?: number;
+}
+
+export type PurchaseType = 'NEW' | 'RENEW' | 'UPGRADE';
+
+/** IN_USE = đang dùng, USED_UP = trong hạn nhưng hết buổi, FROZEN = bảo lưu, QUEUED = chờ tới lượt. */
+export type PackageState = 'IN_USE' | 'USED_UP' | 'FROZEN' | 'QUEUED';
+
+export interface MemberPackageSummary {
+  totalPackages: number;
+  totalRemainingClasses?: number | null;
+  hasUnlimited: boolean;
+  validUntil?: string | null;
+  nextActivatesOnBooking: boolean;
+  packages: { state: PackageState; subscription: Subscription }[];
+  /** Đơn mua online đang chờ thanh toán. */
+  pendingOrders: { paymentId: number; paymentCode: string; planId: number; planName: string; amount: number; purchaseType?: PurchaseType | null; createdAt: string }[];
+}
+
+export interface CheckoutPreview {
+  planId: number;
+  planName: string;
+  price: number;
+  renew: { purchaseType: 'NEW' | 'RENEW'; startDate: string; endDate: string; amount: number; afterPlanName?: string | null };
+  upgrade: {
+    allowed: boolean;
+    reason?: string | null;
+    currentSubscriptionId?: number | null;
+    currentPlanName?: string | null;
+    currentRemainingClasses?: number | null;
+    currentMaxClasses?: number | null;
+    creditAmount: number;
+    amountDue: number;
+    startDate?: string | null;
+    endDate?: string | null;
+    /** Gói đã gia hạn trước: giữ nguyên, xếp lại ngày nối sau gói nâng cấp. */
+    queuedPackages: {
+      subscriptionId: number;
+      planName: string;
+      remainingClasses?: number | null;
+      startDate: string;
+      endDate: string;
+      newStartDate: string;
+      newEndDate: string;
+      shifted: boolean;
+    }[];
+  };
 }
 
 export interface UpgradeSubscriptionResult {
@@ -182,6 +235,10 @@ export interface UpgradeSubscriptionResult {
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;
+  /** Đơn thu phần chênh lệch (null = không phải trả thêm, đã nâng cấp ngay). */
+  paymentId?: number | null;
+  /** QR thanh toán phần chênh lệch. */
+  checkout?: Checkout | null;
 }
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
@@ -198,6 +255,7 @@ export interface Payment {
   memberName: string;
   planId: number;
   planName: string;
+  purchaseType?: PurchaseType | null;
   amount: number;
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
@@ -233,6 +291,23 @@ export interface Checkout {
   } | null;
   expiresAt: string;
   isExistingOrder: boolean;
+  /** NEW | RENEW | UPGRADE. */
+  purchaseType?: PurchaseType | null;
+  /** Nâng cấp: giá trị còn lại của gói cũ đã trừ. */
+  creditAmount?: number;
+  /** Nâng cấp không phải trả thêm ⇒ đã áp dụng ngay, không có QR. */
+  noPaymentRequired?: boolean;
+}
+
+/** Buổi học sắp đặt sẽ trừ vào gói nào. */
+export interface BookingSubscriptionPreview {
+  subscriptionId: number;
+  planName: string;
+  remainingClasses?: number | null;
+  startDate: string;
+  endDate: string;
+  isCurrentPackage: boolean;
+  activatesEarly: boolean;
 }
 
 export interface Invoice {

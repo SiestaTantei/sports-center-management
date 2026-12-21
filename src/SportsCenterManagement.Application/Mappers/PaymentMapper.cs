@@ -25,6 +25,7 @@ public static class PaymentMapper
         MemberName            = payment.Member?.FullName ?? string.Empty,
         PlanId                = payment.Subscription?.PlanId ?? 0,
         PlanName              = payment.Subscription?.Plan?.Name ?? string.Empty,
+        PurchaseType          = payment.Subscription?.PurchaseType,
         Amount                = payment.Amount,
         PaymentMethod         = payment.PaymentMethod,
         Status                = payment.Status,

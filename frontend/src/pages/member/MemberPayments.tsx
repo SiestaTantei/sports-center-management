@@ -16,6 +16,7 @@ import {
   Dialog, ErrorBox, Skeleton, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast,
 } from '../../components/ui';
 import { Pager } from '../../components/Pager';
+import { packageStack } from '../../lib/packageStack';
 import { CopyText, EmptyState, PageHeader, StatCard, StateBadge, paymentState } from '../../components/kit';
 
 type Tab = 'orders' | 'subscriptions';
@@ -70,6 +71,7 @@ export default function MemberPayments() {
   const [subStatus, setSubStatus] = useState<SubscriptionStatus | ''>('');
 
   const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription, retry: false });
+  const summary = useQuery({ queryKey: ['my-package-summary'], queryFn: membershipApi.myPackageSummary });
   // Tổng đã chi & thống kê tổng quát (tối đa 100 đơn gần nhất)
   const all = useQuery({ queryKey: ['my-payments-all'], queryFn: () => paymentsApi.mine(1, 100) });
 
@@ -113,7 +115,9 @@ export default function MemberPayments() {
 
   const noSub = sub.error instanceof ApiError && (sub.error.code === 'NO_ACTIVE_SUBSCRIPTION' || sub.error.status === 404);
   const s = sub.data;
-  const daysLeft = s ? Math.max(0, daysBetween(new Date(), parseDateOnly(s.endDate)) + 1) : 0;
+  // Đã mua nhiều gói ⇒ số cộng dồn (tổng buổi, hạn cuối), vẫn nhắc hạn của gói hiện tại.
+  const stack = packageStack(summary.data);
+  const daysLeft = stack ? stack.daysLeft : s ? Math.max(0, daysBetween(new Date(), parseDateOnly(s.endDate)) + 1) : 0;
   const paid = (all.data?.items ?? []).filter((p) => p.status === 'PAID');
   const spent = paid.reduce((a, p) => a + p.amount, 0);
   const truncated = (all.data?.pagination.totalCount ?? 0) > (all.data?.items.length ?? 0);
@@ -141,15 +145,20 @@ export default function MemberPayments() {
           <StatCard
             icon={LayoutGrid}
             label="Gói đang dùng"
-            value={<span className="sc-text">{s?.planName ?? (noSub ? 'Chưa có gói' : '—')}</span>}
-            hint={s ? (s.remainingClasses == null ? 'Không giới hạn buổi' : `Còn ${s.remainingClasses} buổi`) : 'Chọn gói để bắt đầu đặt lớp'}
+            value={<span className="sc-text">{stack?.label ?? s?.planName ?? (noSub ? 'Chưa có gói' : '—')}</span>}
+            hint={stack
+              ? (stack.totalLeft == null ? `Không giới hạn buổi · ${stack.count} gói`
+                : `Còn ${stack.totalLeft} buổi · ${stack.current.remainingClasses ?? 0} gói hiện tại + ${stack.totalLeft - (stack.current.remainingClasses ?? 0)} gói kế tiếp`)
+              : s ? (s.remainingClasses == null ? 'Không giới hạn buổi' : `Còn ${s.remainingClasses} buổi`) : 'Chọn gói để bắt đầu đặt lớp'}
           />
           <StatCard
             icon={CalendarClock}
             tone={s && daysLeft <= 7 ? 'warn' : 'primary'}
             label="Hiệu lực đến"
-            value={<span className="sc-text">{s ? dmy(s.endDate) : '—'}</span>}
-            hint={s ? `Còn ${daysLeft} ngày (${dmy(s.startDate)} – ${dmy(s.endDate)})` : undefined}
+            value={<span className="sc-text">{stack ? dmy(stack.validUntil) : s ? dmy(s.endDate) : '—'}</span>}
+            hint={stack
+              ? `Còn ${daysLeft} ngày · gói hiện tại hết hạn ${dmy(stack.current.endDate)}`
+              : s ? `Còn ${daysLeft} ngày (${dmy(s.startDate)} – ${dmy(s.endDate)})` : undefined}
           />
         </>}
         {all.isLoading ? <Skeleton h={108} /> : (

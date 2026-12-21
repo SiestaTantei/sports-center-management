@@ -213,6 +213,9 @@ public sealed class MembershipService(
             MemberId             = request.MemberId,
             PlanId               = request.PlanId,
             SourceSubscriptionId = request.SourceSubscriptionId ?? activeSub?.Id,
+            // Chỉ là gia hạn (RENEW) khi hệ thống tự xếp nối tiếp; nhân viên chọn ngày riêng thì giữ nguyên ngày đó.
+            PurchaseType         = activeSub is not null && startDate == activeSub.EndDate.AddDays(1)
+                                       ? SubscriptionPurchaseType.Renew : SubscriptionPurchaseType.New,
             StartDate            = startDate,
             EndDate              = endDate,
             RemainingClasses     = plan.MaxClasses,
@@ -285,6 +288,7 @@ public sealed class MembershipService(
             MemberId             = memberId,
             PlanId               = planId,
             SourceSubscriptionId = existing?.Id,
+            PurchaseType         = existing is null ? SubscriptionPurchaseType.New : SubscriptionPurchaseType.Renew,
             StartDate            = startDate,
             EndDate              = endDate,
             RemainingClasses     = plan.MaxClasses,
@@ -344,7 +348,8 @@ public sealed class MembershipService(
 
         // Ưu tiên gói đang hiệu lực hôm nay (còn ngày dùng), rồi tới gói kế tiếp sắp bắt đầu,
         // để không "mất" gói cũ khi đã gia hạn sớm.
-        var sub = activeSubs
+        var sub = SubscriptionQueue.PickInUse(activeSubs, today)
+            ?? activeSubs
             .Where(s => s.StartDate <= today && s.EndDate >= today)
             .OrderByDescending(s => s.EndDate)
             .FirstOrDefault()
@@ -454,27 +459,12 @@ public sealed class MembershipService(
         subRepo.Update(sub);
 
         // Gói gia hạn đã xếp nối đuôi sau gói này phải lùi theo số ngày bảo lưu,
-        // nếu không hai gói sẽ chồng ngày và hội viên mất phần ngày của gói sau.
-        var shifted = new List<object>();
-        if (frozenDays > 0)
-        {
-            var queued = (await subRepo.GetByMemberIdAsync(sub.MemberId, ct))
-                .Where(s => s.Id != sub.Id
-                         && s.StartDate > oldEndDate
-                         && (s.Status == SubscriptionStatus.Active
-                          || s.Status == SubscriptionStatus.PendingPayment
-                          || s.Status == SubscriptionStatus.Frozen))
-                .OrderBy(s => s.StartDate);
-            foreach (var next in queued)
-            {
-                var oldStart = next.StartDate;
-                next.StartDate = next.StartDate.AddDays(frozenDays);
-                next.EndDate   = next.EndDate.AddDays(frozenDays);
-                next.UpdatedAt = sub.UpdatedAt;
-                subRepo.Update(next);
-                shifted.Add(new { next.Id, OldStartDate = oldStart.ToString("yyyy-MM-dd"), NewStartDate = next.StartDate.ToString("yyyy-MM-dd") });
-            }
-        }
+        // nếu không hai gói sẽ chồng ngày và hội viên mất phần ngày của gói sau. Dùng chung quy tắc hàng đợi.
+        var shifted = frozenDays > 0
+            ? SubscriptionQueue.Rechain(await subRepo.GetByMemberIdAsync(sub.MemberId, ct), today)
+                .Select(x => (object)new { x.Sub.Id, OldStartDate = x.OldStart.ToString("yyyy-MM-dd"), NewStartDate = x.Sub.StartDate.ToString("yyyy-MM-dd") })
+                .ToList()
+            : [];
 
         await subRepo.SaveChangesAsync(ct);
 
@@ -506,6 +496,9 @@ public sealed class MembershipService(
         sub.Status    = SubscriptionStatus.Cancelled;
         sub.UpdatedAt = DateTimeOffset.UtcNow;
         subRepo.Update(sub);
+
+        // Gói gia hạn đang xếp sau gói bị huỷ ⇒ kéo lên nối liền, không để hở ngày.
+        SubscriptionQueue.Rechain(await subRepo.GetByMemberIdAsync(sub.MemberId, ct), VietnamClock.Today);
         await subRepo.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(
@@ -519,164 +512,55 @@ public sealed class MembershipService(
     }
 
     // -------------------------------------------------------------------------
-    // Subscriptions â€” nÄƒng cáº¥p gÃ³i (upgrade)
-    //   - TÃ­nh tiá»n cÃ²n láº¡i cá»§a gÃ³i cÆ°: giáº¯c má»¯c tÃ­nh theo cÃ´ng thiÃªc:
-    //       tiÃ»½n cÃ²n láº¡i = giá gÃ³i cÆ° × (buá»•i cÃ²n láº¡i / tÄng buá»•i cá»§a gÃ³i cÆ°)
-    //   - GÃ³i mÃ³i báº¯t Ä‘áº§u tÆ« ngÃ y nâng cáº¥p, hÐ¡n sá»¯ dÃ¹ng tÆ« ngÃ y Ä‘Ã³.
-    //   - Chá»‰ cho phép nÄƒng cáº¥p sang gÃ³i má»¯c giá cao hÆ¡n gÃ³i hiá»‡n táº¡i.
+    // Tổng quan gói của hội viên (đã thanh toán, còn hạn)
     // -------------------------------------------------------------------------
-    public async Task<ServiceResult<UpgradeSubscriptionResult>> UpgradeSubscriptionAsync(
-        long memberId, int newPlanId, long actorId, CancellationToken ct = default)
+    public async Task<ServiceResult<MemberPackageSummaryResponse>> GetPackageSummaryAsync(
+        long memberId, CancellationToken ct = default)
     {
-        // 1. Lá»§y gÃ³i Ä‘ang hoáº¡t Ä‘á»™ng cÁ»§a há»c viÃªn
-        var current = await subRepo.GetActiveByMemberIdAsync(memberId, ct);
-        if (current is null)
-            return ServiceResult<UpgradeSubscriptionResult>.Failure(
-                ErrorCodes.NoActiveSubscription, "Há»c viÃªn khÃ´ng cÃ³ gÃ³i táº­p Ä‘ang hoáº¡t Ä‘á»™ng Ä‘á»ƒ nâng cáº¥p.");
+        var today = VietnamClock.Today;
+        var subs  = (await subRepo.GetByMemberIdAsync(memberId, ct))
+            .Where(s => (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Frozen) && s.EndDate >= today)
+            .OrderBy(s => s.StartDate).ThenBy(s => s.Id)
+            .ToList();
+        var inUse = SubscriptionQueue.PickInUse(subs, today);
 
-        // 2. Lá»§y chi tiáº¿t gÃ³i cÆ°
-        var oldPlan = await planRepo.GetByIdAsync(current.PlanId, ct);
-        if (oldPlan is null)
-            return ServiceResult<UpgradeSubscriptionResult>.Failure(
-                ErrorCodes.PlanNotFound, "KhÃ´ng tÃ¬m tháº¥y gÃ³i hiá»‡n táº¡i.");
+        string StateOf(Subscription s) =>
+            s.Status == SubscriptionStatus.Frozen ? "FROZEN"
+            : s.StartDate > today                 ? "QUEUED"
+            : SubscriptionQueue.HasClassesLeft(s) ? "IN_USE"
+            : "USED_UP";
 
-        // 3. Lá»§y chi tiáº¿t gÃ³i mÃ³i
-        var newPlan = await planRepo.GetByIdAsync(newPlanId, ct);
-        if (newPlan is null)
-            return ServiceResult<UpgradeSubscriptionResult>.Failure(
-                ErrorCodes.PlanNotFound, "KhÃ´ng tÃ¬m tháº¥y gÃ³i mÃ³i.");
-        if (!newPlan.IsActive)
-            return ServiceResult<UpgradeSubscriptionResult>.Failure(
-                ErrorCodes.PlanInactive, "GÃ³i mÃ³i khÃ´ng cÃ²n hoáº¡t Ä‘á»™ng.");
-
-        // 4. Kiá»m tra nÄƒng cáº¥p: gÃ³i mÃ³i phÃ£i co giá cao hÆ¡n gÃ³i cÆ°
-        if (newPlan.Price <= oldPlan.Price)
-            return ServiceResult<UpgradeSubscriptionResult>.Failure(
-                ErrorCodes.SubscriptionUpgradeIneligible,
-                "Chá»‰ cÃ³ thá»ƒ nâng cáº¥p sang gÃ³i co giá cao hÆ¡n gÃ³i hiá»‡n táº¡i.");
-
-        // 5. TÃ­nh tiá»½n cÃ²n láº¡i cÁ»§a gÃ³i cÆ°
-        //    tiÁ»½n cÃ²n láº¡i = giá gÃ³i cÆ° × (buá»•i cÃ²n láº¡i / tÄng buá»•i)
-        //    Náº¿u gÃ³i cÆ° khÃ´ng giá»›i háº¡n buá»•i (MaxClasses == null) Ã­ khÃ´ng thá»ƒ tÃ­nh tiá»½n cÃ²n láº¡i.
-        var oldUsedClasses = 0;
-        decimal creditAmount = 0m;
-
-        if (oldPlan.MaxClasses.HasValue && oldPlan.MaxClasses.Value > 0
-            && current.RemainingClasses.HasValue && current.RemainingClasses.Value > 0)
+        var pending = new List<MemberPendingOrder>();
+        foreach (var p in await paymentRepo.GetPendingOnlineByMemberIdAsync(memberId, ct))
         {
-            // Goi gioi han buoi -> tinh theo so buoi con lai.
-            oldUsedClasses   = oldPlan.MaxClasses.Value - current.RemainingClasses.Value;
-            var pricePerSession = oldPlan.Price / oldPlan.MaxClasses.Value;
-            creditAmount     = pricePerSession * current.RemainingClasses.Value;
-        }
-        else if (oldPlan.DurationDays > 0)
-        {
-            // Goi khong gioi han buoi (RemainingClasses = null) -> quy doi theo so ngay con lai.
-            var totalDays     = oldPlan.DurationDays;
-            var remainingDays = current.EndDate.DayNumber - VietnamClock.Today.DayNumber + 1;
-            if (remainingDays < 0) remainingDays = 0;
-            if (remainingDays > totalDays) remainingDays = totalDays;
-            creditAmount = oldPlan.Price * remainingDays / totalDays;
-        }
-
-        if (creditAmount < 0m) creditAmount = 0m;
-        if (creditAmount > oldPlan.Price) creditAmount = oldPlan.Price;
-
-        // 6. TÃ­nh chÃªnh lá»¥ch phÃ£i trá» thÃªm
-        var amountDue = newPlan.Price - creditAmount;
-        if (amountDue < 0m) amountDue = 0m;
-
-        // 7. TÃ¡o gÃ³i mÃ³i bÁº­t Ä‘áº§u tÆ« hÃ´m nay
-        var today   = VietnamClock.Today;
-        var endDate = today.AddDays(newPlan.DurationDays - 1);
-        var now     = DateTimeOffset.UtcNow;
-
-        var newSub = new Subscription
-        {
-            MemberId             = memberId,
-            PlanId               = newPlanId,
-            SourceSubscriptionId = current.Id,
-            StartDate            = today,
-            EndDate              = endDate,
-            RemainingClasses     = newPlan.MaxClasses,
-            Status               = amountDue > 0m ? SubscriptionStatus.PendingPayment : SubscriptionStatus.Active,
-            CreatedBy            = actorId,
-            CreatedAt            = now,
-            UpdatedAt            = now,
-        };
-
-        await subRepo.AddAsync(newSub, ct);
-        await subRepo.SaveChangesAsync(ct);
-
-        // 8. Huá»· gÃ³i cÆ° (Ã§a há»c viÃªn sá»¯ dÃ»ng gÃ³i mÃ³i tÆ« ngÃ y hÃ´m nay)
-        current.Status    = SubscriptionStatus.Cancelled;
-        current.UpdatedAt = now;
-        subRepo.Update(current);
-        await subRepo.SaveChangesAsync(ct);
-
-        var created = await subRepo.GetByIdAsync(newSub.Id, ct);
-
-        // 7b. Difference to collect: create a PENDING payment of exactly the difference so the
-        //     existing counter / online QR flow charges the already-discounted amount.
-        if (amountDue > 0m)
-        {
-            var paymentId = await paymentRepo.NextIdAsync(ct);
-            var upgradePayment = new Payment
+            var plan = p.Subscription?.Plan ?? await planRepo.GetByIdAsync(p.Subscription?.PlanId ?? 0, ct);
+            pending.Add(new MemberPendingOrder
             {
-                Id             = paymentId,
-                PaymentCode    = $"PAY-{VietnamClock.Now:yyyyMM}-{paymentId:D4}",
-                SubscriptionId = newSub.Id,
-                MemberId       = memberId,
-                Amount         = amountDue,
-                PaymentMethod  = PaymentMethod.OnlineGateway,
-                Status         = PaymentStatus.Pending,
-                Note           = $"Nang cap goi {oldPlan.Name} -> {newPlan.Name}. "
-                               + $"Da tru {creditAmount:N0}d con lai cua goi cu, can thu them {amountDue:N0}d.",
-                CreatedAt      = now,
-                UpdatedAt      = now,
-            };
-            await paymentRepo.AddAsync(upgradePayment, ct);
-            await paymentRepo.SaveChangesAsync(ct);
+                PaymentId    = p.Id,
+                PaymentCode  = p.PaymentCode,
+                PlanId       = p.Subscription?.PlanId ?? 0,
+                PlanName     = plan?.Name ?? string.Empty,
+                Amount       = p.Amount,
+                PurchaseType = p.Subscription?.PurchaseType,
+                CreatedAt    = p.CreatedAt,
+            });
         }
 
-        await auditLogRepo.LogAsync(
-            actorId:    actorId,
-            action:     "UPGRADE_SUBSCRIPTION",
-            entityType: "Subscription",
-            entityId:   newSub.Id.ToString(),
-            oldValues:  JsonSerializer.Serialize(new { oldSubId = current.Id, oldPlanId = current.PlanId }),
-            newValues:  JsonSerializer.Serialize(new
-            {
-                newSub.Id,
-                newSub.PlanId,
-                StartDate = newSub.StartDate.ToString("yyyy-MM-dd"),
-                EndDate   = newSub.EndDate.ToString("yyyy-MM-dd"),
-                Credit    = creditAmount,
-                AmountDue = amountDue,
-                OldRemainingClasses = current.RemainingClasses,
-            }),
-            ct: ct);
+        var items  = subs.Select(s => new MemberPackageItem { State = StateOf(s), Subscription = MembershipMapper.ToSubscriptionResponse(s) }).ToList();
+        var usable = subs.Where(s => StateOf(s) != "USED_UP").ToList();
+        var hasUnlimited = usable.Any(s => s.RemainingClasses is null);
 
-        return ServiceResult<UpgradeSubscriptionResult>.Success(new UpgradeSubscriptionResult
+        return ServiceResult<MemberPackageSummaryResponse>.Success(new MemberPackageSummaryResponse
         {
-            SubscriptionId     = newSub.Id,
-            MemberId           = memberId,
-            MemberName         = current.Member?.FullName ?? string.Empty,
-            OldPlanId          = oldPlan.Id,
-            OldPlanName        = oldPlan.Name,
-            OldMaxClasses      = oldPlan.MaxClasses,
-            OldRemainingClasses= current.RemainingClasses,
-            OldUsedClasses     = oldUsedClasses,
-            OldPrice           = oldPlan.Price,
-            CreditAmount       = creditAmount,
-            NewPlanId          = newPlan.Id,
-            NewPlanName        = newPlan.Name,
-            NewMaxClasses      = newPlan.MaxClasses,
-            NewPrice           = newPlan.Price,
-            AmountDue          = amountDue,
-            StartDate          = today,
-            EndDate            = endDate,
-            Status             = newSub.Status,
+            TotalPackages          = usable.Count,
+            HasUnlimited           = hasUnlimited,
+            TotalRemainingClasses  = hasUnlimited ? null : usable.Sum(s => s.RemainingClasses ?? 0),
+            ValidUntil             = usable.Count == 0 ? null : usable.Max(s => s.EndDate),
+            NextActivatesOnBooking = inUse is null
+                                     && subs.Any(s => StateOf(s) == "USED_UP")
+                                     && subs.Any(s => StateOf(s) == "QUEUED"),
+            Packages               = items,
+            PendingOrders          = pending,
         });
     }
 }

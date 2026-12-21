@@ -31,4 +31,10 @@ public sealed class UpgradeSubscriptionResult
     public DateOnly StartDate { get; init; }
     public DateOnly EndDate { get; init; }
     public string Status { get; init; } = default!;
+
+    /// <summary>Đơn thu phần chênh lệch (null khi không phải trả thêm — gói đã nâng cấp ngay).</summary>
+    public long? PaymentId { get; init; }
+
+    /// <summary>Mã QR / link thanh toán phần chênh lệch (chỉ khi hội viên tự nâng cấp và còn phải trả).</summary>
+    public SportsCenterManagement.Application.DTOs.Payments.Responses.CheckoutResponse? Checkout { get; init; }
 }

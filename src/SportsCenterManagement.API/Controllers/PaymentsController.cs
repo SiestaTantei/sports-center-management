@@ -31,6 +31,16 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
+    // GET /api/v1/payments/checkout/preview?planId= — báo giá gia hạn / nâng cấp (ngày & số tiền do backend tính)
+    [HttpGet("checkout/preview")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(CheckoutPreviewResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewCheckout([FromQuery] int planId, CancellationToken ct)
+    {
+        var result = await paymentService.PreviewCheckoutAsync(CurrentUserId, planId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     // GET /api/v1/payments/my — lịch sử mua hàng & giao dịch của hội viên (lọc mã đơn/trạng thái/phương thức/khoảng ngày)
     [HttpGet("my")]
     [Authorize(Policy = "RequireMember")]

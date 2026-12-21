@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Copy, ExternalLink, QrCode, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Copy, ExternalLink, Info, QrCode, RotateCcw, XCircle } from 'lucide-react';
 import { membershipApi, paymentsApi } from '../../api/endpoints';
 import { ApiError, errorMessage } from '../../api/client';
-import type { Checkout, Plan, Subscription } from '../../api/types';
-import { addDays, daysBetween, dmy, parseBenefits, parseDateOnly, vnd } from '../../lib/format';
+import type { Checkout, MemberPackageSummary, PackageState, Plan } from '../../api/types';
+import { dmy, parseBenefits, parseDateOnly, startOfDay, vnd } from '../../lib/format';
 import { invoicePath } from '../../lib/paths';
 import { ErrorBox, Skeleton, Spinner, useCopy, useCountdown, useToast } from '../../components/ui';
 import { PageHeader, SectionHead, Stepper } from '../../components/kit';
@@ -43,13 +43,14 @@ export default function MemberPlans() {
   const qc = useQueryClient();
   const toast = useToast();
   const plans = useQuery({ queryKey: ['plans'], queryFn: membershipApi.plans, staleTime: 5 * 60_000 });
-  const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription, retry: false });
+  const summary = useQuery({ queryKey: ['my-package-summary'], queryFn: membershipApi.myPackageSummary });
+  // Danh sách đơn của tôi: backend hỏi cổng (payOS) các đơn đang chờ trước khi trả ⇒ đơn đã chuyển tiền không còn hiện "chờ".
   const mine = useQuery({ queryKey: ['my-payments'], queryFn: () => paymentsApi.mine(1, 5) });
 
   const [planId, setPlanId] = useState<number>();
   const [checkout, setCheckout] = useState<Checkout>();
   const [step, setStep] = useState<Step>('select');
-  // Hình thức khi đang có gói: 'extend' = nối tiếp sau gói hiện tại; 'upgrade' = nâng cấp thay thế ngay (trừ credit).
+  // Hình thức khi đang có gói: 'extend' = gia hạn (xếp sau các gói đã mua); 'upgrade' = nâng cấp thay gói đang dùng (trừ giá trị còn lại).
   const [mode, setMode] = useState<'extend' | 'upgrade'>('extend');
 
   const activePlans = useMemo(() => (plans.data ?? []).filter((p) => p.isActive)
@@ -58,92 +59,63 @@ export default function MemberPlans() {
   const best = [...save.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const selected = activePlans.find((p) => p.planId === planId);
   const pendingOrder = mine.data?.items.find((p) => p.status === 'PENDING' && p.paymentMethod === 'ONLINE_GATEWAY');
-  const current = sub.data;
+  const packages = summary.data?.packages ?? [];
+  const hasPackages = packages.length > 0;
+  const inUse = packages.find((p) => p.state === 'IN_USE')?.subscription ?? packages[0]?.subscription;
 
-  // Gói hiện tại (để tính credit khi nâng cấp) — tra trong danh sách gói đang bán.
-  const currentPlan = useMemo(
-    () => activePlans.find((p) => p.planId === current?.planId),
-    [activePlans, current],
-  );
-  // Nâng cấp = chọn gói có giá cao hơn gói đang dùng.
-  const upgrade = useMemo(() => {
-    if (!current || !currentPlan || !selected) return null;
-    if (selected.planId === current.planId) return null;
-    if (selected.price <= currentPlan.price) return null;
-
-    const oldMax = currentPlan.maxClasses ?? null;
-    const rem = current.remainingClasses ?? null;
-    let credit = 0;
-    if (oldMax && oldMax > 0 && rem != null && rem > 0) {
-      // Gói giới hạn buổi: theo số buổi còn lại.
-      credit = (currentPlan.price / oldMax) * rem;
-    } else if (currentPlan.durationDays > 0) {
-      // Gói không giới hạn buổi: quy đổi theo số ngày còn lại (khớp backend).
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
-      const end = parseDateOnly(current.endDate);
-      const totalDays = currentPlan.durationDays;
-      let remainingDays = Math.floor((end.getTime() - now.getTime()) / 86_400_000) + 1;
-      if (remainingDays < 0) remainingDays = 0;
-      if (remainingDays > totalDays) remainingDays = totalDays;
-      credit = (currentPlan.price * remainingDays) / totalDays;
-    }
-    credit = Math.min(Math.max(credit, 0), currentPlan.price);
-    const amountDue = Math.max(0, selected.price - credit);
-    return { credit, amountDue };
-  }, [current, currentPlan, selected]);
+  // Ngày & số tiền do backend báo giá (nguồn duy nhất, khớp lúc thanh toán thật).
+  const preview = useQuery({
+    queryKey: ['checkout-preview', planId],
+    queryFn: () => paymentsApi.previewCheckout(planId!),
+    enabled: !!planId && step === 'select',
+    placeholderData: (prev) => (prev?.planId === planId ? prev : undefined),
+  });
+  const quote = preview.data?.planId === planId ? preview.data : undefined;
 
   // Mặc định chọn gói đang dùng (gia hạn), không có thì gói đầu.
   useEffect(() => {
     if (planId || !activePlans.length) return;
-    setPlanId(pendingOrder?.planId ?? current?.planId ?? activePlans[0].planId);
-  }, [activePlans, current, pendingOrder, planId]);
+    setPlanId(pendingOrder?.planId ?? inUse?.planId ?? activePlans[0].planId);
+  }, [activePlans, inUse, pendingOrder, planId]);
 
-  // Ngày dự kiến: nối tiếp gói đang chạy (giống logic backend).
-  const today = new Date();
-  const startDate = current ? addDays(parseDateOnly(current.endDate), 1) : new Date();
-
-  // Chỉ được NÂNG CẤP khi chọn gói giá cao hơn gói đang dùng (khớp điều kiện backend).
-  const canUpgrade = !!upgrade;
+  // Chỉ được NÂNG CẤP khi backend cho phép (gói giá cao hơn gói đang dùng, gói đang dùng còn giá trị).
+  const canUpgrade = !!quote?.upgrade.allowed;
   const isUpgrade = mode === 'upgrade' && canUpgrade;
-  // Ngày & số tiền hiệu lực theo hình thức đang chọn.
-  const effStart = isUpgrade ? today : startDate;
-  const effEnd = selected ? addDays(effStart, selected.durationDays - 1) : undefined;
-  const effAmount = isUpgrade ? upgrade!.amountDue : selected?.price;
+  const effStart = isUpgrade ? quote?.upgrade.startDate : quote?.renew.startDate;
+  const effEnd = isUpgrade ? quote?.upgrade.endDate : quote?.renew.endDate;
+  const effAmount = isUpgrade ? quote?.upgrade.amountDue : (quote?.renew.amount ?? selected?.price);
+  const isRenew = quote?.renew.purchaseType === 'RENEW';
+  // Gói khác gói đang dùng mà không được nâng cấp (vd. gói thấp hơn) ⇒ giải thích vì sao chỉ gia hạn.
+  const upgradeHint = hasPackages && selected && selected.planId !== inUse?.planId && !canUpgrade ? quote?.upgrade.reason : null;
 
-  // Chọn gói không đủ điều kiện nâng cấp → quay lại chế độ nối gói.
+  // Chọn gói không đủ điều kiện nâng cấp → quay lại chế độ gia hạn.
   useEffect(() => { if (!canUpgrade) setMode('extend'); }, [canUpgrade]);
 
-  const start = useMutation({
-    mutationFn: (id: number) => paymentsApi.checkout(id),
-    onSuccess: (c) => {
-      setCheckout(c);
-      setStep('pay');
-      qc.invalidateQueries({ queryKey: ['my-payments'] });
-      if (c.isExistingOrder) toast('Đã mở lại đơn đang chờ của bạn.');
-    },
-    onError: (e) => toast(errorMessage(e), 'error'),
-  });
+  const refreshPackages = () => {
+    qc.invalidateQueries({ queryKey: ['my-package-summary'] });
+    qc.invalidateQueries({ queryKey: ['my-subscription'] });
+    qc.invalidateQueries({ queryKey: ['checkout-preview'] });
+    qc.invalidateQueries({ queryKey: ['my-payments'] });
+  };
 
-  // Nâng cấp gói: gọi API upgrade (tính credit + tạo gói mới), sau đó nếu còn chênh lệch thì mở QR thu phần chênh lệch.
-  const upgradeNow = useMutation({
-    mutationFn: () => membershipApi.upgradeMySubscription(selected!.planId),
-    onSuccess: async (r) => {
-      qc.invalidateQueries({ queryKey: ['my-subscription'] });
-      qc.invalidateQueries({ queryKey: ['my-payments'] });
-      if (r.amountDue <= 0) {
-        toast(`Đã nâng cấp lên ${r.newPlanName}. Không cần trả thêm.`);
+  const openCheckout = (c: Checkout) => {
+    setCheckout(c);
+    setStep('pay');
+    if (c.isExistingOrder) toast('Đã mở lại đơn đang chờ của bạn.');
+  };
+
+  // Một API cho cả 2 hình thức: RENEW (mua mới / gia hạn) và UPGRADE (backend thu đúng phần chênh lệch;
+  // gói cũ chỉ bị thay khi đã thanh toán). Đơn y hệt còn hạn ⇒ backend mở lại đơn cũ.
+  const purchase = useMutation({
+    mutationFn: ({ id, mode }: { id: number; mode: 'RENEW' | 'UPGRADE' }) => paymentsApi.checkout(id, mode),
+    onSuccess: (c) => {
+      refreshPackages();
+      if (c.noPaymentRequired) {
+        toast(`Đã nâng cấp lên ${c.planName}. Không cần trả thêm.`);
         setStep('select');
         return;
       }
-      try {
-        // Đơn chênh lệch đã được tạo sẵn với đúng số tiền → checkout sẽ tái sử dụng đơn này.
-        const c = await paymentsApi.checkout(selected!.planId);
-        setCheckout(c);
-        setStep('pay');
-      } catch (e) {
-        toast(errorMessage(e), 'error');
-      }
+      openCheckout(c);
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
@@ -160,9 +132,8 @@ export default function MemberPlans() {
     const s = poll.data?.status;
     if (step !== 'pay' || !s || s === 'PENDING') return;
     setStep(s === 'PAID' ? 'paid' : 'failed');
-    qc.invalidateQueries({ queryKey: ['my-subscription'] });
-    qc.invalidateQueries({ queryKey: ['my-payments'] });
-  }, [poll.data?.status, step, qc]);
+    refreshPackages();
+  }, [poll.data?.status, step]); // refreshPackages chỉ gọi invalidate — không cần là dependency
 
   const cancel = useMutation({
     mutationFn: () => paymentsApi.cancel(checkout!.paymentId),
@@ -172,39 +143,49 @@ export default function MemberPlans() {
 
   const countdown = useCountdown(step === 'pay' ? checkout?.expiresAt : undefined);
   const locked = step !== 'select';
-  const busy = start.isPending || upgradeNow.isPending;
+  const busy = purchase.isPending;
   const pay = () => {
-    if (!selected) return;
-    if (isUpgrade) upgradeNow.mutate();
-    else start.mutate(selected.planId);
+    if (selected) purchase.mutate({ id: selected.planId, mode: isUpgrade ? 'UPGRADE' : 'RENEW' });
   };
+  // Mở lại đơn đang chờ đúng hình thức của nó (đơn nâng cấp ⇒ mở lại đúng đơn chênh lệch).
+  const reopen = () => {
+    if (!pendingOrder) return;
+    setPlanId(pendingOrder.planId);
+    purchase.mutate({ id: pendingOrder.planId, mode: pendingOrder.purchaseType === 'UPGRADE' ? 'UPGRADE' : 'RENEW' });
+  };
+
+  const paidStart = poll.data?.subscriptionStartDate;
+  const paidIsQueued = !!paidStart && parseDateOnly(paidStart) > startOfDay(new Date());
 
   return (
     <main className={`page plans-page${step === 'select' ? ' has-paybar' : ''}`}>
       <PageHeader title="Gói tập"
-        description={current ? 'Gia hạn hoặc nâng cấp — gói mới nối tiếp gói hiện tại, không mất ngày.' : 'Chọn gói phù hợp, thanh toán bằng QR và gói được kích hoạt ngay.'}
+        description={hasPackages
+          ? 'Gia hạn để xếp thêm gói nối tiếp (không mất ngày), hoặc nâng cấp lên gói cao hơn và chỉ trả phần chênh lệch.'
+          : 'Chọn gói phù hợp, thanh toán bằng QR và gói được kích hoạt ngay.'}
         actions={<Stepper steps={['Chọn gói', 'Thanh toán', 'Hoàn tất']} current={STEP_INDEX[step]} error={step === 'failed'} />} />
 
       {pendingOrder && step === 'select' && (
         <div className="alert alert-warn" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ flex: 1, minWidth: 220 }}>Bạn còn đơn <strong>{pendingOrder.planName}</strong> chưa thanh toán. Mở lại để quét mã, không tạo đơn mới.</span>
-          <button type="button" className="btn btn-sm btn-secondary" disabled={start.isPending}
-            onClick={() => { setPlanId(pendingOrder.planId); start.mutate(pendingOrder.planId); }}>Mở lại đơn</button>
+          <span style={{ flex: 1, minWidth: 220 }}>
+            Bạn còn đơn {pendingOrder.purchaseType === 'UPGRADE' ? 'nâng cấp lên' : ''} <strong>{pendingOrder.planName}</strong> chưa thanh toán ({vnd(pendingOrder.amount)}). Mở lại để quét mã, không tạo đơn mới.
+          </span>
+          <button type="button" className="btn btn-sm btn-secondary" disabled={busy} onClick={reopen}>Mở lại đơn</button>
         </div>
       )}
 
-      {current && <CurrentPlan s={current} />}
+      {summary.data && hasPackages && <PackageOverview s={summary.data} />}
 
       <div className="split plans-split">
         <section className="main" aria-labelledby="ds-goi">
-          <SectionHead id="ds-goi" title={current ? 'Gia hạn hoặc nâng cấp' : 'Chọn gói'}
+          <SectionHead id="ds-goi" title={hasPackages ? 'Gia hạn hoặc nâng cấp' : 'Chọn gói'}
             description="Với gói giới hạn buổi, mỗi lần đặt lớp trừ 1 lượt." />
           {plans.isLoading ? <div className="plan-grid"><Skeleton h={300} /><Skeleton h={300} /><Skeleton h={300} /></div>
             : plans.isError ? <ErrorBox error={plans.error} onRetry={() => plans.refetch()} />
             : (
               <div className="plan-grid" role="radiogroup" aria-label="Gói tập">
                 {activePlans.map((p) => (
-                  <PlanOption key={p.planId} plan={p} checked={p.planId === planId} current={p.planId === current?.planId}
+                  <PlanOption key={p.planId} plan={p} checked={p.planId === planId} current={p.planId === inUse?.planId}
                     saving={save.get(p.planId)} best={p.planId === best}
                     disabled={locked && p.planId !== planId} onPick={() => !locked && setPlanId(p.planId)} />
                 ))}
@@ -216,36 +197,57 @@ export default function MemberPlans() {
           <section className="card stack" aria-labelledby="tom-tat" style={{ ['--gap' as string]: '16px' }}>
             <h2 id="tom-tat" className="card-title">Tóm tắt đơn</h2>
             {canUpgrade && step === 'select' && (
-              <div className="segmented" role="group" aria-label="Hình thức thanh toán">
+              <div className="segmented" role="group" aria-label="Hình thức mua">
                 <button type="button" aria-pressed={mode === 'extend'} onClick={() => setMode('extend')}>
-                  <CalendarDays size={15} aria-hidden="true" style={{ verticalAlign: -3 }} /> Nối gói
+                  <CalendarDays size={15} aria-hidden="true" style={{ verticalAlign: -3 }} /> Gia hạn
                 </button>
                 <button type="button" aria-pressed={mode === 'upgrade'} onClick={() => setMode('upgrade')}>
                   <ArrowUpRight size={15} aria-hidden="true" style={{ verticalAlign: -3 }} /> Nâng cấp
                 </button>
               </div>
             )}
-            {selected ? (
+            {selected && (quote || checkout) ? (
               <>
                 <dl className="sum-dl">
                   <dt>Gói</dt><dd>{selected.name}</dd>
                   <dt>Thời hạn</dt><dd>{durationLabel(selected.durationDays)} · {selected.maxClasses ? `${selected.maxClasses} buổi` : 'không giới hạn buổi'}</dd>
                   <dt>Bắt đầu</dt><dd>{checkout ? dmy(checkout.expectedStartDate) : dmy(effStart)}</dd>
                   <dt>Kết thúc</dt><dd>{checkout ? dmy(checkout.expectedEndDate) : dmy(effEnd)}</dd>
-                  {isUpgrade && <><dt>Gói cũ còn lại</dt><dd>−{vnd(upgrade!.credit)}</dd></>}
+                  {isUpgrade && quote && <>
+                    <dt>Giá gói mới</dt><dd>{vnd(quote.price)}</dd>
+                    <dt>Gói {quote.upgrade.currentPlanName} còn lại</dt>
+                    <dd>−{vnd(quote.upgrade.creditAmount)}{quote.upgrade.currentMaxClasses
+                      ? <small className="muted"> ({quote.upgrade.currentRemainingClasses}/{quote.upgrade.currentMaxClasses} buổi)</small> : null}</dd>
+                    {(quote.upgrade.queuedPackages ?? []).map((q) => (
+                      <Fragment key={q.subscriptionId}>
+                        <dt>Gói đã gia hạn trước</dt>
+                        <dd>
+                          Giữ nguyên · {q.planName} {q.remainingClasses == null ? '(không giới hạn buổi)' : `${q.remainingClasses} buổi`}
+                          <small className={`sum-sub${q.shifted ? ' shifted' : ''}`}>
+                            {q.shifted
+                              ? <>dời sang {dmy(q.newStartDate)} – {dmy(q.newEndDate)} <s>{dmy(q.startDate)} – {dmy(q.endDate)}</s></>
+                              : <>giữ ngày {dmy(q.startDate)} – {dmy(q.endDate)}</>}
+                          </small>
+                        </dd>
+                      </Fragment>
+                    ))}
+                  </>}
                 </dl>
                 {isUpgrade
-                  ? <p className="sum-note"><ArrowUpRight size={15} aria-hidden="true" /> Nâng cấp — gói mới hiệu lực từ hôm nay, trừ phần còn lại của gói cũ.</p>
-                  : current && <p className="sum-note"><CalendarDays size={15} aria-hidden="true" /> Nối gói — gói mới bắt đầu {dmy(startDate)}, sau khi gói hiện tại kết thúc.</p>}
+                  ? <p className="sum-note"><ArrowUpRight size={15} aria-hidden="true" /> Nâng cấp — gói mới dùng từ hôm nay; gói {quote?.upgrade.currentPlanName} được thay khi bạn thanh toán xong.{quote?.upgrade.queuedPackages?.length ? ' Gói đã gia hạn trước không mất, chỉ nối tiếp ngay sau gói mới.' : ''}</p>
+                  : isRenew
+                    ? <p className="sum-note"><CalendarDays size={15} aria-hidden="true" /> Gia hạn — gói mới bắt đầu {dmy(effStart)}, ngay sau gói {quote?.renew.afterPlanName ?? 'hiện tại'}. Hết buổi sớm thì gói mới tự kích hoạt khi bạn đặt lớp.</p>
+                    : null}
+                {upgradeHint && step === 'select' && <p className="sum-note muted"><Info size={15} aria-hidden="true" /> {upgradeHint}</p>}
               </>
-            ) : <Skeleton h={100} />}
+            ) : preview.isError ? <ErrorBox error={preview.error} onRetry={() => preview.refetch()} /> : <Skeleton h={100} />}
             <div className="sum-total">
               <span>{isUpgrade ? 'Cần trả thêm' : 'Tổng thanh toán'}</span>
-              <b>{vnd(effAmount)}</b>
+              <b>{vnd(checkout?.amount ?? effAmount)}</b>
             </div>
             {step === 'select' && (
-              <button type="button" className={`btn btn-lg sum-pay ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={!selected || busy} aria-busy={busy || undefined} onClick={pay}>
-                {busy ? <Spinner /> : isUpgrade ? <ArrowUpRight size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />} {isUpgrade ? 'Nâng cấp gói' : current ? 'Gia hạn & thanh toán' : 'Thanh toán bằng QR'}
+              <button type="button" className={`btn btn-lg sum-pay ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={!selected || !quote || busy} aria-busy={busy || undefined} onClick={pay}>
+                {busy ? <Spinner /> : isUpgrade ? <ArrowUpRight size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />} {isUpgrade ? 'Nâng cấp gói' : isRenew ? 'Gia hạn & thanh toán' : 'Thanh toán bằng QR'}
               </button>
             )}
           </section>
@@ -259,7 +261,13 @@ export default function MemberPlans() {
             <section className="card result-card success" role="status">
               <CheckCircle2 size={40} aria-hidden="true" />
               <h2 className="section-title">Thanh toán thành công</h2>
-              <p className="muted">{poll.data?.planName} đã kích hoạt: {dmy(poll.data?.subscriptionStartDate)} – {dmy(poll.data?.subscriptionEndDate)}.</p>
+              <p className="muted">
+                {(poll.data?.purchaseType ?? checkout.purchaseType) === 'UPGRADE'
+                  ? <>Đã nâng cấp lên {poll.data?.planName}: {dmy(paidStart)} – {dmy(poll.data?.subscriptionEndDate)}.</>
+                  : paidIsQueued
+                    ? <>Đã gia hạn {poll.data?.planName}: bắt đầu {dmy(paidStart)} (sau gói hiện tại), đến {dmy(poll.data?.subscriptionEndDate)}.</>
+                    : <>{poll.data?.planName} đã kích hoạt: {dmy(paidStart)} – {dmy(poll.data?.subscriptionEndDate)}.</>}
+              </p>
               <Link to={invoicePath('MEMBER', checkout.paymentId)} className="btn btn-primary">Xem hoá đơn</Link>
               <Link to="/app" className="btn btn-secondary">Về Tổng quan</Link>
             </section>
@@ -269,7 +277,7 @@ export default function MemberPlans() {
             <section className="card result-card danger" role="alert">
               <XCircle size={40} aria-hidden="true" />
               <h2 className="section-title">Thanh toán chưa thành công</h2>
-              <p className="muted">Đơn đã bị huỷ hoặc quá hạn. Bạn chưa bị trừ tiền cho đơn này.</p>
+              <p className="muted">Đơn đã bị huỷ hoặc quá hạn. Bạn chưa bị trừ tiền cho đơn này{checkout?.purchaseType === 'UPGRADE' ? ', gói hiện tại vẫn giữ nguyên' : ''}.</p>
               <button type="button" className="btn btn-primary" onClick={() => { setCheckout(undefined); setStep('select'); }}>
                 <RotateCcw size={18} aria-hidden="true" /> Thử lại
               </button>
@@ -285,9 +293,9 @@ export default function MemberPlans() {
         <div className="paybar" aria-label="Thanh toán">
           <div className="pb-tx">
             <strong>{selected.name}</strong>
-            <span>{vnd(effAmount)}{isUpgrade ? ' · nâng cấp' : current ? ` · nối gói từ ${startDate.getDate()}/${startDate.getMonth() + 1}` : ''}</span>
+            <span>{vnd(effAmount)}{isUpgrade ? ' · nâng cấp' : isRenew && effStart ? ` · gia hạn từ ${dmy(effStart)}` : ''}</span>
           </div>
-          <button type="button" className={`btn ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={busy} aria-busy={busy || undefined} onClick={pay}>
+          <button type="button" className={`btn ${isUpgrade ? 'btn-upgrade' : 'btn-primary'}`} disabled={!quote || busy} aria-busy={busy || undefined} onClick={pay}>
             {busy ? <Spinner /> : isUpgrade ? <ArrowUpRight size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />} {isUpgrade ? 'Nâng cấp' : 'Thanh toán'}
           </button>
         </div>
@@ -296,25 +304,71 @@ export default function MemberPlans() {
   );
 }
 
-function CurrentPlan({ s }: { s: Subscription }) {
-  const daysLeft = Math.max(0, daysBetween(new Date(), parseDateOnly(s.endDate)) + 1);
-  const frozen = s.status === 'FROZEN';
+const STATE_LABEL: Record<PackageState, { text: string; cls: string }> = {
+  IN_USE:  { text: 'Đang dùng', cls: 'badge-success' },
+  USED_UP: { text: 'Hết buổi', cls: 'badge-neutral' },
+  FROZEN:  { text: 'Tạm dừng', cls: 'badge-info' },
+  QUEUED:  { text: 'Kế tiếp', cls: 'badge-info' },
+};
+
+const PURCHASE_LABEL: Record<string, string> = { NEW: 'Mua mới', RENEW: 'Gia hạn', UPGRADE: 'Nâng cấp' };
+
+/** Tổng quan mọi gói đã thanh toán còn hạn: số gói, tổng buổi, hạn cuối + danh sách theo thứ tự dùng. */
+function PackageOverview({ s }: { s: MemberPackageSummary }) {
+  const current = s.packages.find((p) => p.state === 'IN_USE')?.subscription;
+  const nextPkg = s.packages.find((p) => p.state === 'QUEUED')?.subscription;
+  // Gói đang dùng sắp hết buổi mà đã có gói kế tiếp ⇒ báo trước là sẽ tự chuyển.
+  const nearlyOut = !!current && !!nextPkg && current.remainingClasses != null && current.remainingClasses <= 2;
   return (
-    <section className="card current-plan" aria-labelledby="goi-hien-tai">
-      <div className="cp-main">
-        <span className="eyebrow">Gói hiện tại</span>
-        <h2 id="goi-hien-tai" className="card-title">{s.planName}</h2>
-        <span className="muted small">{dmy(s.startDate)} – {dmy(s.endDate)}</span>
+    <section className="card pkg-overview" aria-labelledby="goi-cua-toi">
+      <div className="current-plan pkg-head">
+        <div className="cp-main">
+          <span className="eyebrow">Gói của tôi</span>
+          <h2 id="goi-cua-toi" className="card-title">{s.totalPackages} gói đã thanh toán</h2>
+          <span className="muted small">{s.validUntil ? `Tập được đến hết ngày ${dmy(s.validUntil)}` : 'Các gói trong hạn đã dùng hết buổi'}</span>
+        </div>
+        <dl className="cp-facts">
+          <div><dt>Tổng buổi còn lại</dt><dd>{s.hasUnlimited ? 'Không giới hạn' : <>{s.totalRemainingClasses ?? 0} <small>buổi</small></>}</dd></div>
+          <div><dt>Số gói</dt><dd>{s.totalPackages} <small>gói</small></dd></div>
+          <div><dt>Hiệu lực đến</dt><dd>{s.validUntil ? dmy(s.validUntil) : '—'}</dd></div>
+        </dl>
       </div>
-      <dl className="cp-facts">
-        <div><dt>Còn lại</dt><dd>{daysLeft} <small>ngày</small></dd></div>
-        <div><dt>Buổi còn lại</dt><dd>{s.remainingClasses == null ? 'Không giới hạn' : <>{s.remainingClasses} <small>buổi</small></>}</dd></div>
-        <div><dt>Trạng thái</dt><dd>
-          {frozen ? <span className="badge badge-info">Tạm dừng</span>
-            : daysLeft <= 7 ? <span className="badge badge-warn">Sắp hết hạn</span>
-            : <span className="badge badge-success">Đang hoạt động</span>}
-        </dd></div>
-      </dl>
+      {s.nextActivatesOnBooking && (
+        <p className="alert alert-info pkg-alert">Gói đang dùng đã hết buổi — gói kế tiếp sẽ tự kích hoạt từ hôm nay khi bạn đặt lớp, không cần chờ gói cũ hết hạn.</p>
+      )}
+      {nearlyOut && (
+        <p className="alert alert-info pkg-alert">Gói {current!.planName} còn {current!.remainingClasses} buổi — dùng hết thì gói {nextPkg!.planName} tự kích hoạt khi bạn đặt lớp tiếp theo.</p>
+      )}
+      <ol className="pkg-list">
+        {s.packages.map(({ state, subscription: p }, i) => {
+          const total = p.planMaxClasses ?? null;
+          const left = p.remainingClasses ?? null;
+          const used = total != null && left != null ? Math.max(0, total + (p.carriedOverClasses ?? 0) - left) : null;
+          const label = STATE_LABEL[state];
+          return (
+            <li key={p.subscriptionId} className={`pkg-row pkg-${state.toLowerCase()}`}>
+              <span className="pkg-idx" aria-hidden="true">{i + 1}</span>
+              <div className="pkg-main">
+                <div className="pkg-title">
+                  <b>{p.planName}</b>
+                  <span className={`badge ${label.cls}`}>{label.text}</span>
+                  {p.purchaseType && <span className="badge badge-neutral">{PURCHASE_LABEL[p.purchaseType]}</span>}
+                </div>
+                <span className="muted small">{dmy(p.startDate)} – {dmy(p.endDate)}</span>
+              </div>
+              <div className="pkg-classes">
+                {left == null ? <b>Không giới hạn</b> : <><b>{left}</b> <small className="muted">buổi còn lại</small></>}
+                {total != null && left != null && (
+                  <div className="bar" role="img" aria-label={`Đã dùng ${used} buổi, còn ${left} buổi`}>
+                    <span style={{ width: `${Math.min(100, (left / Math.max(1, total + (p.carriedOverClasses ?? 0))) * 100)}%` }} />
+                  </div>
+                )}
+                {!!p.carriedOverClasses && <small className="muted">gồm {p.carriedOverClasses} buổi chuyển từ gói trước</small>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }

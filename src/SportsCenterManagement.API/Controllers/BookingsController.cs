@@ -46,6 +46,21 @@ public sealed class BookingsController(IBookingService bookingService, INotifica
     }
 
     /// <summary>
+    /// Buổi học sẽ trừ vào gói nào nếu đặt. MEMBER xem cho mình; Lễ tân / Quản lý truyền memberId khi đặt hộ.
+    /// </summary>
+    [HttpGet("subscription-preview")]
+    [Authorize(Roles = BookerRoles)]
+    [ProducesResponseType(typeof(ApiResponse<BookingSubscriptionPreviewResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewSubscription(
+        [FromQuery] long sessionId, [FromQuery] long? memberId, CancellationToken ct)
+    {
+        var target = CurrentRoleCode == RoleCodes.Member ? CurrentUserId : memberId;
+        if (target is null) return ServiceError(ErrorCodes.ValidationError, "Thiếu memberId.");
+        var result = await bookingService.PreviewSubscriptionAsync(target.Value, sessionId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    /// <summary>
     /// Danh sách booking (lọc theo member / buổi học / HLV / trạng thái).
     /// MEMBER chỉ thấy booking của mình; COACH chỉ thấy booking các buổi mình dạy.
     /// </summary>

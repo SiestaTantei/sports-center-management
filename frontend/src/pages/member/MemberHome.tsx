@@ -10,6 +10,7 @@ import { MemberBookDialog, isBookable } from '../../components/BookingDialogs';
 import { ErrorBox, Skeleton } from '../../components/ui';
 import { EmptyState, SectionHead, SportTag, StateBadge, paymentState, sportKey } from '../../components/kit';
 import { RoleHero } from '../../components/RoleHero';
+import { currentEndsSoon, packageStack, type PackageStack } from '../../lib/packageStack';
 import { addDays, daysBetween, dmy, dow, dowLong, firstName, hm, parseDateOnly, startOfDay, toDateOnly, vnd } from '../../lib/format';
 
 /** "2 ngày 3 giờ" / "3 giờ 15 phút" / "15 phút" — cập nhật mỗi phút. */
@@ -31,6 +32,7 @@ export default function MemberHome() {
   const [now] = useState(() => new Date());
   const sub = useQuery({ queryKey: ['my-subscription'], queryFn: membershipApi.mySubscription, retry: false });
   const plans = useQuery({ queryKey: ['plans'], queryFn: membershipApi.plans, staleTime: 5 * 60_000 });
+  const summary = useQuery({ queryKey: ['my-package-summary'], queryFn: membershipApi.myPackageSummary });
   const payments = useQuery({ queryKey: ['my-payments'], queryFn: () => paymentsApi.mine(1, 5) });
   const week = useQuery({
     queryKey: ['upcoming-sessions'],
@@ -51,8 +53,11 @@ export default function MemberHome() {
   const noSub = sub.error instanceof ApiError && (sub.error.code === 'NO_ACTIVE_SUBSCRIPTION' || sub.error.status === 404);
   const s = sub.data;
   const frozen = s?.status === 'FROZEN';
-  const daysLeft = s ? Math.max(0, daysBetween(now, parseDateOnly(s.endDate)) + 1) : 0;
+  // Đã mua nhiều gói (gia hạn trước) ⇒ hiển thị số cộng dồn: ngày tới hạn cuối, tổng buổi mọi gói.
+  const stack = packageStack(summary.data, now);
+  const daysLeft = stack ? stack.daysLeft : s ? Math.max(0, daysBetween(now, parseDateOnly(s.endDate)) + 1) : 0;
   const expiring = !!s && !frozen && daysLeft <= 7;
+  const classesLeft = stack ? stack.totalLeft : s?.remainingClasses ?? null;
   const totalClasses = s ? plans.data?.find((p) => p.planId === s.planId)?.maxClasses ?? null : null;
   // Chỉ đếm buổi có điểm danh trong kỳ của gói hiện tại (không cộng dồn các gói cũ).
   const attended = s ? bookings.filter((b) => b.status === 'ATTENDED'
@@ -74,8 +79,9 @@ export default function MemberHome() {
         title={`Chào ${firstName(auth.user.fullName)}`}
         subtitle="Sẵn sàng cho buổi tập hôm nay? Đặt lớp, xem gói và thanh toán ngay."
         badges={[
-          s ? `Gói ${s.planName}` : 'Chưa có gói',
+          s ? `Gói ${stack?.label ?? s.planName}` : 'Chưa có gói',
           s ? `Còn ${daysLeft} ngày` : 'Chọn gói để bắt đầu',
+          ...(s ? [classesLeft == null ? 'Không giới hạn buổi' : `${classesLeft} buổi còn lại`] : []),
           `${upcomingBooked.length} buổi đã đặt`,
         ]}
         actions={
@@ -123,7 +129,7 @@ export default function MemberHome() {
           {sub.isLoading ? <div className="stack"><Skeleton h={18} w="40%" /><Skeleton h={96} /><Skeleton h={44} /></div>
             : sub.isError ? <ErrorBox error={sub.error} onRetry={() => sub.refetch()} />
             : s && <PlanCard s={s} daysLeft={daysLeft} frozen={frozen} expiring={expiring} total={totalClasses}
-                attended={mine.isLoading ? null : attended} primary={primary === 'renew'} now={now} />}
+                attended={mine.isLoading ? null : attended} primary={primary === 'renew'} now={now} stack={stack} />}
         </section>
       </div>
       )}
@@ -223,21 +229,25 @@ function Suggestions({ list, loading, frozen, onBook }: {
   );
 }
 
-function PlanCard({ s, daysLeft, frozen, expiring, total, attended, primary, now }: {
+function PlanCard({ s, daysLeft, frozen, expiring, total, attended, primary, now, stack }: {
   s: Subscription; daysLeft: number; frozen: boolean; expiring: boolean; total: number | null; attended: number | null; primary: boolean; now: Date;
+  /** Có từ 2 gói còn dùng được ⇒ số cộng dồn (null = chỉ 1 gói, hiển thị như cũ). */
+  stack: PackageStack | null;
 }) {
   const start = parseDateOnly(s.startDate);
-  const end = parseDateOnly(s.endDate);
+  const end = parseDateOnly(stack ? stack.validUntil : s.endDate);
   const span = Math.max(1, daysBetween(start, end) + 1);
   const frac = daysBetween(now, start) > 0 ? 1 : Math.min(1, daysLeft / span);
   const R = 34, C = 2 * Math.PI * R;
-  const unlimited = s.remainingClasses == null;
-  const left = s.remainingClasses ?? 0;
+  const left = stack ? stack.totalLeft : s.remainingClasses ?? null;
+  const unlimited = left == null;
+  const totalAll = stack ? stack.totalBought : total;
+  const warnCurrent = !!stack && currentEndsSoon(stack, now);
   return (
     <>
       <div className="hp-head">
         <div>
-          <h2 id="home-plan-t" className="card-title">{s.planName}</h2>
+          <h2 id="home-plan-t" className="card-title">{stack ? stack.label : s.planName}</h2>
           <span className="muted small">{dmy(start)} – {dmy(end)}</span>
         </div>
         {frozen ? <span className="badge badge-info"><Snowflake size={13} aria-hidden="true" /> Tạm dừng</span>
@@ -255,10 +265,22 @@ function PlanCard({ s, daysLeft, frozen, expiring, total, attended, primary, now
         </div>
         <dl className="hp-facts">
           <div>
-            <dt>Buổi còn lại</dt>
-            <dd>{unlimited ? 'Không giới hạn' : <>{left}{total != null && <small> / {total}</small>}</>}</dd>
-            {!unlimited && total != null && (
-              <div className="bar" role="img" aria-label={`Còn ${left} trên ${total} buổi`}><span style={{ width: `${Math.min(100, (left / Math.max(1, total)) * 100)}%` }} /></div>
+            <dt>{stack ? <>Tổng buổi còn lại <small>({stack.count} gói)</small></> : 'Buổi còn lại'}</dt>
+            <dd>{unlimited ? 'Không giới hạn' : <>{left}{totalAll != null && <small> / {totalAll}</small>}</>}</dd>
+            {!unlimited && totalAll != null && (
+              <div className="bar" role="img" aria-label={`Còn ${left} trên ${totalAll} buổi`}><span style={{ width: `${Math.min(100, (left / Math.max(1, totalAll)) * 100)}%` }} /></div>
+            )}
+            {stack && (
+              <ul className="hp-parts">
+                <li className={warnCurrent ? 'warn' : undefined}>
+                  Gói hiện tại: <b>{stack.current.remainingClasses ?? 'không giới hạn'}</b>{stack.current.remainingClasses != null && ' buổi'} — dùng trước {dmy(stack.current.endDate)}
+                </li>
+                {stack.next.map((n) => (
+                  <li key={n.subscriptionId}>
+                    Gói kế tiếp: <b>{n.remainingClasses ?? 'không giới hạn'}</b>{n.remainingClasses != null && ' buổi'} — từ {dmy(n.startDate)}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
           <div><dt>Đã tham gia trong gói</dt><dd>{attended == null ? '—' : <>{attended} <small>buổi</small></>}</dd></div>
@@ -268,7 +290,9 @@ function PlanCard({ s, daysLeft, frozen, expiring, total, attended, primary, now
       <div className="hp-foot">
         <span className="muted small">
           {frozen ? (s.frozenUntil ? `Tạm dừng đến ${dmy(s.frozenUntil)}; ngày dừng được cộng bù.` : 'Ngày tạm dừng được cộng bù vào hạn gói.')
-            : `Gia hạn sớm không mất ngày: gói mới bắt đầu sau ${dmy(end)}.`}
+            : stack
+              ? <>Đã gia hạn trước — tập được đến <b>{dmy(stack.validUntil)}</b>. Hết buổi gói hiện tại thì gói kế tiếp tự kích hoạt khi bạn đặt lớp.</>
+              : `Gia hạn sớm không mất ngày: gói mới bắt đầu sau ${dmy(end)}.`}
         </span>
         <Link to="/app/plans" className={`btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`}>{expiring ? 'Gia hạn ngay' : 'Gia hạn'}</Link>
       </div>

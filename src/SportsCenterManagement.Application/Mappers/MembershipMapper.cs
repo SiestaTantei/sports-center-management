@@ -33,5 +33,9 @@ public static class MembershipMapper
         FrozenUntil      = sub.FrozenUntil,
         FreezeReason     = sub.FreezeReason,
         CreatedAt        = sub.CreatedAt,
+        PurchaseType       = sub.PurchaseType,
+        CarriedOverClasses = sub.CarriedOverClasses,
+        PlanMaxClasses     = sub.Plan?.MaxClasses,
+        PlanDurationDays   = sub.Plan?.DurationDays ?? 0,
     };
 }

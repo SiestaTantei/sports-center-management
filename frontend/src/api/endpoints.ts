@@ -1,7 +1,7 @@
 import { api } from './client';
 import type {
   AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
-  CheckinLookup, CheckinRecord, Checkout, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest,
+  BookingSubscriptionPreview, CheckinLookup, CheckinRecord, Checkout, CheckoutPreview, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest,
   CoachAttendanceItem, CoachAttendanceList, CoachClass, RoomMoveResponse,
   CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
@@ -10,7 +10,7 @@ import type {
   Payment, PaymentMethod, PaymentStatus, PaymentTimeline, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
-  UpgradeSubscriptionResult,
+  UpgradeSubscriptionResult, MemberPackageSummary,
   AiWorkoutRecommendationResponse,
   AiAssistantResponse,
   AiClassRecommendationResponse,
@@ -101,6 +101,7 @@ export const membershipApi = {
   mySubscription: () => api<Subscription>('/memberships/my-subscription'),
   mySubscriptions: (q: { status?: string; page?: number; pageSize?: number } = {}) =>
     api<Paged<Subscription>>('/memberships/my-subscriptions', { query: { page: 1, pageSize: 20, ...q } }),
+  myPackageSummary: () => api<MemberPackageSummary>('/memberships/my-package-summary'),
   upgradeMySubscription: (newPlanId: number) =>
     api<UpgradeSubscriptionResult>('/memberships/subscriptions/upgrade', { method: 'POST', body: { newPlanId } }),
   subscriptions: (q: { memberId?: number; status?: string; pageSize?: number }) =>
@@ -125,7 +126,10 @@ export interface PaymentQuery {
 }
 
 export const paymentsApi = {
-  checkout: (planId: number) => api<Checkout>('/payments/checkout', { method: 'POST', body: { planId } }),
+  /** mode RENEW = mua mới / gia hạn (xếp sau gói đã có); UPGRADE = nâng cấp gói đang dùng, trả phần chênh lệch. */
+  checkout: (planId: number, mode: 'RENEW' | 'UPGRADE' = 'RENEW') =>
+    api<Checkout>('/payments/checkout', { method: 'POST', body: { planId, mode } }),
+  previewCheckout: (planId: number) => api<CheckoutPreview>('/payments/checkout/preview', { query: { planId } }),
   get: (id: number) => api<Payment>(`/payments/${id}`),
   mine: (pageOrQuery: number | Omit<PaymentQuery, 'memberId'> = 1, pageSize = 20) => {
     const query = typeof pageOrQuery === 'number'
@@ -233,6 +237,9 @@ export const catalogApi = {
 };
 
 export const bookingsApi = {
+  /** Buổi học sẽ trừ vào gói nào (member tự xem; lễ tân truyền memberId khi đặt hộ). */
+  subscriptionPreview: (sessionId: number, memberId?: number) =>
+    api<BookingSubscriptionPreview>('/bookings/subscription-preview', { query: { sessionId, memberId } }),
   /** Danh sách lượt đặt — Member chỉ thấy của mình; Staff/Coach lọc theo buổi/hội viên/HLV. */
   list: (q: { sessionId?: number; memberId?: number; status?: string; fromDate?: string; toDate?: string; page?: number; pageSize?: number }) =>
     api<Paged<Booking>>('/bookings', { query: { page: 1, pageSize: 50, ...q } }),

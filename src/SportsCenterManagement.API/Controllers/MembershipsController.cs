@@ -11,7 +11,7 @@ namespace SportsCenterManagement.API.Controllers;
 /// Flow 1 — Gói thành viên và đăng ký gói.
 /// </summary>
 [Route("api/v1/memberships")]
-public sealed class MembershipsController(IMembershipService membershipService) : BaseApiController
+public sealed class MembershipsController(IMembershipService membershipService, IPaymentService paymentService) : BaseApiController
 {
     // =========================================================================
     // PLANS
@@ -139,6 +139,18 @@ public sealed class MembershipsController(IMembershipService membershipService) 
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/v1/memberships/my-package-summary — tổng quan mọi gói đã thanh toán còn hạn (MEMBER)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("my-package-summary")]
+    [Authorize(Policy = "RequireMember")]
+    [ProducesResponseType(typeof(MemberPackageSummaryResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyPackageSummary(CancellationToken ct)
+    {
+        var result = await membershipService.GetPackageSummaryAsync(CurrentUserId, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // GET /api/v1/memberships/my-subscriptions  — toàn bộ lịch sử gói đã mua của tôi (MEMBER)
     // ─────────────────────────────────────────────────────────────────────────
     [HttpGet("my-subscriptions")]
@@ -226,7 +238,7 @@ public sealed class MembershipsController(IMembershipService membershipService) 
     public async Task<IActionResult> UpgradeMySubscription(
         [FromBody] UpgradeSubscriptionRequest request, CancellationToken ct)
     {
-        var result = await membershipService.UpgradeSubscriptionAsync(CurrentUserId, request.NewPlanId, CurrentUserId, ct);
+        var result = await paymentService.CreateUpgradeOrderAsync(CurrentUserId, request.NewPlanId, CurrentUserId, buildCheckout: true, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
@@ -240,7 +252,8 @@ public sealed class MembershipsController(IMembershipService membershipService) 
         var sub = await membershipService.GetSubscriptionByIdAsync(id, ct);
         if (!sub.IsSuccess) return ServiceError(sub.ErrorCode!, sub.ErrorMessage);
 
-        var result = await membershipService.UpgradeSubscriptionAsync(sub.Data!.MemberId, request.NewPlanId, CurrentUserId, ct);
+        // Nhân viên tạo đơn nâng cấp ⇒ thu phần chênh lệch tại quầy (POST /payments/counter với subscriptionId).
+        var result = await paymentService.CreateUpgradeOrderAsync(sub.Data!.MemberId, request.NewPlanId, CurrentUserId, buildCheckout: false, ct);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 }

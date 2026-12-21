@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck2, Clock, MapPin, User, X } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarCheck2, Clock, MapPin, Package, User, X } from 'lucide-react';
 import { bookingsApi } from '../api/endpoints';
 import type { Booking, ClassSession, UserResponse } from '../api/types';
 import { dmy, dow, hm, initials } from '../lib/format';
@@ -13,7 +13,7 @@ export const isBookable = (s: ClassSession, now = Date.now()) =>
 
 /** Mọi thứ phụ thuộc vào sĩ số / lượt tập cần tải lại sau khi đặt hoặc huỷ. */
 function invalidateBookingData(qc: ReturnType<typeof useQueryClient>) {
-  ['sessions', 'upcoming-sessions', 'my-schedule', 'my-bookings', 'my-subscription', 'session-roster', 'member-subs', 'member-bookings']
+  ['sessions', 'upcoming-sessions', 'my-schedule', 'my-bookings', 'my-subscription', 'my-package-summary', 'booking-sub-preview', 'session-roster', 'member-subs', 'member-bookings']
     .forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 }
 
@@ -25,6 +25,33 @@ function SessionSummary({ s }: { s: { className: string; startTime: string; endT
         <span><Clock size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {dow(s.startTime)} {dmy(s.startTime)} · {hm(s.startTime)} – {hm(s.endTime)}</span>
         <span><MapPin size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {s.roomName}</span>
         <span><User size={13} aria-hidden="true" style={{ verticalAlign: -2 }} /> {s.coachName}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Cho biết buổi này sẽ trừ vào gói nào (gói đang dùng / gói kế tiếp / kích hoạt sớm gói kế tiếp). */
+function DeductFrom({ sessionId, memberId }: { sessionId: number; memberId?: number }) {
+  const q = useQuery({
+    queryKey: ['booking-sub-preview', sessionId, memberId ?? 'me'],
+    queryFn: () => bookingsApi.subscriptionPreview(sessionId, memberId),
+    retry: false,
+  });
+  if (q.isLoading) return <p className="small muted" style={{ margin: 0 }}>Đang kiểm tra gói tập…</p>;
+  if (q.isError) return <ErrorBox error={q.error} />;
+  const p = q.data!;
+  const left = p.remainingClasses;
+  return (
+    <div className={`alert ${p.activatesEarly ? 'alert-info' : 'alert-neutral'}`} style={{ margin: 0 }}>
+      <Package size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+      <span className="small">
+        {left == null
+          ? <>Dùng gói <strong>{p.planName}</strong> (không giới hạn buổi).</>
+          : <>Trừ <strong>1 buổi</strong> của gói <strong>{p.planName}</strong>: còn {left} → <strong>{left - 1}</strong> buổi.</>}
+        {p.activatesEarly
+          ? <> Gói hiện tại đã hết buổi nên gói này sẽ được <strong>kích hoạt từ hôm nay</strong> ({dmy(p.startDate)} – {dmy(p.endDate)}).</>
+          : !p.isCurrentPackage && <> Đây là gói kế tiếp (hiệu lực {dmy(p.startDate)} – {dmy(p.endDate)}).</>}
+        {' '}Huỷ trước giờ học sẽ được hoàn lượt.
       </span>
     </div>
   );
@@ -55,9 +82,7 @@ export function MemberBookDialog({ session, onClose }: { session?: ClassSession;
       {session && (
         <div className="stack" style={{ ['--gap' as string]: '12px' }}>
           <SessionSummary s={session} />
-          <p className="small" style={{ margin: 0 }}>
-            Với gói giới hạn buổi, buổi này sẽ trừ <strong>1 lượt</strong>. Huỷ trước giờ học sẽ được hoàn lượt.
-          </p>
+          <DeductFrom sessionId={session.sessionId} />
           {book.isError && <ErrorBox error={book.error} />}
         </div>
       )}
@@ -149,6 +174,7 @@ export function DeskBookDialog({ session, initialMember, onClose }: { session?: 
               <MemberSearch labelledBy="lbl-book-member" onPick={(u) => { setMember(u); book.reset(); }} />
             )}
           </div>
+          {member && <DeductFrom sessionId={session.sessionId} memberId={member.userId} />}
           {book.isError && <ErrorBox error={book.error} />}
         </div>
       )}

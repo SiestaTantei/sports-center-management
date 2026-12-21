@@ -15,4 +15,11 @@ public sealed class SubscriptionResponse
     public DateOnly? FrozenUntil { get; init; }
     public string? FreezeReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>NEW | RENEW | UPGRADE (null với dữ liệu cũ).</summary>
+    public string? PurchaseType { get; init; }
+    /// <summary>Số buổi chuyển từ gói trước (đã cộng vào RemainingClasses).</summary>
+    public int CarriedOverClasses { get; init; }
+    /// <summary>Tổng buổi của gói (null = không giới hạn) — để UI vẽ tiến độ đã dùng / tổng.</summary>
+    public int? PlanMaxClasses { get; init; }
+    public int PlanDurationDays { get; init; }
 }

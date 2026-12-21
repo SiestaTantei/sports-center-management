@@ -24,6 +24,8 @@ public interface IMembershipService
     Task<ServiceResult<SubscriptionResponse>>                  UnfreezeSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
     Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
 
-    // Nâng cấp gói
-    Task<ServiceResult<UpgradeSubscriptionResult>>             UpgradeSubscriptionAsync(long memberId, int newPlanId, long actorId, CancellationToken ct = default);
+    /// <summary>Tổng quan các gói đã thanh toán còn hạn của hội viên (đang dùng / hết buổi / chờ tới lượt).</summary>
+    Task<ServiceResult<MemberPackageSummaryResponse>>          GetPackageSummaryAsync(long memberId, CancellationToken ct = default);
+
+    // Nâng cấp gói: chuyển sang IPaymentService.CreateUpgradeOrderAsync (gói cũ chỉ huỷ khi đã thanh toán chênh lệch).
 }

@@ -85,6 +85,16 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db, RealtimeCha
             .OrderByDescending(s => s.EndDate)
             .FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<Subscription>> GetEndedWithRemainingClassesAsync(
+        DateOnly today, CancellationToken ct = default) =>
+        await Set
+            .Include(s => s.Plan)
+            .Where(s => s.Status == SubscriptionStatus.Active
+                     && s.EndDate < today
+                     && s.RemainingClasses > 0)
+            .OrderBy(s => s.MemberId).ThenBy(s => s.EndDate)
+            .ToListAsync(ct);
+
     public async Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default)
     {
         var count = await Set

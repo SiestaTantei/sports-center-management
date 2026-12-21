@@ -10,6 +10,13 @@ public sealed class CheckoutResponse
     public decimal Amount { get; init; }
     public string Status { get; init; } = default!;
 
+    /// <summary>NEW | RENEW | UPGRADE.</summary>
+    public string? PurchaseType { get; init; }
+    /// <summary>Nâng cấp: giá trị còn lại của gói cũ đã trừ vào giá gói mới.</summary>
+    public decimal CreditAmount { get; init; }
+    /// <summary>Nâng cấp không phải trả thêm ⇒ đã áp dụng ngay, không có QR.</summary>
+    public bool NoPaymentRequired { get; init; }
+
     /// <summary>Ngày dự kiến (được tính lại chính xác lúc thanh toán thành công).</summary>
     public DateOnly ExpectedStartDate { get; init; }
     public DateOnly ExpectedEndDate { get; init; }
