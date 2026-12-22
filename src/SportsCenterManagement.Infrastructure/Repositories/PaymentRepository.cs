@@ -26,6 +26,15 @@ public sealed class PaymentRepository(SportsCenterDbContext db)
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<Payment>> GetAllPendingBySubscriptionIdAsync(long subscriptionId, CancellationToken ct = default) =>
+        await Set
+            .Where(p => p.SubscriptionId == subscriptionId && p.Status == PaymentStatus.Pending)
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+
+    public async Task<bool> HasRefundedForSubscriptionAsync(long subscriptionId, CancellationToken ct = default) =>
+        await Set.AnyAsync(p => p.SubscriptionId == subscriptionId && p.Status == PaymentStatus.Refunded, ct);
+
     public async Task<IReadOnlyList<Payment>> GetPendingOnlineByMemberIdAsync(long memberId, CancellationToken ct = default) =>
         await Set
             .Include(p => p.Subscription)

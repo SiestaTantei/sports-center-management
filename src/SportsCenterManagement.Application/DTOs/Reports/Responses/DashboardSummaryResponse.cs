@@ -6,6 +6,12 @@ public sealed class DashboardSummaryResponse
     public DateOnly Today { get; init; }
     public decimal RevenueToday { get; init; }
     public decimal RevenueThisMonth { get; init; }
+    /// <summary>Tiền hoàn trả trong ngày / tháng (theo ngày hoàn tiền).</summary>
+    public decimal RefundsToday { get; init; }
+    public decimal RefundsThisMonth { get; init; }
+    /// <summary>Thực thu = doanh thu − hoàn tiền.</summary>
+    public decimal NetRevenueToday { get; init; }
+    public decimal NetRevenueThisMonth { get; init; }
     public int PaidTransactionsThisMonth { get; init; }
     public int PendingPayments { get; init; }
     public int ActiveSubscriptions { get; init; }

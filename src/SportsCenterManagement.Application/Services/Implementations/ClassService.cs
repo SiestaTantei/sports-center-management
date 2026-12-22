@@ -523,6 +523,10 @@ public sealed class ClassService(
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.ValidationError, "Giờ kết thúc buổi học phải lớn hơn giờ bắt đầu.");
 
+        if (startUtc <= DateTimeOffset.UtcNow)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError, "Giờ bắt đầu buổi học phải ở tương lai.");
+
         // 1. Validate Class template
         var cls = await classRepo.GetByIdWithDetailsAsync(request.ClassId, ct);
         if (cls is null)
@@ -644,23 +648,57 @@ public sealed class ClassService(
                 ErrorCodes.ValidationError,
                 $"Sức chứa mới ({targetCapacity}) không thể nhỏ hơn số học viên đã đăng ký ({session.EnrolledCount}).");
 
-        // 1. Validate Class template
-        var cls = targetClassId == session.ClassId && session.Class is not null
+        var nowUtc        = DateTimeOffset.UtcNow;
+        var started       = session.StartTime <= nowUtc;
+        var classChanged  = targetClassId  != session.ClassId;
+        var roomChanged   = targetRoomId   != session.RoomId;
+        var coachChanged  = targetCoachId  != session.CoachId;
+        var timeChanged   = targetStartUtc != NormalizeToUtc(session.StartTime) || targetEndUtc != NormalizeToUtc(session.EndTime);
+        var targetStatus  = string.IsNullOrWhiteSpace(request.Status) ? session.Status : request.Status.Trim().ToUpperInvariant();
+
+        // Buổi đã bắt đầu: chỉ được thay HLV (nghỉ đột xuất), ghi chú hoặc trạng thái.
+        if (started && (classChanged || roomChanged || timeChanged))
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.SessionStarted,
+                "Buổi học đã bắt đầu — chỉ được đổi huấn luyện viên, ghi chú hoặc trạng thái.");
+
+        if (timeChanged && targetStartUtc <= nowUtc)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError, "Giờ bắt đầu mới của buổi học phải ở tương lai.");
+
+        // Đã có người đặt mà chuyển sang lớp khác ⇒ hội viên bị đổi lớp không hay biết.
+        if (classChanged && session.EnrolledCount > 0)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.ValidationError,
+                $"Buổi học đã có {session.EnrolledCount} người đặt nên không thể chuyển sang lớp khác. Hãy huỷ buổi này rồi tạo buổi mới cho lớp kia.");
+
+        // Chỉ chuyển "Đang diễn ra" / "Hoàn thành" khi buổi học đã tới giờ.
+        if (targetStatus != session.Status
+            && targetStatus is SessionStatus.Ongoing or SessionStatus.Completed
+            && targetStartUtc > nowUtc)
+            return ServiceResult<ClassSessionResponse>.Failure(
+                ErrorCodes.SessionInvalidStatus,
+                "Buổi học chưa tới giờ bắt đầu nên chưa thể chuyển sang Đang diễn ra / Hoàn thành.");
+
+        // 1. Lớp học: chỉ yêu cầu ACTIVE khi chuyển sang lớp khác — buổi đã xếp của lớp tạm dừng vẫn sửa được.
+        var cls = !classChanged && session.Class is not null
             ? session.Class
             : await classRepo.GetByIdWithDetailsAsync(targetClassId, ct);
 
         if (cls is null)
             return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassNotFound, "Không tìm thấy lớp học mẫu.");
 
-        if (cls.Status != ClassStatus.Active)
+        if (classChanged && cls.Status != ClassStatus.Active)
             return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.ClassInactive, "Lớp học mẫu đang ở trạng thái INACTIVE.");
 
-        // 2. Validate Room status & capacity
-        var room = await roomRepo.GetByIdAsync(targetRoomId, ct);
+        // 2. Phòng: chỉ yêu cầu ACTIVE khi đổi sang phòng khác (phòng đang bảo trì không chặn việc đổi HLV / giờ).
+        var room = !roomChanged && session.Room is not null
+            ? session.Room
+            : await roomRepo.GetByIdAsync(targetRoomId, ct);
         if (room is null)
             return ServiceResult<ClassSessionResponse>.Failure(ErrorCodes.RoomNotFound, "Không tìm thấy phòng tập.");
 
-        if (room.Status != RoomStatus.Active)
+        if (roomChanged && room.Status != RoomStatus.Active)
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.RoomInactive, $"Phòng tập '{room.Name}' hiện không ở trạng thái ACTIVE (hiện tại: {room.Status}).");
 
@@ -669,18 +707,22 @@ public sealed class ClassService(
                 ErrorCodes.CapacityExceeded,
                 $"Sức chứa tối đa ({targetCapacity}) vượt quá sức chứa của phòng '{room.Name}' ({room.Capacity}).");
 
-        // 3. Validate Coach
-        var coach = await userRepo.GetByIdWithProfileAsync(targetCoachId, ct);
-        if (!IsValidActiveCoach(coach))
+        // 3. HLV: chỉ kiểm tra khi đổi HLV.
+        var coach = !coachChanged && session.Coach is not null
+            ? session.Coach
+            : await userRepo.GetByIdWithProfileAsync(targetCoachId, ct);
+        if (coach is null || (coachChanged && !IsValidActiveCoach(coach)))
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.CoachInvalid, "Huấn luyện viên không tồn tại, không hoạt động hoặc không có vai trò COACH.");
 
-        // 4. Check schedule overlap (loại trừ chính sessionId đang sửa)
-        if (await sessionRepo.HasRoomConflictAsync(room.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
+        // 4. Trùng lịch (loại trừ chính buổi đang sửa) — chỉ xét khi giờ / phòng / HLV thay đổi.
+        if ((roomChanged || timeChanged)
+            && await sessionRepo.HasRoomConflictAsync(room.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.RoomConflict, $"Phòng '{room.Name}' đã có buổi học khác trùng khung giờ này.");
 
-        if (await sessionRepo.HasCoachConflictAsync(coach!.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
+        if ((coachChanged || timeChanged)
+            && await sessionRepo.HasCoachConflictAsync(coach.Id, targetStartUtc, targetEndUtc, excludeSessionId: session.Id, ct))
             return ServiceResult<ClassSessionResponse>.Failure(
                 ErrorCodes.CoachConflict, $"Huấn luyện viên '{coach.FullName}' đã có lịch dạy khác trùng khung giờ này.");
 
@@ -696,8 +738,7 @@ public sealed class ClassService(
         session.EndTime     = targetEndUtc;
         session.MaxCapacity = targetCapacity;
 
-        if (!string.IsNullOrWhiteSpace(request.Status))
-            session.Status = request.Status.Trim().ToUpperInvariant();
+        session.Status = targetStatus;
 
         if (request.Notes is not null)
             session.Notes = request.Notes.Trim();

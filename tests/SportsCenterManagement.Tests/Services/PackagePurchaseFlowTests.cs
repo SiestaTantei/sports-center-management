@@ -41,6 +41,19 @@ public sealed class PackagePurchaseFlowTests
     }
 
     [Fact]
+    public void UpgradeCredit_UsesPriceAndClassesAtPurchase_NotCurrentPlanValues()
+    {
+        // Bán lúc 1 triệu / 10 buổi; sau đó Quản lý đổi gói thành 2 triệu / 5 buổi ⇒ vẫn tính theo lúc mua.
+        var plan    = Plan(1, 2_000_000m, 5);
+        var current = Sub(1, plan, Today.AddDays(-5), remaining: 7);
+        current.PlanPrice = 1_000_000m;
+        current.PlanMaxClasses = 10;
+        current.PlanDurationDays = 30;
+
+        SubscriptionQueue.UpgradeCredit(current, plan, Today).Should().Be(700_000m);
+    }
+
+    [Fact]
     public void UpgradeCredit_IgnoresCarriedOverClasses()
     {
         var oldPlan = Plan(1, 1_000_000m, 10);
@@ -216,7 +229,8 @@ public sealed class PackagePurchaseFlowTests
             Substitute.For<IPaymentEventRepository>(), Substitute.For<IInvoiceRepository>(), subRepo, planRepo,
             Substitute.For<IUserRepository>(), Substitute.For<IAuditLogRepository>(),
             Substitute.For<SportsCenterManagement.Application.Services.Interfaces.IPaymentGateway>(),
-            Substitute.For<INotificationRepository>(), new PaymentOptions());
+            Substitute.For<INotificationRepository>(), new PaymentOptions(),
+            Substitute.For<IClassBookingRepository>(), Substitute.For<IClassSessionRepository>());
         var result = await sut.PreviewCheckoutAsync(7, vip.Id);
 
         result.IsSuccess.Should().BeTrue(result.ErrorMessage);

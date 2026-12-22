@@ -77,7 +77,8 @@ public sealed class PayOsPaymentTests
             new HttpClient(http ?? new StubHandler(_ => throw new InvalidOperationException("Không được gọi payOS"))),
             options, NullLogger<PayOsPaymentGateway>.Instance);
         return new PaymentService(_uow, _paymentRepo, _paymentEventRepo, _invoiceRepo, _subRepo, _planRepo, _userRepo,
-            _auditRepo, gateway, _notifRepo, options);
+            _auditRepo, gateway, _notifRepo, options,
+            Substitute.For<IClassBookingRepository>(), Substitute.For<IClassSessionRepository>());
     }
 
     private static JsonObject DocsSampleData() => new()

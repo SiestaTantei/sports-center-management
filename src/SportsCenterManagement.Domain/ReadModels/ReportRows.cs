@@ -9,6 +9,8 @@ public sealed class DailyRevenueRow
     public string PaymentMethod { get; init; } = default!;
     public long TransactionCount { get; init; }
     public decimal GrossRevenue { get; init; }
+    public long RefundCount { get; init; }
+    public decimal RefundAmount { get; init; }
 }
 
 public sealed class ClassOccupancyRow
@@ -36,6 +38,8 @@ public sealed class MembershipOverviewRow
     public long ActiveSubscriptions { get; init; }
     public long ExpiredSubscriptions { get; init; }
     public long PendingSubscriptions { get; init; }
+    public long QueuedSubscriptions { get; init; }
+    public long FrozenSubscriptions { get; init; }
 }
 
 public sealed class MemberGrowthRow
@@ -49,6 +53,8 @@ public sealed class DashboardSummaryRow
 {
     public decimal RevenueToday { get; init; }
     public decimal RevenueThisMonth { get; init; }
+    public decimal RefundsToday { get; init; }
+    public decimal RefundsThisMonth { get; init; }
     public long PaidTransactionsThisMonth { get; init; }
     public long PendingPayments { get; init; }
     public long ActiveSubscriptions { get; init; }

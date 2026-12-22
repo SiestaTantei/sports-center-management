@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw, Search, Printer, X } from 'lucide-react';
 import { paymentsApi, type PaymentQuery } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { Payment, UserResponse } from '../../api/types';
 import { useAuth } from '../../auth/authStore';
-import { dmyhm, initials, methodLabel, paymentStatus, vnd } from '../../lib/format';
+import { dmy, dmyhm, initials, methodLabel, paymentStatus, vnd } from '../../lib/format';
 import { invoicePath } from '../../lib/paths';
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useToast } from '../../components/ui';
@@ -19,9 +19,11 @@ export default function PaymentsPage() {
   const auth = useAuth()!;
   const qc = useQueryClient();
   const toast = useToast();
-  const isManager = auth.user.roleCode === 'CENTER_MANAGER' || auth.user.roleCode === 'ADMIN';
-  const [filter, setFilter] = useState<PaymentQuery>({ status: '', paymentMethod: '', from: '', to: '' });
-  const [codeInput, setCodeInput] = useState('');
+  const isManager = auth.user.roleCode === 'CENTER_MANAGER';
+  const [searchParams] = useSearchParams();
+  const initialCode = searchParams.get('code') ?? '';
+  const [filter, setFilter] = useState<PaymentQuery>({ status: '', paymentMethod: '', from: '', to: '', code: initialCode });
+  const [codeInput, setCodeInput] = useState(initialCode);
   const [memberFilter, setMemberFilter] = useState<UserResponse>();
   const [page, setPage] = useState(1);
   const [refunding, setRefunding] = useState<Payment>();
@@ -193,12 +195,20 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
   const qc = useQueryClient();
   const toast = useToast();
   const [reason, setReason] = useState('');
+  const preview = useQuery({
+    queryKey: ['payments', 'refund-preview', payment?.paymentId],
+    queryFn: () => paymentsApi.refundPreview(payment!.paymentId),
+    enabled: !!payment,
+  });
+  const p = preview.data;
+  const blocked = !!p?.blockedReason;
   const m = useMutation({
     mutationFn: () => paymentsApi.refund(payment!.paymentId, reason.trim()),
     onSuccess: () => {
-      toast(`Đã hoàn tiền ${payment!.paymentCode}. Gói của hội viên đã bị huỷ.`);
+      toast(`Đã hoàn tiền ${payment!.paymentCode}.`);
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['sessions'] });
       setReason('');
       onClose();
     },
@@ -209,7 +219,7 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
     <Dialog open={!!payment} onClose={onClose} title="Hoàn tiền giao dịch"
       actions={<>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Không, giữ lại</button>
-        <button type="button" className="btn btn-primary" style={{ background: 'var(--danger)' }} disabled={!valid || m.isPending} onClick={() => m.mutate()}>
+        <button type="button" className="btn btn-primary" style={{ background: 'var(--danger)' }} disabled={!valid || blocked || !p || m.isPending} onClick={() => m.mutate()}>
           {m.isPending && <Spinner />} Xác nhận hoàn {vnd(payment?.amount)}
         </button>
       </>}>
@@ -217,8 +227,24 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
         <>
           <div className="alert alert-warn">
             Giao dịch <strong>{payment.paymentCode}</strong> của {payment.memberName} ({payment.planName}) sẽ chuyển sang
-            “Đã hoàn tiền” và gói tập bị huỷ. Thao tác này không thể hoàn tác.
+            “Đã hoàn tiền”. Thao tác này không thể hoàn tác.
           </div>
+          {preview.isLoading ? <Spinner />
+            : preview.error ? <div className="alert alert-danger">{errorMessage(preview.error)}</div>
+            : p && (p.blockedReason ? <div className="alert alert-danger">{p.blockedReason}</div> : (
+              <ul className="stack small" style={{ ['--gap' as string]: '4px', margin: 0, paddingLeft: 18 }}>
+                {p.willCancelSubscription && <li>Gói <strong>{p.planName}</strong> sẽ bị huỷ.</li>}
+                {p.cancelledBookings.length > 0
+                  ? <li>Huỷ <strong>{p.cancelledBookings.length} buổi đã đặt</strong> chưa diễn ra: {p.cancelledBookings.slice(0, 4).map((b) => `${b.className} ${dmyhm(b.startTime)}`).join(', ')}{p.cancelledBookings.length > 4 ? '…' : ''}</li>
+                  : <li>Không có buổi đã đặt nào cần huỷ.</li>}
+                {p.restoredPlanName && (
+                  <li>Khôi phục gói cũ <strong>{p.restoredPlanName}</strong>{' '}
+                    ({p.restoredRemainingClasses != null && `còn ${p.restoredRemainingClasses} buổi, `}hết hạn {dmy(p.restoredEndDate)})
+                    {p.restoredStatus === 'EXPIRED' && ' — đã quá hạn nên chuyển sang Hết hạn'}.</li>
+                )}
+                <li>Hội viên sẽ nhận thông báo về việc hoàn tiền.</li>
+              </ul>
+            ))}
           <div className="field">
             <label className="label" htmlFor="reason">Lý do hoàn tiền</label>
             <textarea id="reason" className="input" style={{ height: 90, padding: 12 }} value={reason} autoFocus

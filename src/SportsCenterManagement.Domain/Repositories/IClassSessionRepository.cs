@@ -67,6 +67,14 @@ public interface IClassSessionRepository : IBaseRepository<ClassSession>
         IReadOnlyCollection<int> classIds, CancellationToken ct = default);
 
     /// <summary>Các buổi SCHEDULED của lớp bắt đầu từ <paramref name="fromUtc"/> (tracked, kèm Room) — dùng khi chuyển phòng cả lớp.</summary>
+    /// <summary>Buổi SCHEDULED của phòng bắt đầu từ <paramref name="fromUtc"/> — kèm Class (tracked).</summary>
+    Task<IReadOnlyList<ClassSession>> GetUpcomingScheduledByRoomAsync(
+        int roomId, DateTimeOffset fromUtc, CancellationToken ct = default);
+
+    /// <summary>Buổi SCHEDULED do HLV dạy bắt đầu từ <paramref name="fromUtc"/> — kèm Class, Room.</summary>
+    Task<IReadOnlyList<ClassSession>> GetUpcomingScheduledByCoachAsync(
+        long coachId, DateTimeOffset fromUtc, CancellationToken ct = default);
+
     Task<IReadOnlyList<ClassSession>> GetUpcomingScheduledByClassAsync(
         int classId, DateTimeOffset fromUtc, CancellationToken ct = default);
 

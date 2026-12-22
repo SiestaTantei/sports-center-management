@@ -58,6 +58,8 @@ public interface IPaymentService
         long paymentId, long actorId, string actorRole, CancellationToken ct = default);
 
     // ── Quản lý: hoàn tiền ───────────────────────────────────────────────────
+    Task<ServiceResult<RefundPreviewResponse>> PreviewRefundAsync(long paymentId, CancellationToken ct = default);
+
     Task<ServiceResult<PaymentResponse>> RefundAsync(
         long paymentId, RefundPaymentRequest request, long actorId, CancellationToken ct = default);
 

@@ -26,6 +26,23 @@ public static class ReceptionistSchemaInitializer
             ADD COLUMN IF NOT EXISTS carried_over_classes INT NOT NULL DEFAULT 0
                 CHECK (carried_over_classes >= 0);
 
+        -- Thông tin gói tại lúc mua: tiền khấu trừ khi nâng cấp / chuyển buổi tính theo giá trị đã bán,
+        -- không theo giá hiện tại của gói (Quản lý đổi giá sau khi bán không làm sai số tiền).
+        ALTER TABLE subscriptions
+            ADD COLUMN IF NOT EXISTS plan_price         NUMERIC(12,2) CHECK (plan_price IS NULL OR plan_price >= 0),
+            ADD COLUMN IF NOT EXISTS plan_max_classes   INT,
+            ADD COLUMN IF NOT EXISTS plan_duration_days INT;
+
+        -- Bù cho gói cũ từ hoá đơn (hoá đơn đã "đóng băng" giá, số buổi, số ngày lúc mua).
+        UPDATE subscriptions s
+           SET plan_price         = i.subtotal,
+               plan_max_classes   = NULLIF(i.line_items -> 0 ->> 'max_classes', '')::INT,
+               plan_duration_days = NULLIF(i.line_items -> 0 ->> 'duration_days', '')::INT
+          FROM payments p
+          JOIN invoices i ON i.payment_id = p.id
+         WHERE p.subscription_id = s.id
+           AND s.plan_price IS NULL;
+
         CREATE INDEX IF NOT EXISTS idx_member_profiles_code_lower
             ON member_profiles (LOWER(member_code));
 
@@ -156,38 +173,22 @@ public static class ReceptionistSchemaInitializer
         CREATE INDEX IF NOT EXISTS idx_coach_attendances_coach_id ON coach_attendances(coach_id);
 
         ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_code_check;
-        ALTER TABLE roles
-            ADD CONSTRAINT roles_code_check
-                CHECK (code IN ('ADMIN', 'CENTER_MANAGER', 'COACH', 'MEMBER', 'RECEPTIONIST'));
 
         ALTER TABLE users
             ADD COLUMN IF NOT EXISTS created_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
         CREATE INDEX IF NOT EXISTS idx_users_created_by ON users(created_by);
 
-        INSERT INTO roles (id, code, name, description, permissions)
-        VALUES (
-            5,
-            'ADMIN',
-            'Quản trị viên hệ thống',
-            'Quản trị tối cao: tạo & quản lý tài khoản nội bộ (Admin, Manager, Coach, Receptionist) và phân quyền hệ thống',
-            '["admin:users:read", "admin:users:create", "admin:users:status", "audit:read"]'::jsonb
-        )
-        ON CONFLICT (code) DO NOTHING;
+        -- Bỏ vai trò ADMIN: Quản lý trung tâm là vai trò cao nhất. Tài khoản ADMIN cũ
+        -- (VD admin@nexussport.vn) được chuyển thành CENTER_MANAGER để vẫn đăng nhập được.
+        UPDATE users
+           SET role_id    = (SELECT id FROM roles WHERE code = 'CENTER_MANAGER'),
+               updated_at = NOW()
+         WHERE role_id IN (SELECT id FROM roles WHERE code = 'ADMIN');
+        DELETE FROM roles WHERE code = 'ADMIN';
 
-        SELECT setval(pg_get_serial_sequence('roles', 'id'), GREATEST((SELECT MAX(id) FROM roles), 5));
-
-        INSERT INTO users (role_id, phone, email, password_hash, full_name, gender, status, created_by)
-        VALUES (
-            (SELECT id FROM roles WHERE code = 'ADMIN'),
-            '0900000000',
-            'admin@nexussport.vn',
-            '$2a$11$jayLPyf049M7G7OV6UDrRuMEkS5MAvFslqNdBR3NTbVgU59v1zhLi',
-            'System Super Admin',
-            'MALE',
-            'ACTIVE',
-            NULL
-        )
-        ON CONFLICT (email) DO NOTHING;
+        ALTER TABLE roles
+            ADD CONSTRAINT roles_code_check
+                CHECK (code IN ('CENTER_MANAGER', 'COACH', 'MEMBER', 'RECEPTIONIST'));
         """;
 
     public static async Task EnsureSchemaAsync(IServiceProvider services, CancellationToken ct = default)

@@ -15,6 +15,12 @@ public interface IPaymentRepository : IBaseRepository<Payment>
     /// <summary>Payment PENDING (mới nhất) của 1 subscription.</summary>
     Task<Payment?> GetPendingBySubscriptionIdAsync(long subscriptionId, CancellationToken ct = default);
 
+    /// <summary>Tất cả payment PENDING của 1 subscription (để huỷ khi huỷ gói).</summary>
+    Task<IReadOnlyList<Payment>> GetAllPendingBySubscriptionIdAsync(long subscriptionId, CancellationToken ct = default);
+
+    /// <summary>Subscription đã có giao dịch bị hoàn tiền chưa.</summary>
+    Task<bool> HasRefundedForSubscriptionAsync(long subscriptionId, CancellationToken ct = default);
+
     /// <summary>Các đơn online PENDING của member (để tái sử dụng / huỷ khi checkout lại).</summary>
     Task<IReadOnlyList<Payment>> GetPendingOnlineByMemberIdAsync(long memberId, CancellationToken ct = default);
 

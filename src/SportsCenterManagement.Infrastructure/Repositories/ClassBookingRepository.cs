@@ -54,6 +54,16 @@ public sealed class ClassBookingRepository(SportsCenterDbContext db)
             .OrderBy(b => b.Session.StartTime)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<ClassBooking>> GetUpcomingBookedBySubscriptionAsync(
+        long subscriptionId, DateTimeOffset nowUtc, CancellationToken ct = default) =>
+        await Set
+            .Include(b => b.Session).ThenInclude(s => s.Class)
+            .Where(b => b.SubscriptionId == subscriptionId
+                     && b.Status == BookingStatus.Booked
+                     && b.Session.StartTime > nowUtc)
+            .OrderBy(b => b.Id)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<long>> GetBookedMemberIdsAsync(long sessionId, CancellationToken ct = default) =>
         await Set.AsNoTracking()
             .Where(b => b.SessionId == sessionId && b.Status == "BOOKED")

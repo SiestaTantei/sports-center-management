@@ -2,7 +2,6 @@ namespace SportsCenterManagement.Application.Common;
 
 public static class RoleCodes
 {
-    public const string Admin         = "ADMIN";
     public const string CenterManager = "CENTER_MANAGER";
     public const string Coach         = "COACH";
     public const string Member        = "MEMBER";
@@ -83,6 +82,10 @@ public static class ErrorCodes
     public const string Forbidden          = "FORBIDDEN";
     public const string ValidationError    = "VALIDATION_ERROR";
     public const string Conflict           = "CONFLICT";
+
+    // Còn buổi học sắp tới phụ thuộc (409) — phải xử lý các buổi trước
+    public const string RoomHasUpcomingSessions  = "ROOM_UPCOMING_SESSIONS_CONFLICT";
+    public const string CoachHasUpcomingSessions = "COACH_UPCOMING_SESSIONS_CONFLICT";
 }
 
 public static class UserStatus

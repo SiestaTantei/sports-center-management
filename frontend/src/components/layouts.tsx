@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, CalendarCheck2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, CreditCard, Dumbbell, FileText, Home,
+  BarChart3, Bell, CalendarCheck2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, CreditCard, DoorOpen, Dumbbell, FileText, Home,
   LayoutGrid, LifeBuoy, LogOut, Menu, Package, QrCode, Receipt, ShieldCheck, Sparkles, TrendingUp, Trophy, UserRound, Users,
   Wallet, X, type LucideIcon,
 } from 'lucide-react';
@@ -30,17 +30,6 @@ function useUnreadCount(enabled: boolean) {
 }
 
 const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, ShellConfig> = {
-  ADMIN: {
-    title: 'System Admin',
-    profileTo: '/system/profile',
-    groups: [
-      { title: 'Hệ thống', items: [
-        { to: '/system', label: 'Tài khoản nội bộ', icon: ShieldCheck, end: true },
-        { to: '/system/audit-logs', label: 'Nhật ký hệ thống', icon: FileText },
-      ] },
-      { title: 'Cá nhân', items: [{ to: '/system/profile', label: 'Tài khoản cá nhân', icon: UserRound }] },
-    ],
-  },
   CENTER_MANAGER: {
     title: 'Quản lý',
     notifTo: '/admin/notifications',
@@ -58,6 +47,7 @@ const STAFF_NAV: Record<Exclude<RoleCode, 'MEMBER'>, ShellConfig> = {
         { to: '/admin/payments', label: 'Giao dịch & hoàn tiền', icon: Receipt },
         { to: '/admin/plans', label: 'Gói thành viên', icon: Package },
         { to: '/admin/sports', label: 'Bộ môn', icon: Trophy },
+        { to: '/admin/rooms', label: 'Phòng tập', icon: DoorOpen },
         { to: '/admin/classes', label: 'Lớp học & lịch', icon: CalendarDays },
         { to: '/admin/members', label: 'Hội viên', icon: Users },
         { to: '/admin/coaches', label: 'Huấn luyện viên', icon: Dumbbell },
@@ -141,7 +131,6 @@ const MEMBER_TABS: NavItem[] = [
 ];
 
 const ROLE_LABEL: Record<RoleCode, string> = {
-  ADMIN: 'Quản trị viên hệ thống',
   CENTER_MANAGER: 'Quản lý trung tâm',
   RECEPTIONIST: 'Lễ tân',
   COACH: 'Huấn luyện viên',

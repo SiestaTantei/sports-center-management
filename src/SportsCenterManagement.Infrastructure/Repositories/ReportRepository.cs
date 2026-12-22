@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Domain.ReadModels;
 using SportsCenterManagement.Domain.Repositories;
 using SportsCenterManagement.Infrastructure.Persistence;
@@ -20,12 +21,18 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
 
         return await db.Database.SqlQuery<DashboardSummaryRow>($"""
             SELECT
+                -- Doanh thu theo ngày thanh toán (gồm cả giao dịch sau này bị hoàn: hoàn tiền trừ theo ngày hoàn,
+                -- nên số của ngày cũ không bị đổi ngược).
                 COALESCE((SELECT SUM(amount) FROM payments
-                          WHERE status = 'PAID' AND DATE(paid_at AT TIME ZONE {Tz}) = {today}), 0)        AS "RevenueToday",
+                          WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) = {today}), 0)        AS "RevenueToday",
                 COALESCE((SELECT SUM(amount) FROM payments
-                          WHERE status = 'PAID' AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart}), 0)  AS "RevenueThisMonth",
+                          WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart}), 0)  AS "RevenueThisMonth",
+                COALESCE((SELECT SUM(p.amount) FROM payment_events e JOIN payments p ON p.id = e.payment_id
+                          WHERE e.action = 'REFUNDED' AND DATE(e.created_at AT TIME ZONE {Tz}) = {today}), 0)          AS "RefundsToday",
+                COALESCE((SELECT SUM(p.amount) FROM payment_events e JOIN payments p ON p.id = e.payment_id
+                          WHERE e.action = 'REFUNDED' AND DATE(e.created_at AT TIME ZONE {Tz}) >= {monthStart}), 0)    AS "RefundsThisMonth",
                 (SELECT COUNT(*) FROM payments
-                 WHERE status = 'PAID' AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart})               AS "PaidTransactionsThisMonth",
+                 WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart})               AS "PaidTransactionsThisMonth",
                 (SELECT COUNT(*) FROM payments WHERE status = 'PENDING')                                  AS "PendingPayments",
                 (SELECT COUNT(*) FROM subscriptions
                  WHERE status = 'ACTIVE' AND start_date <= {today} AND end_date >= {today})               AS "ActiveSubscriptions",
@@ -43,13 +50,33 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
     public async Task<IReadOnlyList<DailyRevenueRow>> GetDailyRevenueAsync(
         DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.Database.SqlQuery<DailyRevenueRow>($"""
-            SELECT report_date       AS "ReportDate",
-                   payment_method    AS "PaymentMethod",
-                   transaction_count AS "TransactionCount",
-                   gross_revenue     AS "GrossRevenue"
-            FROM vw_daily_revenue
-            WHERE report_date BETWEEN {from} AND {to}
-            ORDER BY report_date, payment_method
+            -- Thu: theo ngày thanh toán, gồm cả giao dịch sau này bị hoàn. Hoàn: theo ngày hoàn tiền (payment_events).
+            WITH paid AS (
+                SELECT DATE(paid_at AT TIME ZONE {Tz}) AS d, payment_method AS m,
+                       COUNT(*) AS c, SUM(amount) AS g
+                FROM payments
+                WHERE status IN ('PAID', 'REFUNDED') AND paid_at IS NOT NULL
+                  AND DATE(paid_at AT TIME ZONE {Tz}) BETWEEN {from} AND {to}
+                GROUP BY 1, 2
+            ),
+            refunds AS (
+                SELECT DATE(e.created_at AT TIME ZONE {Tz}) AS d, p.payment_method AS m,
+                       COUNT(*) AS c, SUM(p.amount) AS r
+                FROM payment_events e
+                JOIN payments p ON p.id = e.payment_id
+                WHERE e.action = 'REFUNDED'
+                  AND DATE(e.created_at AT TIME ZONE {Tz}) BETWEEN {from} AND {to}
+                GROUP BY 1, 2
+            )
+            SELECT COALESCE(paid.d, refunds.d)  AS "ReportDate",
+                   COALESCE(paid.m, refunds.m)  AS "PaymentMethod",
+                   COALESCE(paid.c, 0)          AS "TransactionCount",
+                   COALESCE(paid.g, 0)          AS "GrossRevenue",
+                   COALESCE(refunds.c, 0)       AS "RefundCount",
+                   COALESCE(refunds.r, 0)       AS "RefundAmount"
+            FROM paid
+            FULL OUTER JOIN refunds ON refunds.d = paid.d AND refunds.m = paid.m
+            ORDER BY 1, 2
             """).ToListAsync(ct);
 
     public async Task<IReadOnlyList<ClassOccupancyRow>> GetClassOccupancyAsync(
@@ -95,16 +122,24 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
             ORDER BY cs.start_time
             """).ToListAsync(ct);
 
-    public async Task<IReadOnlyList<MembershipOverviewRow>> GetMembershipOverviewAsync(CancellationToken ct = default) =>
-        await db.Database.SqlQuery<MembershipOverviewRow>($"""
-            SELECT plan_code             AS "PlanCode",
-                   plan_name             AS "PlanName",
-                   active_subscriptions  AS "ActiveSubscriptions",
-                   expired_subscriptions AS "ExpiredSubscriptions",
-                   pending_subscriptions AS "PendingSubscriptions"
-            FROM vw_membership_overview
-            ORDER BY plan_code
+    public async Task<IReadOnlyList<MembershipOverviewRow>> GetMembershipOverviewAsync(CancellationToken ct = default)
+    {
+        var today = VietnamClock.Today;
+        return await db.Database.SqlQuery<MembershipOverviewRow>($"""
+            SELECT mp.code AS "PlanCode",
+                   mp.name AS "PlanName",
+                   -- Đang dùng: đã tới ngày bắt đầu và còn hạn; gói gia hạn chưa tới lượt tính riêng.
+                   COUNT(s.id) FILTER (WHERE s.status = 'ACTIVE' AND s.start_date <= {today} AND s.end_date >= {today}) AS "ActiveSubscriptions",
+                   COUNT(s.id) FILTER (WHERE s.status = 'EXPIRED')                                                  AS "ExpiredSubscriptions",
+                   COUNT(s.id) FILTER (WHERE s.status = 'PENDING_PAYMENT')                                          AS "PendingSubscriptions",
+                   COUNT(s.id) FILTER (WHERE s.status = 'ACTIVE' AND s.start_date > {today})                         AS "QueuedSubscriptions",
+                   COUNT(s.id) FILTER (WHERE s.status = 'FROZEN')                                                   AS "FrozenSubscriptions"
+            FROM membership_plans mp
+            LEFT JOIN subscriptions s ON s.plan_id = mp.id
+            GROUP BY mp.id, mp.code, mp.name
+            ORDER BY mp.code
             """).ToListAsync(ct);
+    }
 
     public async Task<IReadOnlyList<MemberGrowthRow>> GetMemberGrowthAsync(
         DateOnly fromMonth, DateOnly toMonth, CancellationToken ct = default) =>

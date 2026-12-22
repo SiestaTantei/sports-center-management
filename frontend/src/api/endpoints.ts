@@ -1,13 +1,13 @@
 import { api } from './client';
 import type {
-  AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
+  RefundPreview, AuditLogItem, AuthResponse, Booking, BookingStatus, BulkNotificationRequest, BulkSessionsRequest, BulkSessionsResponse,
   BookingSubscriptionPreview, CheckinLookup, CheckinRecord, Checkout, CheckoutPreview, ClassItem, ClassOccupancy, ClassSession, ClassUpsertRequest,
   CoachAttendanceItem, CoachAttendanceList, CoachClass, RoomMoveResponse,
   CreateMembershipPlanRequest,
   CounterPaymentResult, CreateInternalUserPayload, CreateNotificationRequest, CreateSessionResultRequest,
   CreateUserRequest, CreateWorkoutPlanRequest, DailyRevenue, DashboardSummary, InternalRoleCode, InternalUser, Invoice,
   MembershipOverview, NotificationAudience, NotificationRecipient, NotificationResponse, Paged, StaffSendNotificationRequest,
-  Payment, PaymentMethod, PaymentStatus, PaymentTimeline, Plan, Room, RoomCreateRequest, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
+  Payment, PaymentMethod, PaymentStatus, PaymentTimeline, Plan, Room, RoomCreateRequest, RoomStatus, SessionResultResponse, SessionRoster, Sport, SportUpsertRequest,
   UpdateMembershipPlanRequest,
   Subscription, SupportCategory, SupportPriority, SupportStatus, SupportTicket, TodayCheckinList, UpdateCoachProfileRequest,
   UpgradeSubscriptionResult, MemberPackageSummary,
@@ -65,8 +65,9 @@ export const usersApi = {
   list: (q: UserListQuery) => api<Paged<UserResponse>>('/users', { query: { page: 1, pageSize: 20, ...q } }),
   create: (body: CreateUserRequest) => api<UserResponse>('/users', { method: 'POST', body }),
   update: (id: number, body: UpdateUserRequest) => api<UserResponse>(`/users/${id}`, { method: 'PUT', body }),
-  setStatus: (id: number, status: UserStatus, reason?: string) =>
-    api<UserResponse>(`/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined } }),
+  /** confirmUpcomingSessions: xác nhận vẫn khoá HLV còn buổi dạy sắp tới (lần đầu server trả 409 kèm danh sách). */
+  setStatus: (id: number, status: UserStatus, reason?: string, confirmUpcomingSessions?: boolean) =>
+    api<UserResponse>(`/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined, confirmUpcomingSessions } }),
   updateCoachProfile: (id: number, body: UpdateCoachProfileRequest) =>
     api<UserResponse>(`/users/${id}/coach-profile`, { method: 'PUT', body }),
 };
@@ -142,6 +143,7 @@ export const paymentsApi = {
   list: (q: PaymentQuery) => api<Paged<Payment>>('/payments', { query: { page: 1, pageSize: 20, ...q } }),
   invoice: (id: number) => api<Invoice>(`/payments/${id}/invoice`),
   cancel: (id: number) => api<Payment>(`/payments/${id}/cancel`, { method: 'POST' }),
+  refundPreview: (id: number) => api<RefundPreview>(`/payments/${id}/refund-preview`),
   refund: (id: number, reason: string) => api<Payment>(`/payments/${id}/refund`, { method: 'POST', body: { reason } }),
   counter: (body: {
     memberId?: number; planId?: number; subscriptionId?: number;
@@ -214,13 +216,21 @@ export const catalogApi = {
   deactivateSport: (id: number) => api<unknown>(`/sports/${id}`, { method: 'DELETE' }),
   classes: (q: { keyword?: string; sportId?: number; status?: string; page?: number; pageSize?: number }) =>
     api<Paged<ClassItem>>('/classes', { query: { page: 1, pageSize: 50, ...q } }),
-  sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; status?: string; pageSize?: number }) =>
+  sessions: (q: { fromDate?: string; toDate?: string; sportId?: number; classId?: number; coachId?: number; roomId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions', { query: { page: 1, pageSize: 100, ...q } }),
   mySchedule: (q: { fromDate?: string; toDate?: string; classId?: number; status?: string; pageSize?: number }) =>
     api<Paged<ClassSession>>('/class-sessions/my-schedule', { query: { page: 1, pageSize: 100, ...q } }),
   rooms: (status = 'ACTIVE') => api<Room[]>('/rooms', { query: { status }, auth: false }),
+  /** Danh sách phòng cho trang quản lý (mọi trạng thái nếu không lọc). */
+  roomsAdmin: (q: { status?: string; keyword?: string }) => api<Room[]>('/rooms', { query: q }),
   /** Tạo phòng tập (CENTER_MANAGER). */
   createRoom: (body: RoomCreateRequest) => api<Room>('/rooms', { method: 'POST', body }),
+  /** Sửa phòng — giảm sức chứa bị chặn nếu buổi sắp tới đã có nhiều người đặt hơn. */
+  updateRoom: (id: number, body: { code?: string; name?: string; capacity?: number; location?: string | null }) =>
+    api<Room>(`/rooms/${id}`, { method: 'PUT', body }),
+  /** Đổi trạng thái phòng — bảo trì / ngừng dùng bị chặn (409) khi còn buổi học sắp tới. */
+  setRoomStatus: (id: number, status: RoomStatus) =>
+    api<Room>(`/rooms/${id}/status`, { method: 'PATCH', body: { status } }),
   createClass: (body: ClassUpsertRequest) => api<ClassItem>('/classes', { method: 'POST', body }),
   updateClass: (id: number, body: ClassUpsertRequest) => api<ClassItem>(`/classes/${id}`, { method: 'PUT', body }),
   /** Xem trước: đổi phòng mặc định thì buổi sắp tới nào chuyển được (CENTER_MANAGER). */
@@ -308,8 +318,8 @@ export const adminUsersApi = {
     api<Paged<InternalUser>>('/admin/users', { query: { page: 1, pageSize: 20, ...q } }),
   get: (id: number) => api<InternalUser>(`/admin/users/${id}`),
   create: (body: CreateInternalUserPayload) => api<InternalUser>('/admin/users', { method: 'POST', body }),
-  setStatus: (id: number, status: UserStatus, reason?: string) =>
-    api<InternalUser>(`/admin/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined } }),
+  setStatus: (id: number, status: UserStatus, reason?: string, confirmUpcomingSessions?: boolean) =>
+    api<InternalUser>(`/admin/users/${id}/status`, { method: 'PATCH', body: { status, reason: reason || undefined, confirmUpcomingSessions } }),
 };
 
 export const auditLogsApi = {

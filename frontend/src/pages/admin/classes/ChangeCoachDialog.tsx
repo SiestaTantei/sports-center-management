@@ -54,9 +54,15 @@ export function ChangeCoachDialog({ session, onClose }: { session?: ClassSession
     onSuccess: ({ done, failed }) => {
       const name = refs.coaches.find((c) => c.userId === coachId)?.fullName;
       if (failed.length === 0) toast(`Đã chuyển ${done} buổi sang HLV ${name}.`);
-      else toast(`Đã chuyển ${done} buổi. ${failed.length} buổi không đổi được (trùng lịch): `
-        + failed.slice(0, 4).map(({ s }) => `${dow(s.startTime)} ${dmy(s.startTime).slice(0, 5)}`).join(', ')
-        + (failed.length > 4 ? '…' : ''), 'error');
+      else {
+        // Gom theo lý do backend trả về (trùng lịch, buổi đã bắt đầu…) thay vì đoán.
+        const byReason = new Map<string, ClassSession[]>();
+        for (const { s, msg } of failed) byReason.set(msg, [...(byReason.get(msg) ?? []), s]);
+        const detail = [...byReason.entries()].map(([msg, list]) =>
+          `${list.slice(0, 4).map((s) => `${dow(s.startTime)} ${dmy(s.startTime).slice(0, 5)}`).join(', ')}${list.length > 4 ? '…' : ''}: ${msg}`,
+        ).join(' · ');
+        toast(`Đã chuyển ${done} buổi. ${failed.length} buổi không đổi được — ${detail}`, 'error');
+      }
       invalidate();
       if (done > 0) onClose();
     },
@@ -108,7 +114,7 @@ export function ChangeCoachDialog({ session, onClose }: { session?: ClassSession
               <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} style={{ width: 18, height: 18 }} />
               <span>
                 Áp dụng cho cả <strong>{others.length} buổi sắp tới</strong> của lớp này do {session.coachName} dạy
-                <span className="small muted"> (buổi nào HLV mới bị trùng lịch sẽ giữ nguyên và được báo lại)</span>
+                <span className="small muted"> (buổi nào không đổi được sẽ giữ nguyên và được báo lại kèm lý do)</span>
               </span>
             </label>
           )}

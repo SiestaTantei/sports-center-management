@@ -26,19 +26,21 @@ public sealed class AdminUserServiceTests
                .Returns(ci => ci.ArgAt<string>(1) == $"HASHED::{ci.ArgAt<string>(0)}");
     }
 
-    private AdminUserService CreateSut() => new(_uow, _userRepo, _hasher, _audit);
+    private readonly IClassSessionRepository _sessionRepo = Substitute.For<IClassSessionRepository>();
+    private readonly IClassRepository        _classRepo   = Substitute.For<IClassRepository>();
+
+    private AdminUserService CreateSut() => new(_uow, _userRepo, _hasher, _audit, _sessionRepo, _classRepo);
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. Luồng kế thừa quyền đệ quy:
-    //    Admin A -> tạo Admin B -> Admin B đăng nhập -> Admin B tạo Admin C & Coach D
+    //    Quản lý A -> tạo Quản lý B -> B đăng nhập -> B tạo Quản lý C & Coach D
     // ─────────────────────────────────────────────────────────────────────────
     [Fact]
-    public async Task RecursiveAdminFlow_AdminA_Creates_AdminB_Who_Logins_And_Creates_AdminC_And_CoachD()
+    public async Task RecursiveManagerFlow_ManagerA_Creates_ManagerB_Who_Logins_And_Creates_ManagerC_And_CoachD()
     {
         // Kho lưu trữ giả lập DB trong bộ nhớ để kiểm tra xuyên suốt chuỗi kế thừa + AuthService.LoginAsync
         var roles = new Dictionary<string, Role>
         {
-            [RoleCodes.Admin]         = new() { Id = 5, Code = RoleCodes.Admin,         Name = "Quản trị viên hệ thống" },
             [RoleCodes.CenterManager] = new() { Id = 1, Code = RoleCodes.CenterManager, Name = "Quản lý trung tâm" },
             [RoleCodes.Coach]         = new() { Id = 3, Code = RoleCodes.Coach,         Name = "Huấn luyện viên" },
         };
@@ -46,13 +48,13 @@ public sealed class AdminUserServiceTests
         var store = new Dictionary<long, User>();
         long nextId = 1;
 
-        // Seed Super Admin A (gốc: CreatedBy = null)
+        // Seed Manager A (gốc: CreatedBy = null)
         var adminA = new User
         {
             Id           = nextId++,
-            RoleId       = 5,
-            Role         = roles[RoleCodes.Admin],
-            FullName     = "Super Admin A",
+            RoleId       = 1,
+            Role         = roles[RoleCodes.CenterManager],
+            FullName     = "Manager A",
             Email        = "admin.a@nexussport.vn",
             Phone        = "0900000001",
             PasswordHash = "HASHED::AdminA@123",
@@ -91,22 +93,22 @@ public sealed class AdminUserServiceTests
         var authService = new AuthService(_userRepo, jwt, _hasher, Substitute.For<IGoogleAuthService>());
         var sut         = CreateSut();
 
-        // BƯỚC 1: Admin A tạo Admin B
+        // BƯỚC 1: Manager A tạo Manager B
         var createB = await sut.CreateInternalUserAsync(new CreateInternalUserRequest
         {
-            FullName = "Admin B",
+            FullName = "Manager B",
             Email    = "admin.b@nexussport.vn",
             Phone    = "0900000002",
             Password = "AdminB@123",
-            Role     = "ADMIN",
+            Role     = "CENTER_MANAGER",
         }, actorId: adminA.Id, actorRoleCode: adminA.Role.Code);
 
         createB.IsSuccess.Should().BeTrue();
-        createB.Data!.RoleCode.Should().Be(RoleCodes.Admin);
+        createB.Data!.RoleCode.Should().Be(RoleCodes.CenterManager);
         createB.Data.CreatedBy.Should().Be(adminA.Id);
-        createB.Data.CreatedByName.Should().Be("Super Admin A");
+        createB.Data.CreatedByName.Should().Be("Manager A");
 
-        // BƯỚC 2: Đăng nhập bằng tài khoản Admin B vừa tạo
+        // BƯỚC 2: Đăng nhập bằng tài khoản Manager B vừa tạo
         var loginB = await authService.LoginAsync(new LoginRequest
         {
             Email    = "admin.b@nexussport.vn",
@@ -114,25 +116,25 @@ public sealed class AdminUserServiceTests
         });
 
         loginB.IsSuccess.Should().BeTrue();
-        loginB.Data!.User.RoleCode.Should().Be(RoleCodes.Admin);
-        loginB.Data.AccessToken.Should().Contain("ADMIN");
+        loginB.Data!.User.RoleCode.Should().Be(RoleCodes.CenterManager);
+        loginB.Data.AccessToken.Should().Contain("CENTER_MANAGER");
 
-        // BƯỚC 3: Dùng quyền từ phiên đăng nhập của Admin B để tạo tiếp Admin C
+        // BƯỚC 3: Dùng quyền từ phiên đăng nhập của Manager B để tạo tiếp Manager C
         var createC = await sut.CreateInternalUserAsync(new CreateInternalUserRequest
         {
-            FullName = "Admin C",
+            FullName = "Manager C",
             Email    = "admin.c@nexussport.vn",
             Phone    = "0900000003",
             Password = "AdminC@123",
-            Role     = "ADMIN",
+            Role     = "CENTER_MANAGER",
         }, actorId: loginB.Data.User.UserId, actorRoleCode: loginB.Data.User.RoleCode);
 
         createC.IsSuccess.Should().BeTrue();
-        createC.Data!.RoleCode.Should().Be(RoleCodes.Admin);
+        createC.Data!.RoleCode.Should().Be(RoleCodes.CenterManager);
         createC.Data.CreatedBy.Should().Be(createB.Data.UserId);
-        createC.Data.CreatedByName.Should().Be("Admin B");
+        createC.Data.CreatedByName.Should().Be("Manager B");
 
-        // BƯỚC 4: Admin B tạo Coach D kèm hồ sơ chuyên môn 1-1 trong cùng 1 transaction
+        // BƯỚC 4: Manager B tạo Coach D kèm hồ sơ chuyên môn 1-1 trong cùng 1 transaction
         var createCoachD = await sut.CreateInternalUserAsync(new CreateInternalUserRequest
         {
             FullName = "Coach D",
@@ -174,7 +176,7 @@ public sealed class AdminUserServiceTests
             Email    = "hacker@nexussport.vn",
             Phone    = "0909999999",
             Password = "Password@123",
-            Role     = "ADMIN",
+            Role     = "CENTER_MANAGER",
         }, actorId: 10, actorRoleCode: nonAdminRole);
 
         result.IsSuccess.Should().BeFalse();
@@ -196,10 +198,31 @@ public sealed class AdminUserServiceTests
             Phone    = "0901112223",
             Password = "Password@123",
             Role     = "MEMBER",
-        }, actorId: 1, actorRoleCode: RoleCodes.Admin);
+        }, actorId: 1, actorRoleCode: RoleCodes.CenterManager);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3b. Vai trò ADMIN đã bị bỏ — Quản lý trung tâm là cao nhất
+    // ─────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task CreateInternalUserAsync_WhenTargetRoleIsAdmin_ReturnsValidationError()
+    {
+        var sut = CreateSut();
+        var result = await sut.CreateInternalUserAsync(new CreateInternalUserRequest
+        {
+            FullName = "Admin cũ",
+            Email    = "old.admin@nexussport.vn",
+            Phone    = "0901112224",
+            Password = "Password@123",
+            Role     = "ADMIN",
+        }, actorId: 1, actorRoleCode: RoleCodes.CenterManager);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.ValidationError);
+        await _userRepo.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -218,14 +241,14 @@ public sealed class AdminUserServiceTests
             Phone    = "0908887776",
             Password = "Password@123",
             Role     = "MANAGER",
-        }, actorId: 1, actorRoleCode: RoleCodes.Admin);
+        }, actorId: 1, actorRoleCode: RoleCodes.CenterManager);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.EmailTaken);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 5. Chặn tuyệt đối Admin tự khoá / tự vô hiệu hoá chính mình
+    // 5. Chặn tuyệt đối Quản lý tự khoá / tự vô hiệu hoá chính mình
     // ─────────────────────────────────────────────────────────────────────────
     [Fact]
     public async Task UpdateInternalUserStatusAsync_WhenLockingSelf_ReturnsForbidden()
@@ -235,7 +258,7 @@ public sealed class AdminUserServiceTests
             targetUserId: 5,
             new UpdateInternalUserStatusRequest { Status = UserStatus.Locked, Reason = "Tự khoá nhầm" },
             actorId: 5,
-            actorRoleCode: RoleCodes.Admin);
+            actorRoleCode: RoleCodes.CenterManager);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
@@ -271,5 +294,42 @@ public sealed class AdminUserServiceTests
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Khoá HLV còn buổi dạy sắp tới: chưa xác nhận ⇒ 409; xác nhận ⇒ khoá & bỏ HLV mặc định của lớp
+    // ─────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task UpdateInternalUserStatusAsync_WhenCoachHasUpcomingSessions_RequiresConfirmation()
+    {
+        var coach = new User
+        {
+            Id = 30, FullName = "HLV Lan", Phone = "0903000030", Status = UserStatus.Active,
+            Role = new Role { Id = 3, Code = RoleCodes.Coach, Name = "Huấn luyện viên" },
+        };
+        var cls = new Class { Id = 7, Name = "Yoga", DefaultCoachId = 30 };
+        _userRepo.GetInternalByIdWithLineageAsync(30, Arg.Any<CancellationToken>()).Returns(coach);
+        _sessionRepo.GetUpcomingScheduledByCoachAsync(30, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new List<ClassSession>
+            {
+                new() { Id = 1, CoachId = 30, StartTime = DateTimeOffset.UtcNow.AddDays(1), Class = cls },
+            });
+        _classRepo.GetByDefaultCoachAsync(30, Arg.Any<CancellationToken>()).Returns(new List<Class> { cls });
+        var sut = CreateSut();
+
+        var blocked = await sut.UpdateInternalUserStatusAsync(30,
+            new UpdateInternalUserStatusRequest { Status = UserStatus.Locked }, actorId: 1, actorRoleCode: RoleCodes.CenterManager);
+
+        blocked.IsSuccess.Should().BeFalse();
+        blocked.ErrorCode.Should().Be(ErrorCodes.CoachHasUpcomingSessions);
+        coach.Status.Should().Be(UserStatus.Active);
+
+        var confirmed = await sut.UpdateInternalUserStatusAsync(30,
+            new UpdateInternalUserStatusRequest { Status = UserStatus.Locked, ConfirmUpcomingSessions = true },
+            actorId: 1, actorRoleCode: RoleCodes.CenterManager);
+
+        confirmed.IsSuccess.Should().BeTrue();
+        coach.Status.Should().Be(UserStatus.Locked);
+        cls.DefaultCoachId.Should().BeNull();
     }
 }

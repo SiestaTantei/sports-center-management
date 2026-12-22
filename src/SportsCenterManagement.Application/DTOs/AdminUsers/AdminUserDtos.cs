@@ -18,7 +18,7 @@ public sealed class CreateInternalUserRequest
     public string Password { get; init; } = default!;
 
     /// <summary>
-    /// Hỗ trợ: ADMIN | CENTER_MANAGER (hoặc alias MANAGER) | COACH | RECEPTIONIST.
+    /// Hỗ trợ: CENTER_MANAGER (hoặc alias MANAGER) | COACH | RECEPTIONIST.
     /// Từ chối MEMBER ở luồng tạo tài khoản nội bộ.
     /// </summary>
     [Required, MaxLength(30)]
@@ -76,6 +76,9 @@ public sealed class UpdateInternalUserStatusRequest
 
     [MaxLength(300)]
     public string? Reason { get; init; }
+
+    /// <summary>Khoá / vô hiệu hoá HLV còn buổi dạy sắp tới: phải gửi true để xác nhận (nếu không ⇒ 409 kèm danh sách buổi).</summary>
+    public bool ConfirmUpcomingSessions { get; init; }
 }
 
 public sealed class InternalUserResponse

@@ -15,7 +15,9 @@ public sealed class MembershipService(
     IPaymentRepository        paymentRepo,
     IUserRepository           userRepo,
     IAuditLogRepository       auditLogRepo,
-    IUnitOfWork?              unitOfWork = null) : IMembershipService
+    IUnitOfWork?              unitOfWork = null,
+    IPaymentEventRepository?  paymentEventRepo = null,
+    IPaymentGateway?          gateway = null) : IMembershipService
 {
     // -------------------------------------------------------------------------
     // Plans — public list
@@ -34,17 +36,10 @@ public sealed class MembershipService(
     public async Task<ServiceResult<PagedResult<MembershipPlanResponse>>> GetPlansPagedAsync(
         int page, int pageSize, bool? isActive, CancellationToken ct = default)
     {
-        IEnumerable<MembershipPlan> all = await planRepo.GetAllAsync(ct);
-        if (isActive.HasValue)
-            all = all.Where(p => p.IsActive == isActive.Value);
-        var filtered = all.ToList();
-
-        var totalCount = filtered.Count;
-        var items = filtered
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(MembershipMapper.ToPlanResponse)
-            .ToList();
+        page     = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var (plans, totalCount) = await planRepo.GetPagedAsync(page, pageSize, isActive, ct);
+        var items = plans.Select(MembershipMapper.ToPlanResponse).ToList();
 
         return ServiceResult<PagedResult<MembershipPlanResponse>>.Success(
             PagedResult<MembershipPlanResponse>.From(items, totalCount, page, pageSize));
@@ -293,6 +288,9 @@ public sealed class MembershipService(
             EndDate              = endDate,
             RemainingClasses     = plan.MaxClasses,
             Status               = SubscriptionStatus.Active,
+            PlanPrice            = plan.Price,
+            PlanMaxClasses       = plan.MaxClasses,
+            PlanDurationDays     = plan.DurationDays,
             CreatedBy            = memberId,
             CreatedAt            = now,
             UpdatedAt            = now,
@@ -493,13 +491,46 @@ public sealed class MembershipService(
         if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Expired)
             return ServiceResult.Failure(ErrorCodes.Conflict, $"Không thể huỷ: trạng thái hiện tại là '{sub.Status}'.");
 
+        var now = DateTimeOffset.UtcNow;
         sub.Status    = SubscriptionStatus.Cancelled;
-        sub.UpdatedAt = DateTimeOffset.UtcNow;
+        sub.UpdatedAt = now;
         subRepo.Update(sub);
+
+        // Đơn chưa thanh toán: huỷ luôn các giao dịch PENDING của nó, để không còn
+        // link/QR nào nhận tiền cho một gói đã huỷ.
+        const string cancelReason = "Đơn đăng ký gói đã bị huỷ.";
+        var cancelledLinks = new List<string>();
+        foreach (var p in await paymentRepo.GetAllPendingBySubscriptionIdAsync(sub.Id, ct))
+        {
+            p.Status    = PaymentStatus.Failed;
+            p.Note      = string.IsNullOrWhiteSpace(p.Note) ? cancelReason : $"{p.Note}\n{cancelReason}";
+            p.UpdatedAt = now;
+            if (paymentEventRepo is not null)
+                await paymentEventRepo.AddAsync(new PaymentEvent
+                {
+                    PaymentId      = p.Id,
+                    PreviousStatus = PaymentStatus.Pending,
+                    Status         = PaymentStatus.Failed,
+                    Action         = "PAYMENT_CANCELLED",
+                    Amount         = p.Amount,
+                    Note           = cancelReason,
+                    ActorId        = actorId,
+                    CreatedAt      = now,
+                }, ct);
+            if (p.GatewayRef is { } gatewayRef) cancelledLinks.Add(gatewayRef);
+        }
 
         // Gói gia hạn đang xếp sau gói bị huỷ ⇒ kéo lên nối liền, không để hở ngày.
         SubscriptionQueue.Rechain(await subRepo.GetByMemberIdAsync(sub.MemberId, ct), VietnamClock.Today);
         await subRepo.SaveChangesAsync(ct);
+
+        // Khoá link phía cổng (payOS) sau khi đã lưu. Lỗi gọi cổng không làm hỏng việc huỷ.
+        if (gateway is not null)
+            foreach (var gatewayRef in cancelledLinks)
+            {
+                try { await gateway.CancelAsync(gatewayRef, cancelReason, ct); }
+                catch (Exception) { /* webhook "tiền tới đơn đã huỷ" sẽ báo quản lý xử lý */ }
+            }
 
         await auditLogRepo.LogAsync(
             actorId:    actorId,

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Eye, Plus, RotateCcw, Search } from 'lucide-react';
 import { membershipApi, usersApi } from '../../api/endpoints';
-import { errorMessage } from '../../api/client';
+import { COACH_UPCOMING_SESSIONS, errorMessage, isApiCode } from '../../api/client';
 import type { CreateUserRequest, UserResponse, UserStatus } from '../../api/types';
 import {
   dmy, genderLabel, goalLabel, levelLabel, parseBenefits, subscriptionStatus, userStatus,
@@ -454,17 +454,22 @@ function StatusDialog({ target, onClose }: { target?: { user: UserResponse; to: 
   const toast = useToast();
   const invalidate = useInvalidateUsers();
   const [reason, setReason] = useState('');
-  useEffect(() => { if (target) setReason(''); }, [target]);
+  const [coachWarning, setCoachWarning] = useState<string>();
+  useEffect(() => { if (target) { setReason(''); setCoachWarning(undefined); } }, [target]);
   const a = target ? STATUS_ACTION[target.to] : undefined;
 
   const m = useMutation({
-    mutationFn: () => usersApi.setStatus(target!.user.userId, target!.to, reason.trim()),
+    mutationFn: () => usersApi.setStatus(target!.user.userId, target!.to, reason.trim(), !!coachWarning),
     onSuccess: (u) => {
       toast(`${u.fullName}: ${userStatus[u.status]?.[0] ?? u.status}.`);
       invalidate(u.userId);
       onClose();
     },
-    onError: (e) => toast(errorMessage(e), 'error'),
+    onError: (e) => {
+      // HLV còn buổi dạy sắp tới ⇒ hiện danh sách, bấm lần nữa để xác nhận vẫn khoá.
+      if (isApiCode(e, COACH_UPCOMING_SESSIONS)) setCoachWarning(errorMessage(e));
+      else toast(errorMessage(e), 'error');
+    },
   });
 
   return (
@@ -473,7 +478,7 @@ function StatusDialog({ target, onClose }: { target?: { user: UserResponse; to: 
         <button type="button" className="btn btn-ghost" onClick={onClose}>Huỷ</button>
         <button type="button" className="btn btn-primary" style={a?.danger ? { background: 'var(--danger)' } : undefined}
           disabled={m.isPending} onClick={() => m.mutate()}>
-          {m.isPending && <Spinner />} {a?.button}
+          {m.isPending && <Spinner />} {coachWarning ? `Vẫn ${a?.button.toLowerCase()}` : a?.button}
         </button>
       </>}>
       {target && a && (
@@ -481,6 +486,12 @@ function StatusDialog({ target, onClose }: { target?: { user: UserResponse; to: 
           <div className={`alert ${a.danger ? 'alert-warn' : 'alert-info'}`}>
             <span><strong>{target.user.fullName}</strong> ({target.user.phone}). {a.note}</span>
           </div>
+          {coachWarning && (
+            <div className="alert alert-danger">
+              <span>{coachWarning} <a href="/admin/classes" target="_blank" rel="noreferrer">Mở Lớp học &amp; lịch</a> để đổi HLV.
+                Nếu vẫn tiếp tục, HLV sẽ bị bỏ khỏi vai trò HLV mặc định của các lớp; các buổi đã xếp giữ nguyên để bạn đổi HLV sau.</span>
+            </div>
+          )}
           <div className="field">
             <label className="label" htmlFor="st-reason">Lý do (lưu vào nhật ký thao tác)</label>
             <input id="st-reason" className="input" maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} />

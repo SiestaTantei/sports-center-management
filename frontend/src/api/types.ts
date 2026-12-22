@@ -1,6 +1,6 @@
 // Kiểu dữ liệu khớp với DTO backend (ASP.NET serialize camelCase).
 
-export type RoleCode = 'ADMIN' | 'CENTER_MANAGER' | 'RECEPTIONIST' | 'COACH' | 'MEMBER';
+export type RoleCode = 'CENTER_MANAGER' | 'RECEPTIONIST' | 'COACH' | 'MEMBER';
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -244,6 +244,22 @@ export interface UpgradeSubscriptionResult {
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD_POS' | 'ONLINE_GATEWAY';
 
+export interface RefundPreview {
+  paymentId: number;
+  paymentCode: string;
+  amount: number;
+  subscriptionId: number;
+  planName: string;
+  subscriptionStatus: string;
+  willCancelSubscription: boolean;
+  blockedReason: string | null;
+  cancelledBookings: { bookingId: number; sessionId: number; className: string; startTime: string }[];
+  restoredPlanName: string | null;
+  restoredStatus: string | null;
+  restoredRemainingClasses: number | null;
+  restoredEndDate: string | null;
+}
+
 export interface Payment {
   paymentId: number;
   paymentCode: string;
@@ -414,6 +430,8 @@ export interface Sport { sportId: number; code: string; name: string; descriptio
 
 export interface SportUpsertRequest { code?: string; name?: string; description?: string | null; isActive?: boolean }
 
+export type RoomStatus = 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
+
 export interface Room { roomId: number; code: string; name: string; capacity: number; location?: string | null; status: string }
 
 export interface RoomCreateRequest { code: string; name: string; capacity: number; location?: string | null; status?: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE' }
@@ -492,6 +510,11 @@ export interface DashboardSummary {
   today: string;
   revenueToday: number;
   revenueThisMonth: number;
+  /** Hoàn tiền theo ngày hoàn; thực thu = doanh thu − hoàn tiền. */
+  refundsToday: number;
+  refundsThisMonth: number;
+  netRevenueToday: number;
+  netRevenueThisMonth: number;
   paidTransactionsThisMonth: number;
   pendingPayments: number;
   activeSubscriptions: number;
@@ -681,13 +704,25 @@ export interface WorkoutScheduleDay {
   plans: WorkoutScheduleItem[];
 }
 
-export interface DailyRevenue { reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number }
+export interface DailyRevenue {
+  reportDate: string; paymentMethod: PaymentMethod; transactionCount: number; grossRevenue: number;
+  /** Hoàn tiền ghi theo ngày hoàn. */
+  refundCount: number; refundAmount: number; netRevenue: number;
+}
 export interface ClassOccupancy {
   sessionId: number; className: string; sportName: string; coachName: string; roomName: string;
   startTime: string; endTime: string; sessionStatus: SessionStatus; enrolledCount: number; maxCapacity: number; fillRatePercent: number;
   attendedCount: number; attendanceRatePercent: number;
 }
-export interface MembershipOverview { planCode: string; planName: string; activeSubscriptions: number; expiredSubscriptions: number; pendingSubscriptions: number }
+export interface MembershipOverview {
+  planCode: string; planName: string;
+  /** Đang dùng (đã tới ngày bắt đầu, còn hạn). */
+  activeSubscriptions: number;
+  expiredSubscriptions: number; pendingSubscriptions: number;
+  /** Đã thanh toán, chờ tới lượt. */
+  queuedSubscriptions: number;
+  frozenSubscriptions: number;
+}
 
 export interface Booking {
   bookingId: number;
@@ -909,7 +944,7 @@ export interface SupportTicket {
   updatedAt: string;
 }
 
-export type InternalRoleCode = 'ADMIN' | 'CENTER_MANAGER' | 'COACH' | 'RECEPTIONIST';
+export type InternalRoleCode = 'CENTER_MANAGER' | 'COACH' | 'RECEPTIONIST';
 
 export interface InternalUser {
   userId: number;

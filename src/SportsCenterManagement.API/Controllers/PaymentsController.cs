@@ -134,6 +134,16 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
     // CENTER_MANAGER
     // =========================================================================
 
+    // GET /api/v1/payments/{id}/refund-preview — xem trước: buổi đặt bị huỷ, gói cũ được khôi phục…
+    [HttpGet("{id:long}/refund-preview")]
+    [Authorize(Policy = "RequireCenterManager")]
+    [ProducesResponseType(typeof(RefundPreviewResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RefundPreview(long id, CancellationToken ct)
+    {
+        var result = await paymentService.PreviewRefundAsync(id, ct);
+        return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
+    }
+
     // POST /api/v1/payments/{id}/refund — hoàn tiền (bắt buộc lý do), huỷ gói tương ứng
     [HttpPost("{id:long}/refund")]
     [Authorize(Policy = "RequireCenterManager")]

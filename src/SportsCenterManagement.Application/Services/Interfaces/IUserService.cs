@@ -18,6 +18,6 @@ public interface IUserService
     Task<ServiceResult<UserResponse>>               UpdateMemberProfileAsync(long userId, UpdateMemberProfileRequest request, CancellationToken ct = default);
     Task<ServiceResult<UserResponse>>               UpdateCoachProfileAsync(long userId, UpdateCoachProfileRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult>                             ChangePasswordAsync(long userId, ChangePasswordRequest request, CancellationToken ct = default);
-    Task<ServiceResult>                             DeactivateAsync(long userId, long actorId, CancellationToken ct = default);
+    Task<ServiceResult>                             DeactivateAsync(long userId, long actorId, bool confirmUpcomingSessions = false, CancellationToken ct = default);
     Task<ServiceResult<UserResponse>>               UpdateStatusAsync(long userId, UpdateUserStatusRequest request, long actorId, CancellationToken ct = default);
 }

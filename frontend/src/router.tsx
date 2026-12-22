@@ -23,6 +23,7 @@ import MembershipPlansPage from './pages/admin/MembershipPlansPage';
 import ClassesPage from './pages/admin/ClassesPage';
 import UsersPage from './pages/admin/UsersPage';
 import SportsPage from './pages/admin/SportsPage';
+import RoomsPage from './pages/admin/RoomsPage';
 import CoachSchedule from './pages/coach/CoachSchedule';
 import CoachRoster from './pages/coach/CoachRoster';
 import CoachTeaching from './pages/coach/CoachTeaching';
@@ -34,7 +35,7 @@ import InternalUsersPage from './pages/system/InternalUsersPage';
 import AuditLogsPage from './pages/system/AuditLogsPage';
 import NotFound from './pages/shared/NotFound';
 
-const ALL_STAFF = ['ADMIN', 'CENTER_MANAGER', 'RECEPTIONIST'] as const;
+const ALL_STAFF = ['CENTER_MANAGER', 'RECEPTIONIST'] as const;
 
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
@@ -71,23 +72,15 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    path: '/system',
-    element: <RequireRole roles={['ADMIN']}><StaffLayout /></RequireRole>,
-    children: [
-      { index: true, element: <InternalUsersPage /> },
-      { path: 'audit-logs', element: <AuditLogsPage /> },
-      { path: 'profile', element: <ProfilePage /> },
-    ],
-  },
-  {
     path: '/admin',
-    element: <RequireRole roles={['CENTER_MANAGER', 'ADMIN']}><StaffLayout /></RequireRole>,
+    element: <RequireRole roles={['CENTER_MANAGER']}><StaffLayout /></RequireRole>,
     children: [
       { index: true, element: <Dashboard /> },
       { path: 'payments', element: <PaymentsPage /> },
       { path: 'plans', element: <MembershipPlansPage /> },
       { path: 'classes', element: <ClassesPage /> },
       { path: 'sports', element: <SportsPage /> },
+      { path: 'rooms', element: <RoomsPage /> },
       { path: 'members', element: <UsersPage key="members" role="MEMBER" /> },
       { path: 'coaches', element: <UsersPage key="coaches" role="COACH" /> },
       { path: 'notifications', element: <StaffNotifications /> },

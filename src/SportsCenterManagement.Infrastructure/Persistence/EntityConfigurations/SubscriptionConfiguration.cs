@@ -24,6 +24,9 @@ public class SubscriptionConfiguration : IEntityTypeConfiguration<Subscription>
         b.Property(x => x.FreezeReason)         .HasColumnName("freeze_reason").HasMaxLength(255);
         b.Property(x => x.PurchaseType)         .HasColumnName("purchase_type").HasMaxLength(20);
         b.Property(x => x.CarriedOverClasses)   .HasColumnName("carried_over_classes").HasDefaultValue(0).IsRequired();
+        b.Property(x => x.PlanPrice)            .HasColumnName("plan_price").HasColumnType("numeric(12,2)");
+        b.Property(x => x.PlanMaxClasses)       .HasColumnName("plan_max_classes");
+        b.Property(x => x.PlanDurationDays)     .HasColumnName("plan_duration_days");
         b.Property(x => x.CreatedBy)            .HasColumnName("created_by");
         b.Property(x => x.CreatedAt)            .HasColumnName("created_at").HasDefaultValueSql("NOW()");
         b.Property(x => x.UpdatedAt)            .HasColumnName("updated_at").HasDefaultValueSql("NOW()");

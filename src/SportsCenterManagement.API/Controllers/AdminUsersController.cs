@@ -7,15 +7,15 @@ using SportsCenterManagement.Application.Services.Interfaces;
 namespace SportsCenterManagement.API.Controllers;
 
 /// <summary>
-/// Quản trị tài khoản nội bộ (ADMIN, CENTER_MANAGER, COACH, RECEPTIONIST).
-/// Dành cho Quản lý trung tâm (policy RequireCenterManager — ADMIN còn trong DB cũng được phép).
+/// Quản trị tài khoản nội bộ (CENTER_MANAGER, COACH, RECEPTIONIST).
+/// Dành cho Quản lý trung tâm — vai trò cao nhất hệ thống (policy RequireCenterManager).
 /// Hỗ trợ song song cả 2 route /api/v1/admin/users và /api/admin/users.
 /// </summary>
 [Route("api/v1/admin/users")]
 [Authorize(Policy = "RequireCenterManager")]
 public sealed class AdminUsersController(IAdminUserService adminUserService) : BaseApiController
 {
-    /// <summary>Tạo tài khoản nội bộ mới (Admin / Manager / Coach / Receptionist). Nếu là Coach, lưu kèm CoachProfile trong 1 transaction.</summary>
+    /// <summary>Tạo tài khoản nội bộ mới (Manager / Coach / Receptionist). Nếu là Coach, lưu kèm CoachProfile trong 1 transaction.</summary>
     [HttpPost]
     [HttpPost("/api/admin/users")]
     [ProducesResponseType(typeof(ApiResponse<InternalUserResponse>), StatusCodes.Status201Created)]
@@ -33,7 +33,7 @@ public sealed class AdminUsersController(IAdminUserService adminUserService) : B
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
-    /// <summary>Danh sách tài khoản nội bộ (hỗ trợ lọc theo Role, Status, Keyword, CreatedBy và hiển thị thông tin Admin khởi tạo).</summary>
+    /// <summary>Danh sách tài khoản nội bộ (hỗ trợ lọc theo Role, Status, Keyword, CreatedBy và hiển thị thông tin người khởi tạo).</summary>
     [HttpGet]
     [HttpGet("/api/admin/users")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<InternalUserResponse>>), StatusCodes.Status200OK)]
@@ -63,7 +63,7 @@ public sealed class AdminUsersController(IAdminUserService adminUserService) : B
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
-    /// <summary>Khóa (LOCKED), Vô hiệu hóa (INACTIVE) hoặc Mở khóa (ACTIVE) tài khoản nội bộ (chặn Admin tự khóa chính mình).</summary>
+    /// <summary>Khóa (LOCKED), Vô hiệu hóa (INACTIVE) hoặc Mở khóa (ACTIVE) tài khoản nội bộ (chặn tự khóa chính mình).</summary>
     [HttpPatch("{id:long}/status")]
     [HttpPatch("/api/admin/users/{id:long}/status")]
     [ProducesResponseType(typeof(ApiResponse<InternalUserResponse>), StatusCodes.Status200OK)]

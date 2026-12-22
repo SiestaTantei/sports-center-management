@@ -3,6 +3,11 @@ import { authStore } from '../auth/authStore';
 
 const BASE = '/api/v1';
 
+/** HLV còn buổi dạy sắp tới khi khoá / vô hiệu hoá — gửi lại với confirmUpcomingSessions để xác nhận. */
+export const COACH_UPCOMING_SESSIONS = 'COACH_UPCOMING_SESSIONS_CONFLICT';
+
+export const isApiCode = (e: unknown, code: string) => e instanceof ApiError && e.code === code;
+
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string | null) {
     super(message);

@@ -14,4 +14,7 @@ public sealed class UpdateUserStatusRequest
 
     [MaxLength(255)]
     public string? Reason { get; init; }
+
+    /// <summary>Khoá / vô hiệu hoá HLV còn buổi dạy sắp tới: phải gửi true để xác nhận (nếu không ⇒ 409 kèm danh sách buổi).</summary>
+    public bool ConfirmUpcomingSessions { get; init; }
 }

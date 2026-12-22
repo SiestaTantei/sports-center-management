@@ -17,6 +17,15 @@ public class Subscription
     public string? PurchaseType { get; set; }
     /// <summary>Số buổi chưa dùng được chuyển sang từ gói trước khi gói trước hết hạn (đã nằm trong RemainingClasses).</summary>
     public int CarriedOverClasses { get; set; }
+
+    // Thông tin gói TẠI LÚC MUA (đổi giá / số buổi của gói sau này không ảnh hưởng gói đã bán).
+    // PlanPrice null ⇒ dữ liệu cũ chưa có, dùng giá trị hiện tại của gói.
+    /// <summary>Giá trị gói lúc mua (giá niêm yết; nâng cấp ⇒ giá đầy đủ của gói mới, phần trừ gói cũ là chiết khấu).</summary>
+    public decimal? PlanPrice { get; set; }
+    /// <summary>Số buổi của gói lúc mua (null = không giới hạn).</summary>
+    public int? PlanMaxClasses { get; set; }
+    /// <summary>Số ngày của gói lúc mua.</summary>
+    public int? PlanDurationDays { get; set; }
     public long? CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

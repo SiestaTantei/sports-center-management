@@ -9,6 +9,12 @@ namespace SportsCenterManagement.Infrastructure.Repositories;
 public sealed class ClassRepository(SportsCenterDbContext db)
     : BaseRepository<Class>(db), IClassRepository
 {
+    public async Task<IReadOnlyList<Class>> GetByDefaultRoomAsync(int roomId, CancellationToken ct = default) =>
+        await Set.Where(c => c.DefaultRoomId == roomId).OrderBy(c => c.Name).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Class>> GetByDefaultCoachAsync(long coachId, CancellationToken ct = default) =>
+        await Set.Where(c => c.DefaultCoachId == coachId).OrderBy(c => c.Name).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Class>> GetAllActiveAsync(CancellationToken ct = default) =>
         await Set
             .Include(c => c.Sport)

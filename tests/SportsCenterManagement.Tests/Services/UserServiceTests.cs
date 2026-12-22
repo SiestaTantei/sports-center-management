@@ -15,7 +15,9 @@ public sealed class UserServiceTests
     private readonly IUserRepository     _userRepo     = Substitute.For<IUserRepository>();
     private readonly IPasswordHasher     _hasher       = Substitute.For<IPasswordHasher>();
     private readonly IAuditLogRepository _auditLogRepo = Substitute.For<IAuditLogRepository>();
-    private UserService Sut => new(_userRepo, _hasher, _auditLogRepo);
+    private readonly IClassSessionRepository _sessionRepo = Substitute.For<IClassSessionRepository>();
+    private readonly IClassRepository    _classRepo    = Substitute.For<IClassRepository>();
+    private UserService Sut => new(_userRepo, _hasher, _auditLogRepo, _sessionRepo, _classRepo);
 
     private static User NewUser(long id, short roleId, string roleCode, string status = UserStatus.Active) => new()
     {

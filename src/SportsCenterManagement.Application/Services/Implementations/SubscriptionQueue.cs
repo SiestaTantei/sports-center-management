@@ -78,21 +78,38 @@ public static class SubscriptionQueue
     }
 
     /// <summary>Giá trị còn lại của gói đang dùng, quy ra tiền để trừ khi nâng cấp.</summary>
+    /// <summary>
+    /// Giá trị gói tính tiền / chuyển buổi: ưu tiên thông tin đã lưu LÚC MUA; dữ liệu cũ chưa có thì dùng gói hiện tại.
+    /// </summary>
+    public static (decimal Price, int? MaxClasses, int DurationDays) Terms(Subscription s, MembershipPlan plan) =>
+        s.PlanPrice is { } price
+            ? (price, s.PlanMaxClasses, s.PlanDurationDays ?? plan.DurationDays)
+            : (plan.Price, plan.MaxClasses, plan.DurationDays);
+
+    /// <summary>Ghi thông tin gói tại lúc mua vào subscription (gọi khi gói được kích hoạt).</summary>
+    public static void SnapshotTerms(Subscription s, MembershipPlan plan, decimal price)
+    {
+        s.PlanPrice        = price;
+        s.PlanMaxClasses   = plan.MaxClasses;
+        s.PlanDurationDays = plan.DurationDays;
+    }
+
     public static decimal UpgradeCredit(Subscription current, MembershipPlan currentPlan, DateOnly today)
     {
+        var (price, maxClasses, durationDays) = Terms(current, currentPlan);
         decimal credit = 0m;
-        if (currentPlan.MaxClasses is > 0 && current.RemainingClasses is > 0)
+        if (maxClasses is > 0 && current.RemainingClasses is > 0)
         {
             // Gói giới hạn buổi: giá ÷ tổng buổi × buổi còn lại. Buổi chuyển từ gói trước không được quy ra tiền.
-            var remaining = Math.Min(current.RemainingClasses.Value, currentPlan.MaxClasses.Value);
-            credit = currentPlan.Price / currentPlan.MaxClasses.Value * remaining;
+            var remaining = Math.Min(current.RemainingClasses.Value, maxClasses.Value);
+            credit = price / maxClasses.Value * remaining;
         }
-        else if (currentPlan.MaxClasses is null && currentPlan.DurationDays > 0)
+        else if (maxClasses is null && durationDays > 0)
         {
             // Gói không giới hạn buổi: quy đổi theo số ngày còn lại.
-            var remainingDays = Math.Clamp(current.EndDate.DayNumber - today.DayNumber + 1, 0, currentPlan.DurationDays);
-            credit = currentPlan.Price * remainingDays / currentPlan.DurationDays;
+            var remainingDays = Math.Clamp(current.EndDate.DayNumber - today.DayNumber + 1, 0, durationDays);
+            credit = price * remainingDays / durationDays;
         }
-        return Math.Round(Math.Clamp(credit, 0m, currentPlan.Price), 0, MidpointRounding.AwayFromZero);
+        return Math.Round(Math.Clamp(credit, 0m, price), 0, MidpointRounding.AwayFromZero);
     }
 }

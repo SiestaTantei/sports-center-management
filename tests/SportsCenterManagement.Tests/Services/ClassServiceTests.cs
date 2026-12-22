@@ -77,8 +77,8 @@ public sealed class ClassServiceTests
     public async Task CreateSessionAsync_WhenValid_NormalizesToUtcAndReturnsSuccess()
     {
         // Arrange — truyền giờ Việt Nam (+07:00) để kiểm tra tự động chuẩn hoá về UTC (+00:00)
-        var startLocal = new DateTimeOffset(2026, 12, 5, 17, 30, 0, TimeSpan.FromHours(7));
-        var endLocal   = new DateTimeOffset(2026, 12, 5, 18, 30, 0, TimeSpan.FromHours(7));
+        var startLocal = new DateTimeOffset(2030, 12, 5, 17, 30, 0, TimeSpan.FromHours(7));
+        var endLocal   = new DateTimeOffset(2030, 12, 5, 18, 30, 0, TimeSpan.FromHours(7));
 
         _classRepo.GetByIdWithDetailsAsync(1, Arg.Any<CancellationToken>())
             .Returns(CreateActiveClass());
@@ -138,8 +138,8 @@ public sealed class ClassServiceTests
             ClassId       = 1,
             RoomId        = 10,
             CoachId       = 4,
-            StartTime     = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero),
-            EndTime       = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero),
+            StartTime     = new DateTimeOffset(2030, 12, 6, 9, 0, 0, TimeSpan.Zero),
+            EndTime       = new DateTimeOffset(2030, 12, 6, 10, 0, 0, TimeSpan.Zero),
             MaxCapacity   = 15,
             EnrolledCount = 5,
             Status        = SessionStatus.Scheduled,
@@ -171,8 +171,9 @@ public sealed class ClassServiceTests
         result.Data.AvailableSlots.Should().Be(17);
         result.Data.Notes.Should().Be("Tăng sĩ số lớp cuối tuần");
 
-        await _sessionRepo.Received(1).HasRoomConflictAsync(
-            10, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), excludeSessionId: 99, Arg.Any<CancellationToken>());
+        // Không đổi giờ / phòng / HLV ⇒ không cần kiểm tra trùng lịch.
+        await _sessionRepo.DidNotReceive().HasRoomConflictAsync(
+            Arg.Any<int>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         // Chỉ đổi sức chứa / ghi chú → không làm phiền học viên.
         await _notifRepo.DidNotReceive().AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
@@ -188,8 +189,8 @@ public sealed class ClassServiceTests
             ClassId       = 1,
             RoomId        = 10,
             CoachId       = 4,
-            StartTime     = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero),
-            EndTime       = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero),
+            StartTime     = new DateTimeOffset(2030, 12, 6, 9, 0, 0, TimeSpan.Zero),
+            EndTime       = new DateTimeOffset(2030, 12, 6, 10, 0, 0, TimeSpan.Zero),
             MaxCapacity   = 15,
             EnrolledCount = 2,
             Status        = SessionStatus.Scheduled,
@@ -208,15 +209,15 @@ public sealed class ClassServiceTests
         // Act — dời sang 18:00–19:00 giờ VN
         var result = await _sut.UpdateSessionAsync(99, new UpdateSessionRequest
         {
-            StartTime = new DateTimeOffset(2026, 12, 6, 18, 0, 0, TimeSpan.FromHours(7)),
-            EndTime   = new DateTimeOffset(2026, 12, 6, 19, 0, 0, TimeSpan.FromHours(7)),
+            StartTime = new DateTimeOffset(2030, 12, 6, 18, 0, 0, TimeSpan.FromHours(7)),
+            EndTime   = new DateTimeOffset(2030, 12, 6, 19, 0, 0, TimeSpan.FromHours(7)),
         }, actorId: 1);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         sent.Select(n => n.UserId).Should().BeEquivalentTo(new[] { 21L, 22L });
         sent.Should().OnlyContain(n => n.Type == NotificationType.ScheduleChange && n.CreatedBy == 1);
-        sent[0].Message.Should().Contain("CN 06/12 16:00–17:00 → CN 06/12 18:00–19:00");
+        sent[0].Message.Should().Contain("T6 06/12 16:00–17:00 → T6 06/12 18:00–19:00");
         await _sessionRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -238,8 +239,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 4,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 20, // > Room.Capacity (15)
         };
 
@@ -272,8 +273,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 4,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 15,
         };
 
@@ -306,8 +307,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 4,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 20,
         };
 
@@ -342,8 +343,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 4,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 20,
         };
 
@@ -380,8 +381,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 4,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 20,
         };
 
@@ -528,8 +529,8 @@ public sealed class ClassServiceTests
             ClassId     = 1,
             RoomId      = 10,
             CoachId     = 8,
-            StartTime   = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero),
-            EndTime     = new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+            StartTime   = new DateTimeOffset(2030, 12, 5, 10, 0, 0, TimeSpan.Zero),
+            EndTime     = new DateTimeOffset(2030, 12, 5, 11, 0, 0, TimeSpan.Zero),
             MaxCapacity = 15,
         };
 

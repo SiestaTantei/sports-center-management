@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Search, ShieldCheck, Unlock, UserPlus } from 'lucide-react';
 import { adminUsersApi } from '../../api/endpoints';
-import { errorMessage } from '../../api/client';
+import { COACH_UPCOMING_SESSIONS, errorMessage, isApiCode } from '../../api/client';
 import { useAuth } from '../../auth/authStore';
 import type { InternalRoleCode, InternalUser, UserStatus } from '../../api/types';
 import { dmyhm, initials } from '../../lib/format';
@@ -11,7 +11,6 @@ import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, useDebounced, us
 import { PageHeader } from '../../components/kit';
 
 const INTERNAL_ROLES: { code: InternalRoleCode; label: string; tone: string }[] = [
-  { code: 'ADMIN', label: 'Admin hệ thống', tone: 'danger' },
   { code: 'CENTER_MANAGER', label: 'Quản lý trung tâm', tone: 'lime' },
   { code: 'COACH', label: 'Huấn luyện viên (Coach)', tone: 'info' },
   { code: 'RECEPTIONIST', label: 'Nhân viên Lễ tân', tone: 'neutral' },
@@ -47,6 +46,8 @@ export default function InternalUsersPage() {
   const [creating, setCreating] = useState(false);
   const [statusTarget, setStatusTarget] = useState<{ user: InternalUser; nextStatus: UserStatus }>();
   const [reason, setReason] = useState('');
+  const [coachWarning, setCoachWarning] = useState<string>();
+  const closeStatus = () => { setStatusTarget(undefined); setReason(''); setCoachWarning(undefined); };
 
   const list = useQuery({
     queryKey: ['admin-internal-users', kw, role, status, page],
@@ -55,14 +56,16 @@ export default function InternalUsersPage() {
   });
 
   const updateStatus = useMutation({
-    mutationFn: () => adminUsersApi.setStatus(statusTarget!.user.userId, statusTarget!.nextStatus, reason.trim() || undefined),
+    mutationFn: () => adminUsersApi.setStatus(statusTarget!.user.userId, statusTarget!.nextStatus, reason.trim() || undefined, !!coachWarning),
     onSuccess: (u) => {
       toast(`Đã chuyển trạng thái ${u.fullName} sang ${u.status}`);
-      setStatusTarget(undefined);
-      setReason('');
+      closeStatus();
       qc.invalidateQueries({ queryKey: ['admin-internal-users'] });
     },
-    onError: (e) => toast(errorMessage(e), 'error'),
+    onError: (e) => {
+      if (isApiCode(e, COACH_UPCOMING_SESSIONS)) setCoachWarning(errorMessage(e));
+      else toast(errorMessage(e), 'error');
+    },
   });
 
   return (
@@ -238,7 +241,7 @@ export default function InternalUsersPage() {
       {statusTarget && (
         <Dialog
           open
-          onClose={() => { setStatusTarget(undefined); setReason(''); }}
+          onClose={closeStatus}
           title={
             statusTarget.nextStatus === 'LOCKED'
               ? `Khoá tài khoản · ${statusTarget.user.fullName}`
@@ -246,7 +249,7 @@ export default function InternalUsersPage() {
           }
           actions={
             <>
-              <button type="button" className="btn btn-ghost" onClick={() => { setStatusTarget(undefined); setReason(''); }}>
+              <button type="button" className="btn btn-ghost" onClick={closeStatus}>
                 Huỷ
               </button>
               <button
@@ -255,12 +258,18 @@ export default function InternalUsersPage() {
                 disabled={updateStatus.isPending}
                 onClick={() => updateStatus.mutate()}
               >
-                {updateStatus.isPending && <Spinner />} Xác nhận
+                {updateStatus.isPending && <Spinner />} {coachWarning ? 'Vẫn khoá' : 'Xác nhận'}
               </button>
             </>
           }
         >
           <div className="stack" style={{ ['--gap' as string]: '12px' }}>
+            {coachWarning && (
+              <div className="alert alert-danger">
+                <span>{coachWarning} <a href="/admin/classes" target="_blank" rel="noreferrer">Mở Lớp học &amp; lịch</a> để đổi HLV.
+                  Nếu vẫn khoá, HLV sẽ bị bỏ khỏi vai trò HLV mặc định của các lớp.</span>
+              </div>
+            )}
             <p className="small muted" style={{ margin: 0 }}>
               {statusTarget.nextStatus === 'LOCKED'
                 ? 'Tài khoản bị khoá sẽ lập tức bị chặn đăng nhập và không thể làm mới JWT token.'

@@ -10,6 +10,10 @@ public static class ReportMapper
         Today                     = today,
         RevenueToday              = r.RevenueToday,
         RevenueThisMonth          = r.RevenueThisMonth,
+        RefundsToday              = r.RefundsToday,
+        RefundsThisMonth          = r.RefundsThisMonth,
+        NetRevenueToday           = r.RevenueToday - r.RefundsToday,
+        NetRevenueThisMonth       = r.RevenueThisMonth - r.RefundsThisMonth,
         PaidTransactionsThisMonth = (int)r.PaidTransactionsThisMonth,
         PendingPayments           = (int)r.PendingPayments,
         ActiveSubscriptions       = (int)r.ActiveSubscriptions,
@@ -24,6 +28,9 @@ public static class ReportMapper
         PaymentMethod    = r.PaymentMethod,
         TransactionCount = (int)r.TransactionCount,
         GrossRevenue     = r.GrossRevenue,
+        RefundCount      = (int)r.RefundCount,
+        RefundAmount     = r.RefundAmount,
+        NetRevenue       = r.GrossRevenue - r.RefundAmount,
     };
 
     public static ClassOccupancyResponse ToResponse(ClassOccupancyRow r) => new()
@@ -51,6 +58,8 @@ public static class ReportMapper
         ActiveSubscriptions  = (int)r.ActiveSubscriptions,
         ExpiredSubscriptions = (int)r.ExpiredSubscriptions,
         PendingSubscriptions = (int)r.PendingSubscriptions,
+        QueuedSubscriptions  = (int)r.QueuedSubscriptions,
+        FrozenSubscriptions  = (int)r.FrozenSubscriptions,
     };
 
     public static MemberGrowthResponse ToResponse(MemberGrowthRow r) => new()

@@ -11,9 +11,11 @@ using SportsCenterManagement.Domain.Repositories;
 namespace SportsCenterManagement.Application.Services.Implementations;
 
 public sealed class UserService(
-    IUserRepository     userRepo,
-    IPasswordHasher     passwordHasher,
-    IAuditLogRepository auditLogRepo) : IUserService
+    IUserRepository         userRepo,
+    IPasswordHasher         passwordHasher,
+    IAuditLogRepository     auditLogRepo,
+    IClassSessionRepository sessionRepo,
+    IClassRepository        classRepo) : IUserService
 {
     // -------------------------------------------------------------------------
     // GET BY ID
@@ -38,7 +40,6 @@ public sealed class UserService(
             RoleCodes.Receptionist  => 2,
             RoleCodes.Coach         => 3,
             RoleCodes.Member        => 4,
-            RoleCodes.Admin         => 5,
             _                       => null,
         };
 
@@ -58,9 +59,9 @@ public sealed class UserService(
     {
         // Lễ tân chỉ được mở tài khoản hội viên; tài khoản nhân sự (COACH / RECEPTIONIST /
         // CENTER_MANAGER) chỉ Quản lý trung tâm được tạo.
-        if (actorRoleCode is not (RoleCodes.CenterManager or RoleCodes.Admin) && request.RoleCode != RoleCodes.Member)
+        if (actorRoleCode is not RoleCodes.CenterManager && request.RoleCode != RoleCodes.Member)
             return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden,
-                "Chỉ Quản trị viên / Quản lý trung tâm được tạo tài khoản nhân sự.");
+                "Chỉ Quản lý trung tâm được tạo tài khoản nhân sự.");
 
         if (await userRepo.ExistsByPhoneAsync(request.Phone.Trim(), ct))
             return ServiceResult<UserResponse>.Failure(ErrorCodes.PhoneTaken, "Số điện thoại đã được sử dụng.");
@@ -256,7 +257,8 @@ public sealed class UserService(
     // -------------------------------------------------------------------------
     // DEACTIVATE
     // -------------------------------------------------------------------------
-    public async Task<ServiceResult> DeactivateAsync(long userId, long actorId, CancellationToken ct = default)
+    public async Task<ServiceResult> DeactivateAsync(
+        long userId, long actorId, bool confirmUpcomingSessions = false, CancellationToken ct = default)
     {
         if (userId == actorId)
             return ServiceResult.Failure(ErrorCodes.Forbidden, "Không thể tự vô hiệu hoá tài khoản của chính mình.");
@@ -267,6 +269,10 @@ public sealed class UserService(
 
         if (user.Status == UserStatus.Inactive)
             return ServiceResult.Failure(ErrorCodes.Conflict, "Tài khoản đã ở trạng thái vô hiệu hoá.");
+
+        if (user.RoleId == CoachRoleId
+            && await CoachScheduleGuard.CheckAsync(user.Id, user.FullName, confirmUpcomingSessions, sessionRepo, classRepo, ct) is { } blocked)
+            return ServiceResult.Failure(ErrorCodes.CoachHasUpcomingSessions, blocked);
 
         var oldStatus  = user.Status;
         user.Status    = UserStatus.Inactive;
@@ -300,6 +306,10 @@ public sealed class UserService(
         if (user.Status == request.Status)
             return ServiceResult<UserResponse>.Failure(ErrorCodes.Conflict,
                 "Tài khoản đã ở trạng thái này rồi.");
+
+        if (user.RoleId == CoachRoleId && request.Status != UserStatus.Active
+            && await CoachScheduleGuard.CheckAsync(user.Id, user.FullName, request.ConfirmUpcomingSessions, sessionRepo, classRepo, ct) is { } blocked)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.CoachHasUpcomingSessions, blocked);
 
         var oldStatus  = user.Status;
         user.Status    = request.Status;

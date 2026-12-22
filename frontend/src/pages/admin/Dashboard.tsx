@@ -52,8 +52,10 @@ export default function Dashboard() {
 
   const s = summary.data;
   const kpis = s ? [
-    { label: 'Doanh thu hôm nay', value: vnd(s.revenueToday), icon: Banknote, note: s.revenueToday > 0 ? 'Đã thanh toán' : 'Chưa có giao dịch' },
-    { label: `Doanh thu tháng ${today.getMonth() + 1}`, value: vnd(s.revenueThisMonth), icon: Package, note: `${s.paidTransactionsThisMonth} giao dịch đã thanh toán` },
+    { label: 'Thực thu hôm nay', value: vnd(s.netRevenueToday), icon: Banknote,
+      note: s.refundsToday > 0 ? `Thu ${vnd(s.revenueToday)} − hoàn ${vnd(s.refundsToday)}` : s.revenueToday > 0 ? 'Đã thanh toán' : 'Chưa có giao dịch' },
+    { label: `Thực thu tháng ${today.getMonth() + 1}`, value: vnd(s.netRevenueThisMonth), icon: Package,
+      note: `${s.paidTransactionsThisMonth} giao dịch` + (s.refundsThisMonth > 0 ? ` · hoàn ${vnd(s.refundsThisMonth)}` : '') },
     { label: 'Gói đang hoạt động', value: num(s.activeSubscriptions), icon: Dumbbell, note: `trên ${num(s.totalMembers)} hội viên` },
     { label: 'Hội viên mới tháng này', value: num(s.newMembersThisMonth), icon: Users, note: `Tổng ${num(s.totalMembers)}` },
     { label: 'Sắp hết hạn (7 ngày)', value: num(s.expiringIn7Days), icon: Clock, note: s.expiringIn7Days ? 'Nên nhắc gia hạn' : 'Không có', warn: s.expiringIn7Days > 0 },
@@ -202,12 +204,18 @@ export default function Dashboard() {
         <section className="card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Tổng quan gói theo trạng thái">
           <div className="row-between small" style={{ alignItems: 'center' }}>
             <span className="strong">Gói theo trạng thái</span>
-            <span className="muted small">{overview.data.reduce((a, o) => a + o.activeSubscriptions + o.pendingSubscriptions + o.expiredSubscriptions, 0)} tổng đăng ký</span>
+            <span className="muted small">{overview.data.reduce((a, o) => a + o.activeSubscriptions + o.queuedSubscriptions + o.frozenSubscriptions + o.pendingSubscriptions + o.expiredSubscriptions, 0)} tổng đăng ký</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="stack" style={{ gap: '10px', padding: '10px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
               <div className="row-between small">
-                <span className="strong">Hoạt động</span><span className="badge badge-success">{overview.data.reduce((a, o) => a + o.activeSubscriptions, 0)}</span>
+                <span className="strong">Đang dùng</span><span className="badge badge-success">{overview.data.reduce((a, o) => a + o.activeSubscriptions, 0)}</span>
+              </div>
+              <div className="row-between small">
+                <span className="strong">Chờ tới lượt</span><span className="badge badge-neutral">{overview.data.reduce((a, o) => a + o.queuedSubscriptions, 0)}</span>
+              </div>
+              <div className="row-between small">
+                <span className="strong">Tạm ngưng</span><span className="badge badge-warn">{overview.data.reduce((a, o) => a + o.frozenSubscriptions, 0)}</span>
               </div>
               <div className="row-between small">
                 <span className="strong">Chờ thanh toán</span><span className="badge badge-neutral">{overview.data.reduce((a, o) => a + o.pendingSubscriptions, 0)}</span>
@@ -217,7 +225,9 @@ export default function Dashboard() {
               </div>
             </div>
             <Donut values={[
-              { label: 'Hoạt động', value: overview.data.reduce((a, o) => a + o.activeSubscriptions, 0), color: 'var(--success)' },
+              { label: 'Đang dùng', value: overview.data.reduce((a, o) => a + o.activeSubscriptions, 0), color: 'var(--success)' },
+              { label: 'Chờ tới lượt', value: overview.data.reduce((a, o) => a + o.queuedSubscriptions, 0), color: 'var(--info)' },
+              { label: 'Tạm ngưng', value: overview.data.reduce((a, o) => a + o.frozenSubscriptions, 0), color: 'var(--muted)' },
               { label: 'Chờ thanh toán', value: overview.data.reduce((a, o) => a + o.pendingSubscriptions, 0), color: 'var(--warn)' },
               { label: 'Hết hạn', value: overview.data.reduce((a, o) => a + o.expiredSubscriptions, 0), color: 'var(--danger)' },
             ]} />
@@ -325,12 +335,14 @@ export default function Dashboard() {
             : (
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Gói</th><th className="num">Hoạt động</th><th className="num">Chờ TT</th><th className="num">Hết hạn</th></tr></thead>
+                  <thead><tr><th>Gói</th><th className="num">Đang dùng</th><th className="num">Chờ lượt</th><th className="num">Tạm ngưng</th><th className="num">Chờ TT</th><th className="num">Hết hạn</th></tr></thead>
                   <tbody>
                     {overview.data?.map((o) => (
                       <tr key={o.planCode}>
                         <th scope="row" style={{ textAlign: 'left', fontWeight: 700, padding: 16 }}>{o.planName}<div className="small muted">{o.planCode}</div></th>
                         <td className="num strong">{o.activeSubscriptions}</td>
+                        <td className="num">{o.queuedSubscriptions}</td>
+                        <td className="num">{o.frozenSubscriptions}</td>
                         <td className="num">{o.pendingSubscriptions}</td>
                         <td className="num">{o.expiredSubscriptions}</td>
                       </tr>
@@ -438,6 +450,7 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
   const max = niceMax(Math.max(0, ...data.map((d) => d.total)));
   const ticks = [1, 0.75, 0.5, 0.25, 0].map((t) => t * max);
   const grand = data.reduce((a, d) => a + d.total, 0);
+  const refunds = (rows ?? []).reduce((a, r) => a + (r.refundAmount ?? 0), 0);
   const h = data[hover];
 
   return (
@@ -447,7 +460,9 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
           <h2 id="dt" className="card-title">Doanh thu theo ngày và phương thức</h2>
           <p className="small muted" style={{ margin: '4px 0 0', minHeight: 20 }} aria-live="polite">
             {h ? `${dowLong(h.d)} ${dmy(h.d)}: ${vnd(h.total)} — ${SERIES.map((s, i) => `${s.label} ${vnd(h.values[i])}`).join(', ')}`
-              : `Tổng ${days} ngày: ${vnd(grand)}. Rê chuột lên cột để xem chi tiết.`}
+              : `Tổng ${days} ngày: ${vnd(grand)}`
+                + (refunds > 0 ? ` · hoàn tiền ${vnd(refunds)} · thực thu ${vnd(grand - refunds)}` : '')
+                + '. Rê chuột lên cột để xem chi tiết.'}
           </p>
         </div>
         <ul aria-label="Chú thích" className="row" style={{ listStyle: 'none', margin: 0, padding: 0, ['--gap' as string]: '16px' }}>

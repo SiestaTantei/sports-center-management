@@ -161,9 +161,9 @@ public sealed class UsersController(IUserService userService) : BaseApiControlle
     [HttpDelete("{id:long}")]
     [Authorize(Policy = "RequireCenterManager")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Deactivate(long id, CancellationToken ct)
+    public async Task<IActionResult> Deactivate(long id, [FromQuery] bool confirmUpcomingSessions = false, CancellationToken ct = default)
     {
-        var result = await userService.DeactivateAsync(id, CurrentUserId, ct);
+        var result = await userService.DeactivateAsync(id, CurrentUserId, confirmUpcomingSessions, ct);
         return result.IsSuccess ? NoContentResult() : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 
