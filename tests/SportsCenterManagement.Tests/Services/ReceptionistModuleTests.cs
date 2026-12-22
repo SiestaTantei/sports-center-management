@@ -135,6 +135,102 @@ public sealed class ReceptionistModuleTests
     }
 
     [Fact]
+    public async Task MembershipService_CancelPaidSubscription_IsRejected()
+    {
+        var sut = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
+        var sub = new Subscription { Id = 50, MemberId = 7, Status = SubscriptionStatus.Active };
+        _subRepo.GetByIdAsync(50L, Arg.Any<CancellationToken>()).Returns(sub);
+
+        var result = await sut.CancelSubscriptionAsync(50, actorId: 2);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorMessage.Should().Contain("Hoàn tiền");
+        sub.Status.Should().Be(SubscriptionStatus.Active);
+    }
+
+    [Fact]
+    public async Task MembershipService_FreezeQueuedSubscription_IsRejected()
+    {
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
+        var today = VietnamClock.Today;
+        var sub   = new Subscription { Id = 51, MemberId = 7, Status = SubscriptionStatus.Active, StartDate = today.AddDays(5), EndDate = today.AddDays(35) };
+        _subRepo.GetByIdAsync(51L, Arg.Any<CancellationToken>()).Returns(sub);
+
+        var result = await sut.FreezeSubscriptionAsync(51, new FreezeSubscriptionRequest(), actorId: 2);
+
+        result.IsSuccess.Should().BeFalse();
+        sub.Status.Should().Be(SubscriptionStatus.Active);
+    }
+
+    [Fact]
+    public async Task MembershipService_Freeze_CancelsBookingsInsideFreezeWindowAndRefundsClasses()
+    {
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo,
+            bookingRepo: _bookingRepo, sessionRepo: _sessionRepo);
+        var today = VietnamClock.Today;
+        var sub   = new Subscription { Id = 52, MemberId = 7, Status = SubscriptionStatus.Active, StartDate = today.AddDays(-3), EndDate = today.AddDays(27), RemainingClasses = 5 };
+        var inside  = new ClassSession { Id = 1, StartTime = VietnamClock.StartOfDay(today.AddDays(3)).AddHours(8), EnrolledCount = 4 };
+        var outside = new ClassSession { Id = 2, StartTime = VietnamClock.StartOfDay(today.AddDays(20)).AddHours(8), EnrolledCount = 4 };
+        var b1 = new ClassBooking { Id = 1, SessionId = 1, Session = inside,  SubscriptionId = 52, Status = BookingStatus.Booked };
+        var b2 = new ClassBooking { Id = 2, SessionId = 2, Session = outside, SubscriptionId = 52, Status = BookingStatus.Booked };
+        _subRepo.GetByIdAsync(52L, Arg.Any<CancellationToken>()).Returns(sub);
+        _bookingRepo.GetUpcomingBookedBySubscriptionAsync(52, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns([b1, b2]);
+
+        var result = await sut.FreezeSubscriptionAsync(52,
+            new FreezeSubscriptionRequest { FrozenUntil = today.AddDays(10) }, actorId: 2);
+
+        result.IsSuccess.Should().BeTrue();
+        sub.Status.Should().Be(SubscriptionStatus.Frozen);
+        sub.FrozenUntil.Should().Be(today.AddDays(10));
+        b1.Status.Should().Be(BookingStatus.Cancelled);
+        inside.EnrolledCount.Should().Be(3);
+        b2.Status.Should().Be(BookingStatus.Booked);   // sau ngày mở lại ⇒ giữ nguyên
+        sub.RemainingClasses.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task MembershipService_Freeze_BeyondQuota_IsRejected()
+    {
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
+        var today = VietnamClock.Today;
+        var sub   = new Subscription
+        {
+            Id = 53, MemberId = 7, Status = SubscriptionStatus.Active,
+            StartDate = today.AddDays(-3), EndDate = today.AddDays(27),
+            FrozenDaysUsed = SubscriptionRules.MaxFreezeDays - 5,
+        };
+        _subRepo.GetByIdAsync(53L, Arg.Any<CancellationToken>()).Returns(sub);
+
+        var result = await sut.FreezeSubscriptionAsync(53,
+            new FreezeSubscriptionRequest { FrozenUntil = today.AddDays(10) }, actorId: 2);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorMessage.Should().Contain("còn 5 ngày");
+    }
+
+    [Fact]
+    public async Task MembershipService_UnfreezeLate_CountsOnlyUntilFrozenUntil()
+    {
+        var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
+        var today = VietnamClock.Today;
+        var sub   = new Subscription
+        {
+            Id = 54, MemberId = 7, Status = SubscriptionStatus.Frozen,
+            StartDate = today.AddDays(-20), EndDate = today.AddDays(10),
+            FrozenAt = today.AddDays(-10), FrozenUntil = today.AddDays(-4),
+            Plan = new MembershipPlan { Id = 1, Name = "Gói 1 Tháng" },
+        };
+        _subRepo.GetByIdAsync(54L, Arg.Any<CancellationToken>()).Returns(sub);
+
+        var result = await sut.UnfreezeSubscriptionAsync(54, actorId: 2);
+
+        result.IsSuccess.Should().BeTrue();
+        sub.EndDate.Should().Be(today.AddDays(16));   // chỉ cộng 6 ngày đã hẹn, không cộng thừa
+        sub.FrozenDaysUsed.Should().Be(6);
+    }
+
+    [Fact]
     public async Task MembershipService_UnfreezeAsync_ExtendsEndDateByFrozenDays()
     {
         var sut   = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);

@@ -13,6 +13,12 @@ public sealed class CoachAttendanceQuery
 public sealed class MarkCoachAttendanceRequest
 {
     public string? Note { get; init; }
+
+    /// <summary>Có mặt: giờ HLV đến thực tế (nhập bù sau). Bỏ trống ⇒ lấy giờ bấm.</summary>
+    public DateTimeOffset? ArrivedAt { get; init; }
+
+    /// <summary>Vắng: huỷ buổi học, hoàn lượt và báo cho hội viên (không có HLV thay).</summary>
+    public bool CancelSession { get; init; }
 }
 
 /// <summary>Một buổi dạy + trạng thái điểm danh HLV (Status = null ⇒ chưa điểm danh).</summary>

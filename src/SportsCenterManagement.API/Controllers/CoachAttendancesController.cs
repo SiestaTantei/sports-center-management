@@ -25,7 +25,7 @@ public sealed class CoachAttendancesController(ICoachAttendanceService service) 
     [ProducesResponseType(typeof(ApiResponse<CoachAttendanceItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> MarkPresent(long sessionId, [FromBody] MarkCoachAttendanceRequest? request, CancellationToken ct)
     {
-        var result = await service.MarkPresentAsync(sessionId, request?.Note, CurrentUserId, ct);
+        var result = await service.MarkPresentAsync(sessionId, request?.Note, CurrentUserId, ct, request?.ArrivedAt);
         return result.IsSuccess
             ? OkResult(result.Data!, result.Data!.Status == CoachAttendanceStatus.Late
                 ? $"Đã điểm danh HLV (đi muộn {result.Data.LateMinutes} phút)."
@@ -38,9 +38,12 @@ public sealed class CoachAttendancesController(ICoachAttendanceService service) 
     [ProducesResponseType(typeof(ApiResponse<CoachAttendanceItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> MarkAbsent(long sessionId, [FromBody] MarkCoachAttendanceRequest? request, CancellationToken ct)
     {
-        var result = await service.MarkAbsentAsync(sessionId, request?.Note, CurrentUserId, ct);
+        var cancel = request?.CancelSession == true;
+        var result = await service.MarkAbsentAsync(sessionId, request?.Note, CurrentUserId, ct, cancel);
         return result.IsSuccess
-            ? OkResult(result.Data!, "Đã đánh dấu HLV vắng.")
+            ? OkResult(result.Data!, cancel
+                ? "Đã đánh dấu HLV vắng, huỷ buổi và hoàn lượt cho hội viên."
+                : "Đã đánh dấu HLV vắng.")
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 }

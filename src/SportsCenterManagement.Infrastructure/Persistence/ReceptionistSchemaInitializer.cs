@@ -33,6 +33,10 @@ public static class ReceptionistSchemaInitializer
             ADD COLUMN IF NOT EXISTS plan_max_classes   INT,
             ADD COLUMN IF NOT EXISTS plan_duration_days INT;
 
+        -- Tổng số ngày đã bảo lưu của gói (giới hạn số ngày bảo lưu tối đa mỗi gói).
+        ALTER TABLE subscriptions
+            ADD COLUMN IF NOT EXISTS frozen_days_used INT NOT NULL DEFAULT 0 CHECK (frozen_days_used >= 0);
+
         -- Bù cho gói cũ từ hoá đơn (hoá đơn đã "đóng băng" giá, số buổi, số ngày lúc mua).
         UPDATE subscriptions s
            SET plan_price         = i.subtotal,

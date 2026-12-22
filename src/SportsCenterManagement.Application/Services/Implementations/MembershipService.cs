@@ -17,7 +17,10 @@ public sealed class MembershipService(
     IAuditLogRepository       auditLogRepo,
     IUnitOfWork?              unitOfWork = null,
     IPaymentEventRepository?  paymentEventRepo = null,
-    IPaymentGateway?          gateway = null) : IMembershipService
+    IPaymentGateway?          gateway = null,
+    IClassBookingRepository?  bookingRepo = null,
+    IClassSessionRepository?  sessionRepo = null,
+    INotificationRepository?  notificationRepo = null) : IMembershipService
 {
     // -------------------------------------------------------------------------
     // Plans — public list
@@ -384,32 +387,80 @@ public sealed class MembershipService(
     public async Task<ServiceResult<SubscriptionResponse>> FreezeSubscriptionAsync(
         long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default)
     {
+        await using var tx = unitOfWork is null ? null : await unitOfWork.BeginTransactionAsync(ct);
+
         var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
         if (sub is null)
             return ServiceResult<SubscriptionResponse>.Failure(
                 ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
 
-        if (sub.Status != SubscriptionStatus.Active)
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.SubscriptionStatusConflict,
-                $"Chỉ có thể bảo lưu gói tập đang ACTIVE (trạng thái hiện tại: {sub.Status}).");
-
         var today = VietnamClock.Today;
-        if (sub.EndDate < today)
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.SubscriptionExpired, "Gói tập đã quá ngày hết hạn, không thể bảo lưu.");
+        var check = ValidateFreeze(sub, request.FrozenUntil, today, out var until);
+        if (check is not null) return check;
 
-        if (request.FrozenUntil.HasValue && request.FrozenUntil.Value <= today)
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.ValidationError, "Ngày kết thúc bảo lưu dự kiến phải sau ngày hôm nay.");
+        // Huỷ các buổi đã đặt rơi vào thời gian bảo lưu (gói bảo lưu thì không được dùng) và hoàn lượt.
+        // Thứ tự khoá như các luồng khác: booking → session → subscription.
+        var now       = DateTimeOffset.UtcNow;
+        var untilUtc  = VietnamClock.StartOfDay(until);
+        var cancelled = new List<ClassBooking>();
+        if (bookingRepo is not null && sessionRepo is not null)
+        {
+            var reason = $"Gói bảo lưu từ {today:dd/MM/yyyy} đến {until:dd/MM/yyyy}.";
+            foreach (var b in await bookingRepo.GetUpcomingBookedBySubscriptionAsync(sub.Id, now, ct))
+            {
+                if (b.Session.StartTime >= untilUtc) continue;
+                var booking = unitOfWork is null ? b : await bookingRepo.GetByIdForUpdateAsync(b.Id, ct);
+                if (booking is null || booking.Status != BookingStatus.Booked) continue;
+                var session = unitOfWork is null ? b.Session : await sessionRepo.GetByIdForUpdateAsync(b.SessionId, ct);
 
+                booking.Status       = BookingStatus.Cancelled;
+                booking.CancelledAt  = now;
+                booking.CancelReason = reason;
+                if (session is not null)
+                {
+                    session.EnrolledCount = Math.Max(0, session.EnrolledCount - 1);
+                    session.UpdatedAt     = now;
+                }
+                cancelled.Add(b);
+            }
+        }
+
+        // Khoá gói sau cùng (đọc lại bản mới nhất) rồi kiểm tra lại.
+        if (unitOfWork is not null)
+        {
+            sub = await subRepo.GetByIdForUpdateAsync(subscriptionId, ct);
+            if (sub is null)
+                return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
+            check = ValidateFreeze(sub, request.FrozenUntil, today, out until);
+            if (check is not null) return check;
+        }
+
+        if (sub.RemainingClasses.HasValue) sub.RemainingClasses += cancelled.Count;
         sub.Status       = SubscriptionStatus.Frozen;
         sub.FrozenAt     = today;
-        sub.FrozenUntil  = request.FrozenUntil;
+        sub.FrozenUntil  = until;
         sub.FreezeReason = request.Reason?.Trim();
-        sub.UpdatedAt    = DateTimeOffset.UtcNow;
-
+        sub.UpdatedAt    = now;
         subRepo.Update(sub);
+
+        if (notificationRepo is not null)
+            await notificationRepo.AddAsync(new Notification
+            {
+                UserId     = sub.MemberId,
+                CreatedBy  = actorId,
+                Title      = "Gói tập đã được bảo lưu",
+                Message    = $"Gói {sub.Plan?.Name} được bảo lưu từ {today:dd/MM/yyyy} đến {until:dd/MM/yyyy}, "
+                           + "ngày hết hạn sẽ được cộng bù khi gói mở lại."
+                           + (cancelled.Count > 0
+                               ? $"\n{cancelled.Count} buổi đã đặt trong thời gian bảo lưu đã được huỷ và hoàn lượt: "
+                                 + string.Join(", ", cancelled.Select(b => $"{b.Session.Class?.Name} {b.Session.StartTime.ToOffset(VietnamClock.Offset):dd/MM HH:mm}"))
+                               : ""),
+                Type       = NotificationType.General,
+                RelatedUrl = "/app/plans",
+                IsRead     = false,
+                CreatedAt  = now,
+            }, ct);
+
         await subRepo.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(
@@ -423,16 +474,72 @@ public sealed class MembershipService(
                 FrozenAt    = sub.FrozenAt?.ToString("yyyy-MM-dd"),
                 FrozenUntil = sub.FrozenUntil?.ToString("yyyy-MM-dd"),
                 sub.FreezeReason,
+                CancelledBookings = cancelled.Select(b => b.Id),
             }),
             ct: ct);
 
+        if (tx is not null) await tx.CommitAsync(ct);
         return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
     }
 
-    public async Task<ServiceResult<SubscriptionResponse>> UnfreezeSubscriptionAsync(
-        long subscriptionId, long actorId, CancellationToken ct = default)
+    /// <summary>Kiểm tra điều kiện bảo lưu và tính ngày kết thúc bảo lưu (mặc định / giới hạn theo quota còn lại).</summary>
+    private static ServiceResult<SubscriptionResponse>? ValidateFreeze(
+        Subscription sub, DateOnly? requestedUntil, DateOnly today, out DateOnly until)
     {
-        var sub = await subRepo.GetByIdAsync(subscriptionId, ct);
+        until = today;
+        if (sub.Status != SubscriptionStatus.Active)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.SubscriptionStatusConflict,
+                $"Chỉ có thể bảo lưu gói tập đang ACTIVE (trạng thái hiện tại: {sub.Status}).");
+        if (sub.EndDate < today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.SubscriptionExpired, "Gói tập đã quá ngày hết hạn, không thể bảo lưu.");
+        if (sub.StartDate > today)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.SubscriptionStatusConflict,
+                $"Gói đang xếp hàng, bắt đầu từ {sub.StartDate:dd/MM/yyyy} — chưa chạy ngày nào nên không cần bảo lưu.");
+
+        var quota = SubscriptionRules.MaxFreezeDays - sub.FrozenDaysUsed;
+        if (quota <= 0)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.SubscriptionStatusConflict,
+                $"Gói đã dùng hết {SubscriptionRules.MaxFreezeDays} ngày bảo lưu cho phép.");
+
+        until = requestedUntil ?? today.AddDays(Math.Min(SubscriptionRules.DefaultFreezeDays, quota));
+        if (until <= today)
+            return ServiceResult<SubscriptionResponse>.Failure(
+                ErrorCodes.ValidationError, "Ngày kết thúc bảo lưu dự kiến phải sau ngày hôm nay.");
+        if (until.DayNumber - today.DayNumber > quota)
+            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.ValidationError,
+                $"Gói chỉ còn {quota} ngày bảo lưu (tối đa {SubscriptionRules.MaxFreezeDays} ngày/gói) — "
+                + $"bảo lưu muộn nhất đến {today.AddDays(quota):dd/MM/yyyy}.");
+        return null;
+    }
+
+    public Task<ServiceResult<SubscriptionResponse>> UnfreezeSubscriptionAsync(
+        long subscriptionId, long actorId, CancellationToken ct = default) =>
+        UnfreezeCoreAsync(subscriptionId, actorId, ct);
+
+    /// <summary>Job định kỳ: mở lại các gói đã tới ngày kết thúc bảo lưu. Trả về số gói đã mở.</summary>
+    public async Task<int> UnfreezeDueAsync(CancellationToken ct = default)
+    {
+        var count = 0;
+        foreach (var id in await subRepo.GetFrozenDueIdsAsync(VietnamClock.Today, ct))
+        {
+            var result = await UnfreezeCoreAsync(id, null, ct);
+            if (result.IsSuccess) count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// FROZEN → ACTIVE, cộng bù số ngày đã bảo lưu vào ngày hết hạn và dời các gói xếp sau.
+    /// Số ngày bảo lưu tính tới hôm nay, nhưng không quá ngày kết thúc bảo lưu đã hẹn (job chạy trễ không cộng thừa).
+    /// </summary>
+    private async Task<ServiceResult<SubscriptionResponse>> UnfreezeCoreAsync(
+        long subscriptionId, long? actorId, CancellationToken ct)
+    {
+        await using var tx = unitOfWork is null ? null : await unitOfWork.BeginTransactionAsync(ct);
+        var sub = unitOfWork is null
+            ? await subRepo.GetByIdAsync(subscriptionId, ct)
+            : await subRepo.GetByIdForUpdateAsync(subscriptionId, ct);
         if (sub is null)
             return ServiceResult<SubscriptionResponse>.Failure(
                 ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
@@ -444,15 +551,17 @@ public sealed class MembershipService(
 
         var today      = VietnamClock.Today;
         var frozenFrom = sub.FrozenAt ?? today;
-        var frozenDays = Math.Max(0, today.DayNumber - frozenFrom.DayNumber);
+        var frozenTo   = sub.FrozenUntil is { } u && u < today ? u : today;
+        var frozenDays = Math.Max(0, frozenTo.DayNumber - frozenFrom.DayNumber);
 
-        var oldEndDate   = sub.EndDate;
-        sub.EndDate      = sub.EndDate.AddDays(frozenDays);
-        sub.Status       = SubscriptionStatus.Active;
-        sub.FrozenAt     = null;
-        sub.FrozenUntil  = null;
-        sub.FreezeReason = null;
-        sub.UpdatedAt    = DateTimeOffset.UtcNow;
+        var oldEndDate      = sub.EndDate;
+        sub.EndDate         = sub.EndDate.AddDays(frozenDays);
+        sub.FrozenDaysUsed += frozenDays;
+        sub.Status          = SubscriptionStatus.Active;
+        sub.FrozenAt        = null;
+        sub.FrozenUntil     = null;
+        sub.FreezeReason    = null;
+        sub.UpdatedAt       = DateTimeOffset.UtcNow;
 
         subRepo.Update(sub);
 
@@ -464,17 +573,31 @@ public sealed class MembershipService(
                 .ToList()
             : [];
 
+        if (actorId is null && notificationRepo is not null)
+            await notificationRepo.AddAsync(new Notification
+            {
+                UserId     = sub.MemberId,
+                Title      = "Gói tập đã hết thời gian bảo lưu",
+                Message    = $"Gói {sub.Plan?.Name} đã tự mở lại hôm nay, hạn dùng được cộng thêm {frozenDays} ngày "
+                           + $"(đến {sub.EndDate:dd/MM/yyyy}). Bạn có thể đặt lớp như bình thường.",
+                Type       = NotificationType.General,
+                RelatedUrl = "/app/plans",
+                IsRead     = false,
+                CreatedAt  = DateTimeOffset.UtcNow,
+            }, ct);
+
         await subRepo.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(
             actorId:    actorId,
-            action:     "UNFREEZE_SUBSCRIPTION",
+            action:     actorId is null ? "AUTO_UNFREEZE_SUBSCRIPTION" : "UNFREEZE_SUBSCRIPTION",
             entityType: "Subscription",
             entityId:   subscriptionId.ToString(),
             oldValues:  JsonSerializer.Serialize(new { Status = SubscriptionStatus.Frozen, EndDate = oldEndDate.ToString("yyyy-MM-dd") }),
             newValues:  JsonSerializer.Serialize(new { sub.Status, EndDate = sub.EndDate.ToString("yyyy-MM-dd"), ExtendedDays = frozenDays, ShiftedSubscriptions = shifted }),
             ct:         ct);
 
+        if (tx is not null) await tx.CommitAsync(ct);
         return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(sub));
     }
 
@@ -488,7 +611,13 @@ public sealed class MembershipService(
         if (sub is null)
             return ServiceResult.Failure(ErrorCodes.SubscriptionNotFound, "Không tìm thấy đăng ký gói tập.");
 
-        if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Expired)
+        // Chỉ huỷ trực tiếp đơn CHƯA thanh toán. Gói đã trả tiền phải đi qua Hoàn tiền (Quản lý):
+        // luồng đó hoàn tiền, huỷ các buổi đã đặt và khôi phục gói cũ khi cần — huỷ thẳng ở đây sẽ làm mất tiền của khách.
+        if (sub.Status is SubscriptionStatus.Active or SubscriptionStatus.Frozen)
+            return ServiceResult.Failure(ErrorCodes.SubscriptionStatusConflict,
+                "Gói này đã thanh toán nên không huỷ trực tiếp được. Quản lý hãy dùng chức năng Hoàn tiền ở trang Thanh toán "
+                + "(hệ thống sẽ huỷ gói, huỷ các buổi đã đặt và hoàn tiền cho khách).");
+        if (sub.Status != SubscriptionStatus.PendingPayment)
             return ServiceResult.Failure(ErrorCodes.Conflict, $"Không thể huỷ: trạng thái hiện tại là '{sub.Status}'.");
 
         var now = DateTimeOffset.UtcNow;

@@ -7,6 +7,6 @@ namespace SportsCenterManagement.Application.Services.Interfaces;
 public interface ICoachAttendanceService
 {
     Task<ServiceResult<CoachAttendanceListResponse>> GetByDateAsync(CoachAttendanceQuery query, CancellationToken ct = default);
-    Task<ServiceResult<CoachAttendanceItem>> MarkPresentAsync(long sessionId, string? note, long staffId, CancellationToken ct = default);
-    Task<ServiceResult<CoachAttendanceItem>> MarkAbsentAsync(long sessionId, string? note, long staffId, CancellationToken ct = default);
+    Task<ServiceResult<CoachAttendanceItem>> MarkPresentAsync(long sessionId, string? note, long staffId, CancellationToken ct = default, DateTimeOffset? arrivedAt = null);
+    Task<ServiceResult<CoachAttendanceItem>> MarkAbsentAsync(long sessionId, string? note, long staffId, CancellationToken ct = default, bool cancelSession = false);
 }

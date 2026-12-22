@@ -31,6 +31,7 @@ public static class MembershipMapper
         Status           = sub.Status,
         FrozenAt         = sub.FrozenAt,
         FrozenUntil      = sub.FrozenUntil,
+        FrozenDaysUsed   = sub.FrozenDaysUsed,
         FreezeReason     = sub.FreezeReason,
         CreatedAt        = sub.CreatedAt,
         PurchaseType       = sub.PurchaseType,

@@ -13,6 +13,7 @@ public sealed class SubscriptionResponse
     public string Status { get; init; } = default!;
     public DateOnly? FrozenAt { get; init; }
     public DateOnly? FrozenUntil { get; init; }
+    public int FrozenDaysUsed { get; init; }
     public string? FreezeReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     /// <summary>NEW | RENEW | UPGRADE (null với dữ liệu cũ).</summary>

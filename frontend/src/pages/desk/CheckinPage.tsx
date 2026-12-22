@@ -13,7 +13,7 @@ import {
   subscriptionStatus, toDateOnly,
 } from '../../lib/format';
 import { MemberAutocomplete } from '../../components/MemberAutocomplete';
-import { Badge, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
+import { Badge, Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 import { PageHeader } from '../../components/kit';
 
 type DeskTab = 'class' | 'coach' | 'gate';
@@ -262,14 +262,30 @@ function CoachAttendanceSection() {
     refetchInterval: 20_000,
   });
 
+  // Hộp xác nhận: "Có mặt" khi đã quá giờ (nhập giờ đến thực tế) và "Vắng" (có huỷ buổi không).
+  const [presentFor, setPresentFor] = useState<{ item: CoachAttendanceItem; note?: string }>();
+  const [arrivedAt, setArrivedAt] = useState('');
+  const [absentFor, setAbsentFor] = useState<{ item: CoachAttendanceItem; note?: string }>();
+  const [cancelSession, setCancelSession] = useState(true);
+
   const mark = useMutation({
-    mutationFn: ({ sessionId, action, note }: { sessionId: number; action: 'present' | 'absent'; note?: string }) =>
+    mutationFn: ({ sessionId, action, note, arrived, cancel }: {
+      sessionId: number; action: 'present' | 'absent'; note?: string; arrived?: string; cancel?: boolean;
+    }) =>
       action === 'present'
-        ? coachAttendancesApi.markPresent(sessionId, note)
-        : coachAttendancesApi.markAbsent(sessionId, note),
-    onSuccess: (updated, { action }) => {
+        ? coachAttendancesApi.markPresent(sessionId, note, arrived)
+        : coachAttendancesApi.markAbsent(sessionId, note, cancel),
+    onSuccess: (updated, { action, cancel }) => {
+      setPresentFor(undefined);
+      setAbsentFor(undefined);
       if (action === 'absent') {
-        toast(`Đã đánh dấu HLV ${updated.coachName} vắng buổi ${updated.className}.`);
+        toast(cancel
+          ? `Đã ghi HLV ${updated.coachName} vắng, huỷ buổi ${updated.className} và hoàn lượt cho hội viên.`
+          : `Đã đánh dấu HLV ${updated.coachName} vắng buổi ${updated.className}.`);
+        if (cancel) {
+          qc.invalidateQueries({ queryKey: ['sessions'] });
+          qc.invalidateQueries({ queryKey: ['session-roster'] });
+        }
       } else if (updated.status === 'LATE') {
         toast(`Đã điểm danh HLV ${updated.coachName} (đi muộn ${updated.lateMinutes ?? 0} phút).`);
       } else {
@@ -288,8 +304,94 @@ function CoachAttendanceSection() {
     setDate(toDateOnly(addDays(selectedDateObj, delta)));
   };
 
+  /** "HH:mm" (giờ VN) của ngày buổi dạy ⇒ ISO để gửi API. */
+  const arrivalIso = (item: CoachAttendanceItem, time: string) => {
+    const day = new Date(item.startTime);
+    const [h, m] = time.split(':').map(Number);
+    const vn = new Date(day.getTime() + 7 * 3600_000);          // ngày theo giờ VN
+    const utc = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), h - 7, m);
+    return new Date(utc).toISOString();
+  };
+
+  const coachDialogs = (
+    <>
+      <Dialog
+        open={!!presentFor}
+        onClose={() => setPresentFor(undefined)}
+        title="Điểm danh HLV có mặt"
+        actions={<>
+          <button type="button" className="btn btn-ghost" onClick={() => setPresentFor(undefined)}>Huỷ</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={mark.isPending || !/^\d{2}:\d{2}$/.test(arrivedAt)}
+            onClick={() => presentFor && mark.mutate({
+              sessionId: presentFor.item.sessionId, action: 'present', note: presentFor.note,
+              arrived: arrivalIso(presentFor.item, arrivedAt),
+            })}
+          >
+            {mark.isPending ? <Spinner /> : null} Xác nhận
+          </button>
+        </>}
+      >
+        {presentFor && (
+          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+            <p className="small muted" style={{ margin: 0 }}>
+              Buổi {presentFor.item.className} bắt đầu lúc {hm(presentFor.item.startTime)}. Nhập giờ HLV {presentFor.item.coachName} đến
+              thực tế — đến sau {hm(new Date(new Date(presentFor.item.startTime).getTime() + 5 * 60_000).toISOString())} sẽ tính là đi muộn.
+            </p>
+            <label className="field">
+              <span className="label">Giờ đến</span>
+              <input className="input" type="time" value={arrivedAt} onChange={(e) => setArrivedAt(e.target.value)} />
+            </label>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={!!absentFor}
+        onClose={() => setAbsentFor(undefined)}
+        title="Đánh dấu HLV vắng"
+        actions={<>
+          <button type="button" className="btn btn-ghost" onClick={() => setAbsentFor(undefined)}>Huỷ</button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={mark.isPending}
+            onClick={() => absentFor && mark.mutate({
+              sessionId: absentFor.item.sessionId, action: 'absent', note: absentFor.note, cancel: cancelSession,
+            })}
+          >
+            {mark.isPending ? <Spinner /> : null} {cancelSession ? 'Ghi vắng & huỷ buổi' : 'Ghi vắng'}
+          </button>
+        </>}
+      >
+        {absentFor && (
+          <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+            <p className="small" style={{ margin: 0 }}>
+              HLV <strong>{absentFor.item.coachName}</strong> vắng buổi <strong>{absentFor.item.className}</strong> ({hm(absentFor.item.startTime)} – {hm(absentFor.item.endTime)}).
+            </p>
+            <label className="row" style={{ ['--gap' as string]: '8px', alignItems: 'flex-start' }}>
+              <input type="checkbox" checked={cancelSession} onChange={(e) => setCancelSession(e.target.checked)} style={{ marginTop: 3 }} />
+              <span className="small">
+                <strong>Không có HLV dạy thay — huỷ buổi học.</strong> Mọi hội viên đã đặt (kể cả đã bị đánh vắng) được hoàn lượt và nhận
+                thông báo. Không thể hoàn tác.
+              </span>
+            </label>
+            {!cancelSession && (
+              <p className="small muted" style={{ margin: 0 }}>
+                Chỉ ghi nhận HLV vắng; buổi học vẫn giữ nguyên (ví dụ đã có HLV khác dạy thay — nhớ đổi HLV cho buổi ở màn Lớp học).
+              </p>
+            )}
+          </div>
+        )}
+      </Dialog>
+    </>
+  );
+
   return (
     <div className="stack" style={{ ['--gap' as string]: '20px' }}>
+      {coachDialogs}
       {/* Bộ lọc ngày & tìm kiếm + thống kê nhanh */}
       <section className="card stack" style={{ ['--gap' as string]: '16px' }} aria-label="Bộ lọc điểm danh HLV">
         <div className="row-between" style={{ ['--gap' as string]: '12px' }}>
@@ -373,7 +475,18 @@ function CoachAttendanceSection() {
                     busy={busySessionId === item.sessionId}
                     noteDraft={notes[item.sessionId] ?? item.note ?? ''}
                     onNoteChange={(val) => setNotes((prev) => ({ ...prev, [item.sessionId]: val }))}
-                    onMark={(action, note) => mark.mutate({ sessionId: item.sessionId, action, note })}
+                    onMark={(action, note) => {
+                      if (action === 'absent') {
+                        setCancelSession(true);
+                        setAbsentFor({ item, note });
+                      } else if (Date.now() > new Date(item.startTime).getTime() + 5 * 60_000) {
+                        // Đã quá giờ ⇒ có thể đang nhập bù: hỏi giờ HLV đến thực tế để tính muộn cho đúng.
+                        setArrivedAt(hm(new Date().toISOString()));
+                        setPresentFor({ item, note });
+                      } else {
+                        mark.mutate({ sessionId: item.sessionId, action, note });
+                      }
+                    }}
                     onEarlyClick={(msg) => toast(msg, 'error')}
                   />
                 ))}
@@ -475,7 +588,9 @@ function CoachAttendanceRow({
         />
       </td>
       <td className="right nowrap">
-        {win.closed ? (
+        {item.sessionStatus === 'CANCELLED' ? (
+          <Badge tone="danger">Buổi đã huỷ</Badge>
+        ) : win.closed ? (
           <span className="small muted">Khoá sổ (24h)</span>
         ) : (
           <div className="segmented" role="group" aria-label={`Điểm danh HLV ${item.coachName}`}>

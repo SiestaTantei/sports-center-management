@@ -32,6 +32,9 @@ public interface ISubscriptionRepository : IBaseRepository<Subscription>
     /// <summary>Chuyển mọi gói ACTIVE có end_date &lt; <paramref name="today"/> sang EXPIRED. Trả về số dòng.</summary>
     Task<int> ExpireEndedAsync(DateOnly today, CancellationToken ct = default);
 
+    /// <summary>Id các gói FROZEN đã tới ngày kết thúc bảo lưu (frozen_until &lt;= today).</summary>
+    Task<IReadOnlyList<long>> GetFrozenDueIdsAsync(DateOnly today, CancellationToken ct = default);
+
     /// <summary>Gói ACTIVE đã qua end_date (&lt; <paramref name="today"/>) mà còn buổi chưa dùng — để chuyển buổi dư trước khi EXPIRED.</summary>
     Task<IReadOnlyList<Subscription>> GetEndedWithRemainingClassesAsync(DateOnly today, CancellationToken ct = default);
     Task<IReadOnlyList<Subscription>> GetActiveEndingOnAsync(DateOnly endDate, CancellationToken ct = default);

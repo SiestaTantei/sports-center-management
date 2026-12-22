@@ -19,7 +19,8 @@ public sealed class ClassService(
     IUserRepository         userRepo,
     IAuditLogRepository     auditLogRepo,
     IClassBookingRepository bookingRepo,
-    INotificationRepository notifRepo) : IClassService
+    INotificationRepository notifRepo,
+    IUnitOfWork?            unitOfWork = null) : IClassService
 {
     // =========================================================================
     // CLASS TEMPLATES (LỚP HỌC MẪU)
@@ -804,9 +805,28 @@ public sealed class ClassService(
         return ServiceResult<ClassSessionResponse>.Success(ClassMapper.ToSessionResponse(loaded));
     }
 
-    public async Task<ServiceResult> CancelSessionAsync(
-        long sessionId, long actorId, string? reason = null, CancellationToken ct = default)
+    public Task<ServiceResult> CancelSessionAsync(
+        long sessionId, long actorId, string? reason = null, CancellationToken ct = default) =>
+        CancelSessionCoreAsync(sessionId, actorId, reason, coachAbsent: false, ct);
+
+    public Task<ServiceResult> CancelSessionForCoachAbsenceAsync(
+        long sessionId, long actorId, string? reason = null, CancellationToken ct = default) =>
+        CancelSessionCoreAsync(sessionId, actorId, reason, coachAbsent: true, ct);
+
+    /// <summary>
+    /// Huỷ buổi: khoá dòng buổi học (cùng thứ tự khoá với đặt chỗ) để không lọt lượt đặt mới trong lúc huỷ.
+    /// - Huỷ thường: chỉ huỷ được buổi CHƯA bắt đầu; huỷ các lượt BOOKED và hoàn lượt.
+    /// - HLV vắng: huỷ được cả buổi đã bắt đầu (trong 24 giờ sau khi kết thúc); hoàn lượt cho mọi lượt chưa huỷ
+    ///   (kể cả đã bị đánh vắng) vì buổi học không diễn ra do trung tâm.
+    /// Lượt chỉ hoàn vào gói còn hiệu lực (ACTIVE/FROZEN); gói đã huỷ/hết hạn thì ghi nhận là không hoàn được.
+    /// </summary>
+    private async Task<ServiceResult> CancelSessionCoreAsync(
+        long sessionId, long actorId, string? reason, bool coachAbsent, CancellationToken ct)
     {
+        await using var tx = unitOfWork is null ? null : await unitOfWork.BeginTransactionAsync(ct);
+        if (unitOfWork is not null && await sessionRepo.GetByIdForUpdateAsync(sessionId, ct) is null)
+            return ServiceResult.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
+
         var session = await sessionRepo.GetByIdWithBookingsAsync(sessionId, ct);
         if (session is null)
             return ServiceResult.Failure(ErrorCodes.SessionNotFound, "Không tìm thấy buổi học.");
@@ -819,27 +839,46 @@ public sealed class ClassService(
                 ErrorCodes.SessionInvalidStatus, "Không thể hủy buổi học đã hoàn thành (COMPLETED).");
 
         var now = DateTimeOffset.UtcNow;
-        var cancelReasonText = string.IsNullOrWhiteSpace(reason)
-            ? "Trung tâm hủy lịch buổi học."
-            : $"Trung tâm hủy lịch buổi học: {reason.Trim()}";
+        if (!coachAbsent && now >= session.StartTime)
+            return ServiceResult.Failure(ErrorCodes.SessionStarted,
+                "Buổi học đã bắt đầu nên không huỷ được. Nếu HLV không đến dạy, hãy đánh dấu HLV vắng ở màn Điểm danh HLV "
+                + "và chọn huỷ buổi để hoàn lượt cho hội viên.");
+        if (coachAbsent && now > session.EndTime + TimeSpan.FromHours(24))
+            return ServiceResult.Failure(ErrorCodes.AttendanceNotOpen,
+                "Đã quá 24 giờ sau khi buổi học kết thúc, không thể huỷ buổi.");
 
-        // Hủy các lượt đặt đang giữ chỗ (BOOKED / CONFIRMED) và hoàn lại buổi tập cho gói giới hạn buổi
+        var cancelReasonText = coachAbsent
+            ? "HLV vắng — trung tâm hủy buổi học" + (string.IsNullOrWhiteSpace(reason) ? "." : $": {reason.Trim()}")
+            : string.IsNullOrWhiteSpace(reason)
+                ? "Trung tâm hủy lịch buổi học."
+                : $"Trung tâm hủy lịch buổi học: {reason.Trim()}";
+
+        // Huỷ thường: chỉ lượt đang giữ chỗ. HLV vắng: mọi lượt chưa huỷ (BOOKED / ATTENDED / NO_SHOW).
         var activeBookings = session.Bookings
-            .Where(b => b.Status is BookingStatus.Booked or "CONFIRMED")
+            .Where(b => coachAbsent
+                ? b.Status != BookingStatus.Cancelled
+                : b.Status is BookingStatus.Booked or "CONFIRMED")
             .ToList();
 
         var refundedCount = 0;
+        var refundedMembers = new HashSet<long>();
+        var notRefundedMembers = new HashSet<long>();
         foreach (var booking in activeBookings)
         {
             booking.Status       = BookingStatus.Cancelled;
             booking.CancelledAt  = now;
             booking.CancelReason = cancelReasonText.Length > 255 ? cancelReasonText[..255] : cancelReasonText;
 
-            if (booking.Subscription is not null && booking.Subscription.RemainingClasses.HasValue)
+            if (booking.Subscription is { RemainingClasses: not null } sub)
             {
-                booking.Subscription.RemainingClasses += 1;
-                booking.Subscription.UpdatedAt = now;
-                refundedCount++;
+                if (SubscriptionQueue.CanReceiveRefundedClass(sub))
+                {
+                    sub.RemainingClasses += 1;
+                    sub.UpdatedAt = now;
+                    refundedCount++;
+                    refundedMembers.Add(booking.MemberId);
+                }
+                else notRefundedMembers.Add(booking.MemberId);
             }
         }
 
@@ -847,13 +886,18 @@ public sealed class ClassService(
         var className = session.Class?.Name ?? "lớp học";
         foreach (var booking in activeBookings.DistinctBy(b => b.MemberId))
         {
-            var refunded = booking.Subscription?.RemainingClasses.HasValue == true;
+            var refundNote = refundedMembers.Contains(booking.MemberId)
+                ? "\nLượt tập đã được hoàn lại vào gói của bạn."
+                : notRefundedMembers.Contains(booking.MemberId)
+                    ? "\nGói dùng để đặt buổi này đã hết hiệu lực nên không hoàn được lượt — vui lòng liên hệ lễ tân nếu cần hỗ trợ."
+                    : "";
             await AddScheduleNotificationAsync(
                 booking.MemberId, actorId,
                 $"Buổi học bị huỷ: {className}",
-                $"Buổi {className} lúc {FormatSlot(session.StartTime, session.EndTime)} đã bị trung tâm huỷ."
+                $"Buổi {className} lúc {FormatSlot(session.StartTime, session.EndTime)} đã bị trung tâm huỷ"
+                    + (coachAbsent ? " do HLV vắng." : ".")
                     + (string.IsNullOrWhiteSpace(reason) ? "" : $"\nLý do: {reason.Trim()}")
-                    + (refunded ? "\nLượt tập đã được hoàn lại vào gói của bạn." : "")
+                    + refundNote
                     + "\nBạn có thể đặt buổi khác trong lịch học.",
                 now, ct);
         }
@@ -861,20 +905,17 @@ public sealed class ClassService(
         session.Status        = SessionStatus.Cancelled;
         session.EnrolledCount = 0;
         session.UpdatedAt     = now;
-        if (!string.IsNullOrWhiteSpace(reason))
-        {
-            session.Notes = string.IsNullOrWhiteSpace(session.Notes)
-                ? $"[HỦY LỊCH]: {reason.Trim()}"
-                : $"{session.Notes} | [HỦY LỊCH]: {reason.Trim()}";
-        }
+        var noteText = coachAbsent ? $"[HLV VẮNG]{(string.IsNullOrWhiteSpace(reason) ? "" : $": {reason.Trim()}")}"
+                     : string.IsNullOrWhiteSpace(reason) ? null : $"[HỦY LỊCH]: {reason.Trim()}";
+        if (noteText is not null)
+            session.Notes = string.IsNullOrWhiteSpace(session.Notes) ? noteText : $"{session.Notes} | {noteText}";
 
-        // Lưu toàn bộ thay đổi (ClassSession + ClassBookings + Subscriptions) trong 1 transaction nguyên tử của EF Core
         sessionRepo.Update(session);
         await sessionRepo.SaveChangesAsync(ct);
 
         await auditLogRepo.LogAsync(
             actorId:    actorId,
-            action:     "CANCEL_CLASS_SESSION",
+            action:     coachAbsent ? "CANCEL_CLASS_SESSION_COACH_ABSENT" : "CANCEL_CLASS_SESSION",
             entityType: "ClassSession",
             entityId:   session.Id.ToString(),
             newValues:  JsonSerializer.Serialize(new
@@ -883,9 +924,11 @@ public sealed class ClassService(
                 Reason            = reason?.Trim(),
                 CancelledBookings = activeBookings.Count,
                 RefundedBookings  = refundedCount,
+                NotRefunded       = notRefundedMembers.Count,
             }),
             ct: ct);
 
+        if (tx is not null) await tx.CommitAsync(ct);
         return ServiceResult.Success();
     }
 

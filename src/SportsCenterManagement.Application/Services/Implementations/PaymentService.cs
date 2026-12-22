@@ -374,7 +374,8 @@ public sealed class PaymentService(
             return (null, ErrorCodes.SubscriptionUpgradeIneligible,
                 $"Chỉ nâng cấp lên gói giá cao hơn gói {currentPlan.Name}. Gói thấp hơn được xếp nối tiếp (gia hạn) sau gói hiện tại.");
 
-        var credit = SubscriptionQueue.UpgradeCredit(current, currentPlan, today);
+        var bookedAhead = (await bookingRepo.GetUpcomingBookedBySubscriptionAsync(current.Id, DateTimeOffset.UtcNow, ct)).Count;
+        var credit = SubscriptionQueue.UpgradeCredit(current, currentPlan, today, bookedAhead);
         var due    = Math.Max(0m, newPlan.Price - credit);
         return (new UpgradeQuoteData(current, currentPlan, credit, due, today, today.AddDays(newPlan.DurationDays - 1), subs), null, null);
     }
@@ -395,6 +396,17 @@ public sealed class PaymentService(
 
         if (sub.SourceSubscriptionId is { } oldId)
         {
+            // Buổi đã đặt (chưa học) trên gói cũ chuyển sang gói mới — nếu không, huỷ các buổi này sẽ trả lượt
+            // về gói cũ đã huỷ và hội viên mất lượt. Mỗi buổi chuyển sang trừ 1 lượt của gói mới.
+            var moved = 0;
+            foreach (var b in await bookingRepo.GetUpcomingBookedBySubscriptionAsync(oldId, sub.UpdatedAt, ct))
+            {
+                b.SubscriptionId = sub.Id;
+                moved++;
+            }
+            if (sub.RemainingClasses.HasValue)
+                sub.RemainingClasses = Math.Max(0, sub.RemainingClasses.Value - moved);
+
             var old = await subRepo.GetByIdForUpdateAsync(oldId, ct);
             if (old is not null && old.Status is SubscriptionStatus.Active or SubscriptionStatus.Frozen)
             {

@@ -221,10 +221,10 @@ public sealed class BookingService(
             session.UpdatedAt     = now;
         }
 
-        // Hoàn lượt cho gói giới hạn số buổi
+        // Hoàn lượt cho gói giới hạn số buổi — chỉ khi gói còn hiệu lực (gói đã huỷ/hết hạn thì lượt không dùng được nữa).
         var subscription = await subRepo.GetByIdForUpdateAsync(booking.SubscriptionId, ct);
         var refunded = false;
-        if (subscription?.RemainingClasses is not null)
+        if (subscription?.RemainingClasses is not null && SubscriptionQueue.CanReceiveRefundedClass(subscription))
         {
             subscription.RemainingClasses += 1;
             subscription.UpdatedAt = now;

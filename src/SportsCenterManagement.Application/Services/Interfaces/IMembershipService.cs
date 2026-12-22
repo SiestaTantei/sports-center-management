@@ -22,6 +22,8 @@ public interface IMembershipService
     Task<ServiceResult<PagedResult<SubscriptionResponse>>>     GetSubscriptionsPagedAsync(long? memberId, string? status, int page, int pageSize, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  FreezeSubscriptionAsync(long subscriptionId, FreezeSubscriptionRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  UnfreezeSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
+    /// <summary>Job: mở lại các gói đã tới ngày kết thúc bảo lưu.</summary>
+    Task<int> UnfreezeDueAsync(CancellationToken ct = default);
     Task<ServiceResult>                                        CancelSubscriptionAsync(long subscriptionId, long actorId, CancellationToken ct = default);
 
     /// <summary>Tổng quan các gói đã thanh toán còn hạn của hội viên (đang dùng / hết buổi / chờ tới lượt).</summary>

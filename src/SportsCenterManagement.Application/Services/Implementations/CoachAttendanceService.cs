@@ -18,7 +18,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 public sealed class CoachAttendanceService(
     ICoachAttendanceRepository attendanceRepo,
     IClassSessionRepository    sessionRepo,
-    IAuditLogRepository        auditLogRepo) : ICoachAttendanceService
+    IAuditLogRepository        auditLogRepo,
+    IClassService?             classService = null) : ICoachAttendanceService
 {
     private static readonly TimeSpan OpensBefore    = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan LateAfter      = TimeSpan.FromMinutes(5);
@@ -52,15 +53,28 @@ public sealed class CoachAttendanceService(
     }
 
     public Task<ServiceResult<CoachAttendanceItem>> MarkPresentAsync(
-        long sessionId, string? note, long staffId, CancellationToken ct = default) =>
-        MarkAsync(sessionId, absent: false, note, staffId, ct);
+        long sessionId, string? note, long staffId, CancellationToken ct = default, DateTimeOffset? arrivedAt = null) =>
+        MarkAsync(sessionId, absent: false, note, staffId, arrivedAt, ct);
 
-    public Task<ServiceResult<CoachAttendanceItem>> MarkAbsentAsync(
-        long sessionId, string? note, long staffId, CancellationToken ct = default) =>
-        MarkAsync(sessionId, absent: true, note, staffId, ct);
+    public async Task<ServiceResult<CoachAttendanceItem>> MarkAbsentAsync(
+        long sessionId, string? note, long staffId, CancellationToken ct = default, bool cancelSession = false)
+    {
+        var result = await MarkAsync(sessionId, absent: true, note, staffId, null, ct);
+        if (!result.IsSuccess || !cancelSession || classService is null)
+            return result;
+
+        // HLV vắng, không có người dạy thay ⇒ huỷ buổi: hoàn lượt mọi hội viên đã đặt và gửi thông báo.
+        var cancel = await classService.CancelSessionForCoachAbsenceAsync(sessionId, staffId, note, ct);
+        if (!cancel.IsSuccess)
+            return Fail(cancel.ErrorCode!, $"Đã ghi HLV vắng nhưng chưa huỷ được buổi: {cancel.ErrorMessage}");
+
+        var session = await sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
+        var record  = await attendanceRepo.GetBySessionIdAsync(sessionId, ct);
+        return ServiceResult<CoachAttendanceItem>.Success(ToItem(session!, record, null));
+    }
 
     private async Task<ServiceResult<CoachAttendanceItem>> MarkAsync(
-        long sessionId, bool absent, string? note, long staffId, CancellationToken ct)
+        long sessionId, bool absent, string? note, long staffId, DateTimeOffset? arrivedAt, CancellationToken ct)
     {
         var session = await sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
         if (session is null)
@@ -85,7 +99,7 @@ public sealed class CoachAttendanceService(
         var trimmed   = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
         // Đã có mặt/muộn mà bấm "Có mặt" lại ⇒ giữ nguyên giờ đến ban đầu (idempotent)
-        if (!absent && existing is not null && existing.Status != CoachAttendanceStatus.Absent)
+        if (!absent && arrivedAt is null && existing is not null && existing.Status != CoachAttendanceStatus.Absent)
         {
             if (trimmed is not null && trimmed != existing.Note)
             {
@@ -98,14 +112,25 @@ public sealed class CoachAttendanceService(
         if (absent && existing?.Status == CoachAttendanceStatus.Absent)
             return ServiceResult<CoachAttendanceItem>.Success(ToItem(session, existing, null));
 
+        // Đi muộn tính theo giờ HLV đến thực tế (lễ tân nhập bù sau giờ học vẫn đúng), không theo giờ bấm.
+        var arrival = arrivedAt ?? now;
+        if (!absent && arrivedAt is not null)
+        {
+            if (arrival > now)
+                return Fail(ErrorCodes.ValidationError, "Giờ đến không được ở tương lai.");
+            if (arrival < session.StartTime - OpensBefore || arrival > session.EndTime)
+                return Fail(ErrorCodes.ValidationError,
+                    $"Giờ đến phải trong khoảng từ {OpensBefore.TotalMinutes:0} phút trước giờ dạy tới lúc buổi dạy kết thúc.");
+        }
+
         var newStatus = absent
             ? CoachAttendanceStatus.Absent
-            : now > session.StartTime + LateAfter ? CoachAttendanceStatus.Late : CoachAttendanceStatus.Present;
+            : arrival > session.StartTime + LateAfter ? CoachAttendanceStatus.Late : CoachAttendanceStatus.Present;
 
         var record = existing ?? new CoachAttendance { SessionId = session.Id, CreatedAt = now };
         record.CoachId     = session.CoachId;
         record.Status      = newStatus;
-        record.CheckedInAt = absent ? null : now;
+        record.CheckedInAt = absent ? null : arrival;
         record.RecordedBy  = staffId;
         record.Note        = trimmed ?? record.Note;
         record.UpdatedAt   = now;

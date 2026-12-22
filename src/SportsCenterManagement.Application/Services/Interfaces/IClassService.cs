@@ -24,4 +24,6 @@ public interface IClassService
     Task<ServiceResult<BulkCreateSessionsResponse>> BulkCreateSessionsAsync(BulkCreateSessionsRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult<ClassSessionResponse>> UpdateSessionAsync(long sessionId, UpdateSessionRequest request, long actorId, CancellationToken ct = default);
     Task<ServiceResult> CancelSessionAsync(long sessionId, long actorId, string? reason = null, CancellationToken ct = default);
+    /// <summary>HLV vắng: huỷ buổi (kể cả đã bắt đầu), hoàn lượt mọi lượt chưa huỷ và báo hội viên.</summary>
+    Task<ServiceResult> CancelSessionForCoachAbsenceAsync(long sessionId, long actorId, string? reason = null, CancellationToken ct = default);
 }

@@ -21,6 +21,7 @@ public class SubscriptionConfiguration : IEntityTypeConfiguration<Subscription>
         b.Property(x => x.Status)               .HasColumnName("status").HasMaxLength(20).HasDefaultValue("PENDING_PAYMENT").IsRequired();
         b.Property(x => x.FrozenAt)             .HasColumnName("frozen_at").HasColumnType("date");
         b.Property(x => x.FrozenUntil)          .HasColumnName("frozen_until").HasColumnType("date");
+        b.Property(x => x.FrozenDaysUsed)       .HasColumnName("frozen_days_used").HasDefaultValue(0).IsRequired();
         b.Property(x => x.FreezeReason)         .HasColumnName("freeze_reason").HasMaxLength(255);
         b.Property(x => x.PurchaseType)         .HasColumnName("purchase_type").HasMaxLength(20);
         b.Property(x => x.CarriedOverClasses)   .HasColumnName("carried_over_classes").HasDefaultValue(0).IsRequired();

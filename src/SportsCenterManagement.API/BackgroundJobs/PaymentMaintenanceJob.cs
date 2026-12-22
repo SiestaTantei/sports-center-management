@@ -6,7 +6,8 @@ namespace SportsCenterManagement.API.BackgroundJobs;
 /// <summary>
 /// Chạy định kỳ (mặc định 60 giây — Payment:MaintenanceIntervalSeconds):
 ///   1. Đơn online PENDING quá Payment:PendingTimeoutMinutes ⇒ FAILED + subscription CANCELLED.
-///   2. Gói ACTIVE đã qua end_date ⇒ EXPIRED.
+///   2. Gói FROZEN tới ngày kết thúc bảo lưu ⇒ tự mở lại (cộng bù ngày).
+///   3. Gói ACTIVE đã qua end_date ⇒ EXPIRED.
 /// Mỗi vòng tạo scope DI mới (DbContext mới) vì BackgroundService là singleton.
 /// </summary>
 public sealed class PaymentMaintenanceJob(
@@ -29,6 +30,9 @@ public sealed class PaymentMaintenanceJob(
                 var paymentService = scope.ServiceProvider.GetRequiredService<IPaymentService>();
 
                 var expiredPayments = await paymentService.ExpireStalePendingPaymentsAsync(stoppingToken);
+                var unfrozen        = await scope.ServiceProvider.GetRequiredService<IMembershipService>()
+                    .UnfreezeDueAsync(stoppingToken);
+                if (unfrozen > 0) logger.LogInformation("Đã tự mở lại {Count} gói hết thời gian bảo lưu.", unfrozen);
                 var expiredSubs     = await paymentService.ExpireEndedSubscriptionsAsync(stoppingToken);
                 var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(VietnamClock.Offset).DateTime);
                 if (lastReminderDate != today)

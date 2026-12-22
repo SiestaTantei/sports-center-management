@@ -117,6 +117,12 @@ public static class SubscriptionRules
 {
     /// <summary>Buổi dư chuyển sang gói sau tối đa = tỉ lệ này × số buổi của gói sau.</summary>
     public const decimal CarryOverMaxRatio = 0.5m;
+
+    /// <summary>Tổng số ngày bảo lưu tối đa của một gói (cộng dồn các lần bảo lưu).</summary>
+    public const int MaxFreezeDays = 60;
+
+    /// <summary>Không nhập ngày kết thúc bảo lưu ⇒ mặc định bảo lưu chừng này ngày (không vượt quá phần còn lại).</summary>
+    public const int DefaultFreezeDays = 30;
 }
 
 public static class BookingStatus

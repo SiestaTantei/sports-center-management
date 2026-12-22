@@ -13,6 +13,10 @@ public static class SubscriptionQueue
     /// <summary>Còn buổi để đặt lớp (gói không giới hạn buổi luôn còn).</summary>
     public static bool HasClassesLeft(Subscription s) => s.RemainingClasses is null or > 0;
 
+    /// <summary>Gói còn nhận lại lượt khi huỷ lượt đặt (đang dùng / xếp hàng / bảo lưu). Gói đã huỷ, hết hạn thì không.</summary>
+    public static bool CanReceiveRefundedClass(Subscription s) =>
+        s.Status is SubscriptionStatus.Active or SubscriptionStatus.Frozen;
+
     /// <summary>Hôm nay nằm trong khoảng ngày của gói.</summary>
     public static bool CoversToday(Subscription s, DateOnly today) => s.StartDate <= today && s.EndDate >= today;
 
@@ -94,14 +98,19 @@ public static class SubscriptionQueue
         s.PlanDurationDays = plan.DurationDays;
     }
 
-    public static decimal UpgradeCredit(Subscription current, MembershipPlan currentPlan, DateOnly today)
+    /// <param name="bookedAhead">
+    /// Số buổi đã đặt (chưa học) trên gói cũ. Các buổi này được chuyển sang gói mới khi nâng cấp
+    /// (trừ vào số buổi của gói mới) nên vẫn tính là "còn lại" của gói cũ.
+    /// </param>
+    public static decimal UpgradeCredit(Subscription current, MembershipPlan currentPlan, DateOnly today, int bookedAhead = 0)
     {
         var (price, maxClasses, durationDays) = Terms(current, currentPlan);
         decimal credit = 0m;
-        if (maxClasses is > 0 && current.RemainingClasses is > 0)
+        var unused = (current.RemainingClasses ?? 0) + Math.Max(0, bookedAhead);
+        if (maxClasses is > 0 && unused > 0)
         {
             // Gói giới hạn buổi: giá ÷ tổng buổi × buổi còn lại. Buổi chuyển từ gói trước không được quy ra tiền.
-            var remaining = Math.Min(current.RemainingClasses.Value, maxClasses.Value);
+            var remaining = Math.Min(unused, maxClasses.Value);
             credit = price / maxClasses.Value * remaining;
         }
         else if (maxClasses is null && durationDays > 0)

@@ -399,6 +399,52 @@ public sealed class ClassServiceTests
     // ─────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task CancelSessionAsync_WhenSessionAlreadyStarted_ReturnsSessionStarted()
+    {
+        var session = new ClassSession
+        {
+            Id = 56, Status = SessionStatus.Scheduled,
+            StartTime = DateTimeOffset.UtcNow.AddMinutes(-10), EndTime = DateTimeOffset.UtcNow.AddMinutes(50),
+            Bookings = [],
+        };
+        _sessionRepo.GetByIdWithBookingsAsync(56, Arg.Any<CancellationToken>()).Returns(session);
+
+        var result = await _sut.CancelSessionAsync(56, actorId: 1);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.SessionStarted);
+        session.Status.Should().Be(SessionStatus.Scheduled);
+    }
+
+    [Fact]
+    public async Task CancelSessionForCoachAbsence_RefundsNoShowAndSkipsCancelledSubscription()
+    {
+        var live = new Subscription { Id = 201, MemberId = 8, Status = SubscriptionStatus.Active,    RemainingClasses = 3 };
+        var dead = new Subscription { Id = 202, MemberId = 9, Status = SubscriptionStatus.Cancelled, RemainingClasses = 4 };
+        var noShow = new ClassBooking { Id = 11, SessionId = 57, MemberId = 8, SubscriptionId = 201, Status = BookingStatus.NoShow, Subscription = live };
+        var booked = new ClassBooking { Id = 12, SessionId = 57, MemberId = 9, SubscriptionId = 202, Status = BookingStatus.Booked, Subscription = dead };
+        var session = new ClassSession
+        {
+            Id = 57, Status = SessionStatus.Scheduled, EnrolledCount = 2,
+            StartTime = DateTimeOffset.UtcNow.AddMinutes(-20), EndTime = DateTimeOffset.UtcNow.AddMinutes(40),
+            Bookings = [noShow, booked],
+        };
+        _sessionRepo.GetByIdWithBookingsAsync(57, Arg.Any<CancellationToken>()).Returns(session);
+        var sent = new List<Notification>();
+        await _notifRepo.AddAsync(Arg.Do<Notification>(sent.Add), Arg.Any<CancellationToken>());
+
+        var result = await _sut.CancelSessionForCoachAbsenceAsync(57, actorId: 1);
+
+        result.IsSuccess.Should().BeTrue();
+        session.Status.Should().Be(SessionStatus.Cancelled);
+        noShow.Status.Should().Be(BookingStatus.Cancelled);
+        booked.Status.Should().Be(BookingStatus.Cancelled);
+        live.RemainingClasses.Should().Be(4);   // hoàn lượt dù đã bị đánh vắng
+        dead.RemainingClasses.Should().Be(4);   // gói đã huỷ: không cộng lượt "chết"
+        sent.Single(n => n.UserId == 9).Message.Should().Contain("không hoàn được lượt");
+    }
+
+    [Fact]
     public async Task CancelSessionAsync_WhenSessionHasActiveBookings_CancelsSessionAndRefundsSubscriptionCredits()
     {
         // Arrange
@@ -466,6 +512,8 @@ public sealed class ClassServiceTests
             MaxCapacity   = 20,
             EnrolledCount = 2,
             Status        = SessionStatus.Scheduled,
+            StartTime     = DateTimeOffset.UtcNow.AddDays(1),
+            EndTime       = DateTimeOffset.UtcNow.AddDays(1).AddHours(1),
             Bookings      = [activeBookingLimited, activeBookingUnlimited, alreadyCancelledBooking],
         };
 

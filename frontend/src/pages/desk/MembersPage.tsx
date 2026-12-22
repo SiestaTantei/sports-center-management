@@ -5,7 +5,10 @@ import { CalendarPlus, PauseCircle, PlayCircle, Search, UserPlus, X } from 'luci
 import { bookingsApi, membershipApi, usersApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { Subscription, SubscriptionStatus, UserResponse, UserStatus } from '../../api/types';
-import { bookingStatus, dmy, hm, initials, subscriptionStatus, userStatus } from '../../lib/format';
+import { addDays, bookingStatus, dmy, hm, initials, subscriptionStatus, toDateOnly, userStatus } from '../../lib/format';
+
+/** Khớp SubscriptionRules.MaxFreezeDays ở backend. */
+const MAX_FREEZE_DAYS = 60;
 import { Pager } from '../../components/Pager';
 import { Dialog, Empty, ErrorBox, SkeletonRows, Spinner, StatusBadge, useDebounced, useToast } from '../../components/ui';
 import { PageHeader } from '../../components/kit';
@@ -379,6 +382,7 @@ function MemberDetailDialog({
   const [medical, setMedical] = useState(member.memberProfile?.medicalNotes ?? '');
   const [freezeTarget, setFreezeTarget] = useState<Subscription>();
   const [freezeReason, setFreezeReason] = useState('');
+  const [freezeUntil, setFreezeUntil] = useState('');
   const [planFilter, setPlanFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | ''>('');
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<number>();
@@ -437,12 +441,17 @@ function MemberDetailDialog({
   });
 
   const doFreeze = useMutation({
-    mutationFn: (subId: number) => membershipApi.freeze(subId, { reason: freezeReason.trim() || 'Bảo lưu theo yêu cầu tại quầy' }),
-    onSuccess: () => {
-      toast('Đã chuyển gói tập sang trạng thái Bảo lưu (FROZEN).');
+    mutationFn: (subId: number) => membershipApi.freeze(subId, {
+      frozenUntil: freezeUntil || undefined,
+      reason: freezeReason.trim() || 'Bảo lưu theo yêu cầu tại quầy',
+    }),
+    onSuccess: (s) => {
+      toast(`Đã bảo lưu gói đến ${dmy(s.frozenUntil)}. Các buổi đã đặt trong thời gian này đã được huỷ và hoàn lượt.`);
       setFreezeTarget(undefined);
       setFreezeReason('');
       qc.invalidateQueries({ queryKey: ['member-subs', member.userId] });
+      qc.invalidateQueries({ queryKey: ['member-bookings', member.userId] });
+      qc.invalidateQueries({ queryKey: ['sessions'] });
       qc.invalidateQueries({ queryKey: ['checkin-lookup'] });
     },
     onError: (e) => toast(errorMessage(e), 'error'),
@@ -558,13 +567,17 @@ function MemberDetailDialog({
                   </div>
                   {s.status === 'FROZEN' && (
                     <div className="small muted">
-                      Bảo lưu từ {dmy(s.frozenAt)}{s.freezeReason ? ` · Lý do: ${s.freezeReason}` : ''}
+                      Bảo lưu từ {dmy(s.frozenAt)}{s.frozenUntil ? ` đến ${dmy(s.frozenUntil)} (tự mở lại)` : ''}{s.freezeReason ? ` · Lý do: ${s.freezeReason}` : ''}
                     </div>
                   )}
                 </div>
                 <div className="row" style={{ ['--gap' as string]: '8px' }}>
-                  {s.status === 'ACTIVE' && (
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFreezeTarget(s)}>
+                  {s.status === 'ACTIVE' && s.startDate <= toDateOnly(new Date()) && (s.frozenDaysUsed ?? 0) < MAX_FREEZE_DAYS && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => {
+                      const left = MAX_FREEZE_DAYS - (s.frozenDaysUsed ?? 0);
+                      setFreezeUntil(toDateOnly(addDays(new Date(), Math.min(30, left))));
+                      setFreezeTarget(s);
+                    }}>
                       <PauseCircle size={15} /> Bảo lưu
                     </button>
                   )}
@@ -600,7 +613,24 @@ function MemberDetailDialog({
             )}
 
           {freezeTarget && (
-            <div className="row" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
+            <div className="stack" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', ['--gap' as string]: '8px' }}>
+            <div className="small muted">
+              Bảo lưu tối đa {MAX_FREEZE_DAYS} ngày/gói (gói này còn {MAX_FREEZE_DAYS - (freezeTarget.frozenDaysUsed ?? 0)} ngày).
+              Tới ngày hẹn gói tự mở lại và được cộng bù số ngày đã bảo lưu. Các buổi đã đặt trong thời gian bảo lưu sẽ bị huỷ và hoàn lượt.
+            </div>
+            <div className="row" style={{ ['--gap' as string]: '8px' }}>
+              <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Bảo lưu đến
+                <input
+                  className="input"
+                  type="date"
+                  style={{ width: 160 }}
+                  min={toDateOnly(addDays(new Date(), 1))}
+                  max={toDateOnly(addDays(new Date(), MAX_FREEZE_DAYS - (freezeTarget.frozenDaysUsed ?? 0)))}
+                  value={freezeUntil}
+                  onChange={(e) => setFreezeUntil(e.target.value)}
+                />
+              </label>
               <input
                 className="input"
                 style={{ flex: 1 }}
@@ -612,6 +642,7 @@ function MemberDetailDialog({
                 Xác nhận bảo lưu
               </button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFreezeTarget(undefined)}>Huỷ</button>
+            </div>
             </div>
           )}
         </div>

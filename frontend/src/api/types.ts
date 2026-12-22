@@ -161,6 +161,7 @@ export interface Subscription {
   frozenAt?: string | null;
   frozenUntil?: string | null;
   freezeReason?: string | null;
+  frozenDaysUsed?: number;
   /** NEW = gói đầu, RENEW = gia hạn (xếp sau gói hiện có), UPGRADE = nâng cấp. */
   purchaseType?: PurchaseType | null;
   /** Số buổi chuyển từ gói trước (đã nằm trong remainingClasses). */

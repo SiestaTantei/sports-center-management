@@ -54,6 +54,16 @@ public sealed class PackagePurchaseFlowTests
     }
 
     [Fact]
+    public void UpgradeCredit_CountsBookedButNotYetAttendedClasses()
+    {
+        // Còn 4 buổi + 2 buổi đã đặt chưa học (2 buổi này chuyển sang gói mới) ⇒ quy đổi 6/10 buổi.
+        var oldPlan = Plan(1, 1_000_000m, 10);
+        var current = Sub(1, oldPlan, Today.AddDays(-5), remaining: 4);
+
+        SubscriptionQueue.UpgradeCredit(current, oldPlan, Today, bookedAhead: 2).Should().Be(600_000m);
+    }
+
+    [Fact]
     public void UpgradeCredit_IgnoresCarriedOverClasses()
     {
         var oldPlan = Plan(1, 1_000_000m, 10);

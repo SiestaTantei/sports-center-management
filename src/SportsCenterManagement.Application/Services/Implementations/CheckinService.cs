@@ -106,6 +106,19 @@ public sealed class CheckinService(
                 return ServiceResult<CheckinResponse>.Failure(
                     ErrorCodes.BookingInvalidStatus,
                     $"Lượt đặt lớp đang ở trạng thái '{classBooking.Status}', không thể điểm danh.");
+
+            // Lượt đặt chỉ dùng để vào cửa đúng ngày của buổi học, và buổi học phải còn diễn ra.
+            if (classBooking.Session.Status == SessionStatus.Cancelled)
+                return ServiceResult<CheckinResponse>.Failure(
+                    ErrorCodes.SessionCancelled, "Buổi học của lượt đặt này đã bị huỷ.");
+            var sessionDate = DateOnly.FromDateTime(classBooking.Session.StartTime.ToOffset(VietnamClock.Offset).DateTime);
+            if (sessionDate != VietnamClock.Today)
+                return ServiceResult<CheckinResponse>.Failure(
+                    ErrorCodes.BookingInvalidStatus,
+                    $"Lượt đặt này dành cho buổi học ngày {sessionDate:dd/MM/yyyy}, không dùng để check-in hôm nay.");
+            if (now > classBooking.Session.EndTime)
+                return ServiceResult<CheckinResponse>.Failure(
+                    ErrorCodes.BookingInvalidStatus, "Buổi học của lượt đặt này đã kết thúc.");
         }
 
         // 3. Kiểm tra tự động hiệu lực gói tập (check-in ra/vào cổng trung tâm của hội viên; điểm danh buổi học thuộc quyền HLV)

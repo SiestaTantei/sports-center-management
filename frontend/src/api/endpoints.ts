@@ -291,10 +291,12 @@ export const checkinsApi = {
 export const coachAttendancesApi = {
   byDate: (q: { date?: string; keyword?: string } = {}) =>
     api<CoachAttendanceList>('/coach-attendances', { query: q }),
-  markPresent: (sessionId: number, note?: string) =>
-    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/present`, { method: 'POST', body: { note: note || undefined } }),
-  markAbsent: (sessionId: number, note?: string) =>
-    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/absent`, { method: 'POST', body: { note: note || undefined } }),
+  /** arrivedAt: giờ HLV đến thực tế (ISO) khi lễ tân nhập bù — bỏ trống ⇒ lấy giờ bấm. */
+  markPresent: (sessionId: number, note?: string, arrivedAt?: string) =>
+    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/present`, { method: 'POST', body: { note: note || undefined, arrivedAt } }),
+  /** cancelSession: không có HLV dạy thay ⇒ huỷ buổi, hoàn lượt và báo hội viên. */
+  markAbsent: (sessionId: number, note?: string, cancelSession = false) =>
+    api<CoachAttendanceItem>(`/coach-attendances/${sessionId}/absent`, { method: 'POST', body: { note: note || undefined, cancelSession } }),
 };
 
 export const supportApi = {
