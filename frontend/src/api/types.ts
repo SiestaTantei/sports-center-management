@@ -425,6 +425,8 @@ export interface ClassItem {
   hasSessions?: boolean;
   /** Chỉ có trong response khi vừa đổi phòng mặc định. */
   roomMove?: RoomMoveResponse | null;
+  /** Số buổi sắp tới đã huỷ khi tạm dừng lớp. */
+  cancelledSessions?: number;
 }
 
 export interface Sport { sportId: number; code: string; name: string; description?: string | null; isActive: boolean; createdAt?: string }
@@ -453,6 +455,8 @@ export interface ClassUpsertRequest {
   status?: 'ACTIVE' | 'INACTIVE';
   /** Khi đổi phòng mặc định: chuyển các buổi sắp tới từ ngày này (yyyy-MM-dd, mặc định hôm nay). */
   moveSessionsFrom?: string;
+  /** Khi tạm dừng lớp: huỷ các buổi chưa diễn ra (hoàn lượt, báo hội viên). */
+  cancelUpcomingSessions?: boolean;
 }
 
 export type RoomMoveResult = 'MOVE' | 'ROOM_CONFLICT' | 'OVER_CAPACITY';

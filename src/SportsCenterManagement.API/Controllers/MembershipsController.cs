@@ -53,7 +53,7 @@ public sealed class MembershipsController(IMembershipService membershipService, 
     [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreatePlan([FromBody] CreatePlanRequest request, CancellationToken ct)
     {
-        var result = await membershipService.CreatePlanAsync(request, ct);
+        var result = await membershipService.CreatePlanAsync(request, ct, CurrentUserId);
         if (!result.IsSuccess) return ServiceError(result.ErrorCode!, result.ErrorMessage);
 
         return CreatedResult("GetPlanById", new { id = result.Data!.PlanId }, result.Data!);
@@ -80,7 +80,7 @@ public sealed class MembershipsController(IMembershipService membershipService, 
     [ProducesResponseType(typeof(MembershipPlanResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdatePlan(int id, [FromBody] UpdatePlanRequest request, CancellationToken ct)
     {
-        var result = await membershipService.UpdatePlanAsync(id, request, ct);
+        var result = await membershipService.UpdatePlanAsync(id, request, ct, CurrentUserId);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

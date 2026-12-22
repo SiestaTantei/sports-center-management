@@ -24,4 +24,7 @@ public sealed class ClassResponse
     public DateTimeOffset UpdatedAt { get; init; }
     /// <summary>Kết quả chuyển các buổi sắp tới khi vừa đổi phòng mặc định (chỉ có trong response của PUT).</summary>
     public RoomMoveResponse? RoomMove { get; set; }
+
+    /// <summary>Số buổi sắp tới đã huỷ khi tạm dừng lớp (CancelUpcomingSessions = true).</summary>
+    public int CancelledSessions { get; set; }
 }

@@ -120,6 +120,9 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
 
   const valid = Object.values(errors).every((e) => !e) && (!roomChanged || moveFromValid);
 
+  const pausing = isEdit && f.status === 'INACTIVE' && editing?.status === 'ACTIVE';
+  const [cancelUpcoming, setCancelUpcoming] = useState(true);
+
   const m = useMutation({
     mutationFn: (_scheduleAfter: boolean) => {
       const body: ClassUpsertRequest = {
@@ -137,6 +140,7 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
           defaultRoomId: f.roomId ? Number(f.roomId) : 0,
           status: f.status,
           ...(roomChanged ? { moveSessionsFrom: moveFrom } : {}),
+          ...(pausing ? { cancelUpcomingSessions: cancelUpcoming } : {}),
         });
       }
       return catalogApi.createClass({
@@ -148,6 +152,7 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
     },
     onSuccess: (cls, scheduleAfter) => {
       const mv = cls.roomMove;
+      if (cls.cancelledSessions) toast(`Đã huỷ ${cls.cancelledSessions} buổi sắp tới của lớp ${cls.name} và hoàn lượt cho hội viên.`);
       toast(!isEdit ? `Đã tạo lớp ${cls.name}.`
         : mv && mv.total > 0
           ? `Đã lưu lớp ${cls.name} · chuyển ${mv.moved} buổi sang ${mv.roomName}`
@@ -323,8 +328,17 @@ export function ClassFormDialog({ open, editing, onClose, onSaved }: {
               <button type="button" aria-pressed={f.status === 'ACTIVE'} onClick={() => set('status', 'ACTIVE')}>Đang mở</button>
               <button type="button" aria-pressed={f.status === 'INACTIVE'} onClick={() => set('status', 'INACTIVE')}>Tạm dừng</button>
             </div>
-            {f.status === 'INACTIVE' && editing?.status === 'ACTIVE' && (
-              <span className="hint">Lớp tạm dừng sẽ không xếp thêm buổi mới; các buổi đã xếp vẫn giữ nguyên.</span>
+            {pausing && (
+              <>
+                <span className="hint">Lớp tạm dừng sẽ không xếp thêm buổi mới và không nhận đặt chỗ mới.</span>
+                <label className="row" style={{ ['--gap' as string]: '8px', marginTop: 6 }}>
+                  <input type="checkbox" checked={cancelUpcoming} onChange={(e) => setCancelUpcoming(e.target.checked)} />
+                  <span className="small">
+                    Huỷ luôn các buổi đã xếp sắp tới (hội viên đã đặt được hoàn lượt và nhận thông báo).
+                    {!cancelUpcoming && ' Không chọn: các buổi đã xếp vẫn diễn ra cho người đã đặt.'}
+                  </span>
+                </label>
+              </>
             )}
           </div>
         )}

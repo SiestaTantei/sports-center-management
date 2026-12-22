@@ -19,6 +19,9 @@ public interface IClassBookingRepository : IBaseRepository<ClassBooking>
         long memberId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
 
     /// <summary>Id các hội viên đang giữ chỗ (BOOKED) trong buổi học — dùng gửi thông báo khi đổi lịch.</summary>
+    /// <summary>Lượt đặt mới nhất (mọi trạng thái) của hội viên ở một buổi.</summary>
+    Task<ClassBooking?> GetLatestBySessionAndMemberAsync(long sessionId, long memberId, CancellationToken ct = default);
+
     Task<IReadOnlyList<long>> GetBookedMemberIdsAsync(long sessionId, CancellationToken ct = default);
 
     /// <summary>Lượt đang giữ chỗ (BOOKED) của gói ở các buổi chưa bắt đầu — kèm Session.Class. Dùng khi hoàn tiền / huỷ gói.</summary>

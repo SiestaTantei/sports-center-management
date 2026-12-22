@@ -10,7 +10,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 public sealed class SessionResultService(
     ISessionResultRepository resultRepo,
     IClassSessionRepository sessionRepo,
-    IUserRepository userRepo) : ISessionResultService
+    IUserRepository userRepo,
+    IClassBookingRepository? bookingRepo = null) : ISessionResultService
 {
     public async Task<ServiceResult<SessionResultResponse>> RecordAsync(
         long sessionId, CreateSessionResultRequest request, long coachId, CancellationToken ct = default)
@@ -27,9 +28,28 @@ public sealed class SessionResultService(
             return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.ValidationError, "Điểm đánh giá phải trong khoảng 1–5.");
         }
 
+        if (session.Status == SessionStatus.Cancelled)
+            return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.SessionCancelled, "Buổi học đã bị huỷ, không thể đánh giá.");
+        if (DateTimeOffset.UtcNow < session.StartTime)
+            return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.AttendanceNotOpen, "Chỉ đánh giá được sau khi buổi học đã bắt đầu.");
+
         var status = string.IsNullOrWhiteSpace(request.AttendanceStatus)
             ? BookingStatus.Attended
             : request.AttendanceStatus.Trim();
+
+        // Chỉ đánh giá hội viên thực sự có lượt đặt ở buổi này; trạng thái có mặt / vắng lấy theo điểm danh,
+        // không cho nhập tay khác đi (tránh "có mặt" trong kết quả nhưng lượt đặt bị đánh vắng).
+        if (bookingRepo is not null)
+        {
+            var booking = await bookingRepo.GetLatestBySessionAndMemberAsync(sessionId, request.MemberId, ct);
+            if (booking is null || booking.Status == BookingStatus.Cancelled)
+                return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.BookingNotFound,
+                    "Hội viên này không có lượt đặt ở buổi học này nên không thể đánh giá.");
+            if (booking.Status == BookingStatus.Booked)
+                return ServiceResult<SessionResultResponse>.Failure(ErrorCodes.BookingInvalidStatus,
+                    "Hãy điểm danh hội viên (có mặt / vắng) trước khi ghi kết quả buổi tập.");
+            status = booking.Status;
+        }
 
         var now = DateTimeOffset.UtcNow;
         var existing = await resultRepo.GetAsync(sessionId, request.MemberId, ct);
@@ -81,12 +101,14 @@ public sealed class SessionResultService(
     }
 
     public async Task<ServiceResult<IReadOnlyList<SessionResultResponse>>> GetBySessionAsync(
-        long sessionId, long coachId, CancellationToken ct = default)
+        long sessionId, long coachId, CancellationToken ct = default, string? actorRole = null)
     {
         var session = await sessionRepo.GetByIdAsync(sessionId, ct);
         if (session is null)
             return ServiceResult<IReadOnlyList<SessionResultResponse>>.Failure("SESSION_RESULT_NOT_FOUND", "Không tìm thấy buổi học.");
-        if (session.CoachId != coachId)
+        // Quản lý / lễ tân xem được mọi buổi; HLV chỉ xem buổi mình phụ trách.
+        var isStaff = actorRole is RoleCodes.CenterManager or RoleCodes.Receptionist;
+        if (!isStaff && session.CoachId != coachId)
             return ServiceResult<IReadOnlyList<SessionResultResponse>>.Failure(ErrorCodes.Forbidden, "Bạn không có quyền xem kết quả buổi này.");
 
         var results = await resultRepo.GetBySessionAsync(sessionId, ct);

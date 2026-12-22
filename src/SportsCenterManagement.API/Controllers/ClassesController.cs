@@ -89,9 +89,9 @@ public sealed class ClassesController(IClassService classService) : BaseApiContr
     [HttpDelete("{id:int}")]
     [Authorize(Policy = "RequireCenterManager")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> DeactivateClass(int id, CancellationToken ct)
+    public async Task<IActionResult> DeactivateClass(int id, [FromQuery] bool cancelUpcomingSessions, CancellationToken ct)
     {
-        var result = await classService.DeactivateClassAsync(id, CurrentUserId, ct);
+        var result = await classService.DeactivateClassAsync(id, CurrentUserId, ct, cancelUpcomingSessions);
         return result.IsSuccess
             ? OkResult(new { classId = id, status = ClassStatus.Inactive }, "Đã ngừng hoạt động lớp học mẫu.")
             : ServiceError(result.ErrorCode!, result.ErrorMessage);

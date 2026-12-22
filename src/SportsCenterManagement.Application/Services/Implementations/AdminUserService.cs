@@ -213,6 +213,9 @@ public sealed class AdminUserService(
             return ServiceResult<InternalUserResponse>.Failure(
                 ErrorCodes.Conflict, $"Tài khoản đã ở trạng thái '{request.Status}'.");
 
+        if (request.Status != UserStatus.Active && ManagerAccountGuard.CheckStatusChange(user, actorId) is { } managerBlocked)
+            return ServiceResult<InternalUserResponse>.Failure(ErrorCodes.Forbidden, managerBlocked);
+
         if (user.Role?.Code == RoleCodes.Coach && request.Status != UserStatus.Active
             && await CoachScheduleGuard.CheckAsync(user.Id, user.FullName, request.ConfirmUpcomingSessions, sessionRepo, classRepo, ct) is { } blocked)
             return ServiceResult<InternalUserResponse>.Failure(ErrorCodes.CoachHasUpcomingSessions, blocked);

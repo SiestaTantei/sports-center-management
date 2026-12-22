@@ -64,7 +64,7 @@ public sealed class MembershipService(
     // Plans — create
     // -------------------------------------------------------------------------
     public async Task<ServiceResult<MembershipPlanResponse>> CreatePlanAsync(
-        CreatePlanRequest request, CancellationToken ct = default)
+        CreatePlanRequest request, CancellationToken ct = default, long? actorId = null)
     {
         if (await planRepo.GetByCodeAsync(request.Code.Trim().ToUpper(), ct) is not null)
             return ServiceResult<MembershipPlanResponse>.Failure(
@@ -92,6 +92,10 @@ public sealed class MembershipService(
         await planRepo.AddAsync(plan, ct);
         await planRepo.SaveChangesAsync(ct);
 
+        await auditLogRepo.LogAsync(actorId, "MEMBERSHIP_PLAN_CREATE", nameof(MembershipPlan), plan.Id.ToString(),
+            newValues: JsonSerializer.Serialize(new { plan.Code, plan.Name, plan.Price, plan.MaxClasses, plan.DurationDays }),
+            ct: ct);
+
         return ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
     }
 
@@ -99,11 +103,14 @@ public sealed class MembershipService(
     // Plans — update
     // -------------------------------------------------------------------------
     public async Task<ServiceResult<MembershipPlanResponse>> UpdatePlanAsync(
-        int planId, UpdatePlanRequest request, CancellationToken ct = default)
+        int planId, UpdatePlanRequest request, CancellationToken ct = default, long? actorId = null)
     {
         var plan = (MembershipPlan?)await planRepo.GetByIdAsync(planId, ct);
         if (plan is null)
             return ServiceResult<MembershipPlanResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
+
+        // Đơn đang chờ thanh toán đã chốt giá / số buổi / số ngày lúc tạo đơn ⇒ sửa gói chỉ áp dụng cho đơn mới.
+        var before = JsonSerializer.Serialize(new { plan.Name, plan.Price, plan.MaxClasses, plan.DurationDays, plan.IsActive });
 
         if (!string.IsNullOrWhiteSpace(request.Name))
             plan.Name = request.Name.Trim();
@@ -134,6 +141,11 @@ public sealed class MembershipService(
         plan.UpdatedAt = DateTimeOffset.UtcNow;
         planRepo.Update(plan);
         await planRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(actorId, "MEMBERSHIP_PLAN_UPDATE", nameof(MembershipPlan), plan.Id.ToString(),
+            oldValues: before,
+            newValues: JsonSerializer.Serialize(new { plan.Name, plan.Price, plan.MaxClasses, plan.DurationDays, plan.IsActive }),
+            ct: ct);
 
         return ServiceResult<MembershipPlanResponse>.Success(MembershipMapper.ToPlanResponse(plan));
     }
@@ -232,81 +244,6 @@ public sealed class MembershipService(
         await auditLogRepo.LogAsync(
             actorId:    createdBy,
             action:     "CREATE_SUBSCRIPTION",
-            entityType: "Subscription",
-            entityId:   sub.Id.ToString(),
-            newValues:  JsonSerializer.Serialize(new
-            {
-                sub.MemberId,
-                sub.PlanId,
-                StartDate = sub.StartDate.ToString("yyyy-MM-dd"),
-                EndDate   = sub.EndDate.ToString("yyyy-MM-dd"),
-                sub.Status,
-            }),
-            ct: ct);
-
-        return ServiceResult<SubscriptionResponse>.Success(MembershipMapper.ToSubscriptionResponse(created!));
-    }
-
-    // -------------------------------------------------------------------------
-    // Subscriptions — self subscribe (member tự đăng ký / gia hạn)
-    // -------------------------------------------------------------------------
-    public async Task<ServiceResult<SubscriptionResponse>> SubscribeSelfAsync(
-        long memberId, int planId, CancellationToken ct = default)
-    {
-        var member = await userRepo.GetByIdWithProfileAsync(memberId, ct);
-        if (member is null)
-            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.UserNotFound, "Không tìm thấy học viên.");
-
-        if (member.Role?.Code != "MEMBER")
-            return ServiceResult<SubscriptionResponse>.Failure(
-                ErrorCodes.ValidationError, "Chỉ hội viên (MEMBER) mới có thể tự đăng ký gói.");
-
-        var plan = (MembershipPlan?)await planRepo.GetByIdAsync(planId, ct);
-        if (plan is null)
-            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanNotFound, "Không tìm thấy gói thành viên.");
-
-        if (!plan.IsActive)
-            return ServiceResult<SubscriptionResponse>.Failure(ErrorCodes.PlanInactive, "Gói thành viên không còn hoạt động.");
-
-        // Ngày theo giờ VN — dùng UTC thì từ 0h–7h sáng bị lệch về hôm trước.
-        var today    = VietnamClock.Today;
-        // Gói còn hạn xa nhất, tính cả gói đang bảo lưu (FROZEN) — nếu không, gói mới sẽ chồng ngày lên gói bảo lưu.
-        var existing = await subRepo.GetLatestActiveAsync(memberId, today, null, ct);
-
-        // Đang có gói còn hạn → xếp gói mới nối tiếp sau ngày kết thúc (gia hạn).
-        var startDate = existing is not null
-            ? existing.EndDate.AddDays(1)
-            : today;
-        // EndDate là ngày cuối còn dùng được (tính cả ngày đó) → gói N ngày kết thúc ở start + N - 1.
-        var endDate = startDate.AddDays(plan.DurationDays - 1);
-        var now     = DateTimeOffset.UtcNow;
-
-        var sub = new Subscription
-        {
-            MemberId             = memberId,
-            PlanId               = planId,
-            SourceSubscriptionId = existing?.Id,
-            PurchaseType         = existing is null ? SubscriptionPurchaseType.New : SubscriptionPurchaseType.Renew,
-            StartDate            = startDate,
-            EndDate              = endDate,
-            RemainingClasses     = plan.MaxClasses,
-            Status               = SubscriptionStatus.Active,
-            PlanPrice            = plan.Price,
-            PlanMaxClasses       = plan.MaxClasses,
-            PlanDurationDays     = plan.DurationDays,
-            CreatedBy            = memberId,
-            CreatedAt            = now,
-            UpdatedAt            = now,
-        };
-
-        await subRepo.AddAsync(sub, ct);
-        await subRepo.SaveChangesAsync(ct);
-
-        var created = await subRepo.GetByIdAsync(sub.Id, ct);
-
-        await auditLogRepo.LogAsync(
-            actorId:    memberId,
-            action:     "SELF_SUBSCRIBE",
             entityType: "Subscription",
             entityId:   sub.Id.ToString(),
             newValues:  JsonSerializer.Serialize(new

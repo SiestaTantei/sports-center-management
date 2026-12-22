@@ -221,7 +221,7 @@ public sealed class CoachController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetSessionResults(long sessionId, CancellationToken ct)
     {
-        var result = await sessionResultService.GetBySessionAsync(sessionId, CurrentUserId, ct);
+        var result = await sessionResultService.GetBySessionAsync(sessionId, CurrentUserId, ct, CurrentRoleCode);
         return result.IsSuccess ? OkResult(result.Data!) : ServiceError(result.ErrorCode!, result.ErrorMessage);
     }
 

@@ -1,3 +1,6 @@
+using SportsCenterManagement.Application.DTOs.Payments.Queries;
+using SportsCenterManagement.Application.DTOs.Bookings.Requests;
+using SportsCenterManagement.Application.DTOs.Bookings.Queries;
 using System.Text.Json;
 using SportsCenterManagement.Application.Common;
 using SportsCenterManagement.Application.DTOs.Users.Queries;
@@ -15,7 +18,9 @@ public sealed class UserService(
     IPasswordHasher         passwordHasher,
     IAuditLogRepository     auditLogRepo,
     IClassSessionRepository sessionRepo,
-    IClassRepository        classRepo) : IUserService
+    IClassRepository        classRepo,
+    IBookingService?        bookingService = null,
+    IPaymentService?        paymentService = null) : IUserService
 {
     // -------------------------------------------------------------------------
     // GET BY ID
@@ -263,12 +268,15 @@ public sealed class UserService(
         if (userId == actorId)
             return ServiceResult.Failure(ErrorCodes.Forbidden, "Không thể tự vô hiệu hoá tài khoản của chính mình.");
 
-        var user = await userRepo.GetByIdAsync(userId, ct);
+        var user = await userRepo.GetByIdWithProfileAsync(userId, ct);
         if (user is null)
             return ServiceResult.Failure(ErrorCodes.UserNotFound, "Không tìm thấy người dùng.");
 
         if (user.Status == UserStatus.Inactive)
             return ServiceResult.Failure(ErrorCodes.Conflict, "Tài khoản đã ở trạng thái vô hiệu hoá.");
+
+        if (ManagerAccountGuard.CheckStatusChange(user, actorId) is { } managerBlocked)
+            return ServiceResult.Failure(ErrorCodes.Forbidden, managerBlocked);
 
         if (user.RoleId == CoachRoleId
             && await CoachScheduleGuard.CheckAsync(user.Id, user.FullName, confirmUpcomingSessions, sessionRepo, classRepo, ct) is { } blocked)
@@ -285,6 +293,9 @@ public sealed class UserService(
             oldValues: JsonSerializer.Serialize(new { Status = oldStatus }),
             newValues: JsonSerializer.Serialize(new { Status = UserStatus.Inactive }),
             ct: ct);
+
+        if (user.RoleId == MemberRoleId)
+            await ReleaseMemberHoldsAsync(user.Id, actorId, "Tài khoản hội viên bị vô hiệu hoá.", ct);
 
         return ServiceResult.Success();
     }
@@ -307,6 +318,9 @@ public sealed class UserService(
             return ServiceResult<UserResponse>.Failure(ErrorCodes.Conflict,
                 "Tài khoản đã ở trạng thái này rồi.");
 
+        if (request.Status != UserStatus.Active && ManagerAccountGuard.CheckStatusChange(user, actorId) is { } managerBlocked)
+            return ServiceResult<UserResponse>.Failure(ErrorCodes.Forbidden, managerBlocked);
+
         if (user.RoleId == CoachRoleId && request.Status != UserStatus.Active
             && await CoachScheduleGuard.CheckAsync(user.Id, user.FullName, request.ConfirmUpcomingSessions, sessionRepo, classRepo, ct) is { } blocked)
             return ServiceResult<UserResponse>.Failure(ErrorCodes.CoachHasUpcomingSessions, blocked);
@@ -324,6 +338,10 @@ public sealed class UserService(
             oldValues: JsonSerializer.Serialize(new { Status = oldStatus }),
             newValues: JsonSerializer.Serialize(new { request.Status, request.Reason }),
             ct: ct);
+
+        if (user.RoleId == MemberRoleId && request.Status != UserStatus.Active)
+            await ReleaseMemberHoldsAsync(user.Id, actorId,
+                request.Status == UserStatus.Locked ? "Tài khoản hội viên bị khoá." : "Tài khoản hội viên bị vô hiệu hoá.", ct);
 
         return ServiceResult<UserResponse>.Success(UserMapper.ToResponse(user));
     }
@@ -380,6 +398,31 @@ public sealed class UserService(
     // -------------------------------------------------------------------------
     private const short CoachRoleId  = 3;
     private const short MemberRoleId = 4;
+
+    /// <summary>
+    /// Hội viên bị khoá / vô hiệu hoá ⇒ trả chỗ các buổi đã đặt sắp tới (hoàn lượt) và huỷ các đơn chờ thanh toán
+    /// (khoá luôn mã QR) để không còn giữ chỗ lớp hay nhận tiền cho tài khoản không dùng được.
+    /// Dùng lại đúng luồng huỷ đặt chỗ / huỷ đơn (khoá dòng, hoàn lượt, kiểm tra cổng trước khi huỷ).
+    /// </summary>
+    private async Task ReleaseMemberHoldsAsync(long memberId, long actorId, string reason, CancellationToken ct)
+    {
+        if (bookingService is not null)
+        {
+            var booked = await bookingService.GetPagedAsync(
+                new BookingFilterQuery { MemberId = memberId, Status = BookingStatus.Booked, PageSize = 100 }, ct);
+            foreach (var b in booked.Data?.Items.Where(b => b.SessionStartTime > DateTimeOffset.UtcNow) ?? [])
+                await bookingService.CancelBookingAsync(b.BookingId, new CancelBookingRequest { CancelReason = reason },
+                    actorId, RoleCodes.CenterManager, ct);
+        }
+
+        if (paymentService is not null)
+        {
+            var pending = await paymentService.GetPagedAsync(
+                new PaymentFilterQuery { MemberId = memberId, Status = PaymentStatus.Pending, PageSize = 100 }, ct);
+            foreach (var p in pending.Data?.Items ?? [])
+                await paymentService.CancelPendingAsync(p.PaymentId, actorId, RoleCodes.CenterManager, ct);
+        }
+    }
 
     private static string? NullIfBlank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 

@@ -10,13 +10,12 @@ public interface IMembershipService
     Task<ServiceResult<IReadOnlyList<MembershipPlanResponse>>> GetAllActivePlansAsync(CancellationToken ct = default);
     Task<ServiceResult<PagedResult<MembershipPlanResponse>>>   GetPlansPagedAsync(int page, int pageSize, bool? isActive, CancellationToken ct = default);
     Task<ServiceResult<MembershipPlanResponse>>                GetPlanByIdAsync(int planId, CancellationToken ct = default);
-    Task<ServiceResult<MembershipPlanResponse>>                CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default);
-    Task<ServiceResult<MembershipPlanResponse>>                UpdatePlanAsync(int planId, UpdatePlanRequest request, CancellationToken ct = default);
+    Task<ServiceResult<MembershipPlanResponse>>                CreatePlanAsync(CreatePlanRequest request, CancellationToken ct = default, long? actorId = null);
+    Task<ServiceResult<MembershipPlanResponse>>                UpdatePlanAsync(int planId, UpdatePlanRequest request, CancellationToken ct = default, long? actorId = null);
     Task<ServiceResult>                                        DeletePlanAsync(int planId, long actorId, CancellationToken ct = default);
 
     // Subscriptions
     Task<ServiceResult<SubscriptionResponse>>                  CreateSubscriptionAsync(CreateSubscriptionRequest request, long createdBy, CancellationToken ct = default);
-    Task<ServiceResult<SubscriptionResponse>>                  SubscribeSelfAsync(long memberId, int planId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  GetSubscriptionByIdAsync(long subscriptionId, CancellationToken ct = default);
     Task<ServiceResult<SubscriptionResponse>>                  GetActiveSubscriptionAsync(long memberId, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<SubscriptionResponse>>>     GetSubscriptionsPagedAsync(long? memberId, string? status, int page, int pageSize, CancellationToken ct = default);

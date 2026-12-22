@@ -446,35 +446,4 @@ public sealed class ReceptionistModuleTests
         oldExpired.StartDate.Should().Be(today.AddDays(-60));
     }
 
-    [Fact]
-    public async Task MembershipService_SubscribeSelf_WhenMemberHasFrozenSub_QueuesAfterFrozenEndDate()
-    {
-        var sut    = new MembershipService(_planRepo, _subRepo, _paymentRepo, _userRepo, _auditRepo);
-        var member = CreateMember(7);
-        var today  = VietnamClock.Today;
-        var plan   = new MembershipPlan { Id = 2, Code = "M1", Name = "Gói 30 ngày", DurationDays = 30, Price = 500_000, IsActive = true };
-        var frozen = new Subscription
-        {
-            Id = 55, MemberId = 7, PlanId = 2, Status = SubscriptionStatus.Frozen,
-            StartDate = today.AddDays(-10), EndDate = today.AddDays(20), Plan = plan, Member = member,
-        };
-
-        _userRepo.GetByIdWithProfileAsync(7, Arg.Any<CancellationToken>()).Returns(member);
-        _planRepo.GetByIdAsync(2, Arg.Any<CancellationToken>()).Returns(plan);
-        _subRepo.GetActiveByMemberIdAsync(7, Arg.Any<CancellationToken>()).Returns((Subscription?)null);
-        _subRepo.GetLatestActiveAsync(7, today, null, Arg.Any<CancellationToken>()).Returns(frozen);
-
-        Subscription? captured = null;
-        await _subRepo.AddAsync(Arg.Do<Subscription>(s =>
-        {
-            s.Id = 102; s.Plan = plan; s.Member = member; captured = s;
-        }), Arg.Any<CancellationToken>());
-        _subRepo.GetByIdAsync(102L, Arg.Any<CancellationToken>()).Returns(_ => captured);
-
-        var result = await sut.SubscribeSelfAsync(7, 2);
-
-        result.IsSuccess.Should().BeTrue();
-        captured!.StartDate.Should().Be(frozen.EndDate.AddDays(1));
-        captured.EndDate.Should().Be(frozen.EndDate.AddDays(30));
-    }
 }

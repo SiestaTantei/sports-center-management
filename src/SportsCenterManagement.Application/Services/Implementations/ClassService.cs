@@ -242,8 +242,13 @@ public sealed class ClassService(
         if (request.Description is not null)
             cls.Description = request.Description.Trim();
 
+        var pausing = false;
         if (!string.IsNullOrWhiteSpace(request.Status))
-            cls.Status = request.Status.Trim().ToUpperInvariant();
+        {
+            var newStatus = request.Status.Trim().ToUpperInvariant();
+            pausing    = cls.Status == ClassStatus.Active && newStatus == ClassStatus.Inactive;
+            cls.Status = newStatus;
+        }
 
         // Đổi phòng mặc định ⇒ chuyển các buổi chưa diễn ra (từ ngày áp dụng) sang phòng mới,
         // lưu cùng lúc với lớp; buổi trùng phòng / vượt sức chứa được bỏ qua để xử lý riêng.
@@ -310,10 +315,27 @@ public sealed class ClassService(
             }),
             ct: ct);
 
+        var cancelledSessions = pausing && request.CancelUpcomingSessions
+            ? await CancelUpcomingSessionsOfClassAsync(cls.Id, actorId, ct)
+            : 0;
+
         var loaded   = await classRepo.GetByIdWithDetailsAsync(cls.Id, ct) ?? cls;
         var response = await ToResponseAsync(loaded, ct);
         response.RoomMove = roomMove;
+        response.CancelledSessions = cancelledSessions;
         return ServiceResult<ClassResponse>.Success(response);
+    }
+
+    /// <summary>Tạm dừng lớp kèm huỷ các buổi chưa diễn ra: mỗi buổi huỷ như huỷ thường (hoàn lượt, báo hội viên).</summary>
+    private async Task<int> CancelUpcomingSessionsOfClassAsync(int classId, long actorId, CancellationToken ct)
+    {
+        var count = 0;
+        foreach (var s in await sessionRepo.GetUpcomingScheduledByClassAsync(classId, DateTimeOffset.UtcNow, ct))
+        {
+            var r = await CancelSessionCoreAsync(s.Id, actorId, "Lớp học tạm dừng.", coachAbsent: false, ct);
+            if (r.IsSuccess) count++;
+        }
+        return count;
     }
 
     public async Task<ServiceResult<RoomMoveResponse>> PreviewRoomMoveAsync(
@@ -448,7 +470,7 @@ public sealed class ClassService(
     }
 
     public async Task<ServiceResult> DeactivateClassAsync(
-        int classId, long actorId, CancellationToken ct = default)
+        int classId, long actorId, CancellationToken ct = default, bool cancelUpcomingSessions = false)
     {
         var cls = await classRepo.GetByIdWithDetailsAsync(classId, ct);
         if (cls is null)
@@ -470,6 +492,9 @@ public sealed class ClassService(
             oldValues:  JsonSerializer.Serialize(new { Status = ClassStatus.Active }),
             newValues:  JsonSerializer.Serialize(new { Status = ClassStatus.Inactive }),
             ct:         ct);
+
+        if (cancelUpcomingSessions)
+            await CancelUpcomingSessionsOfClassAsync(cls.Id, actorId, ct);
 
         return ServiceResult.Success();
     }

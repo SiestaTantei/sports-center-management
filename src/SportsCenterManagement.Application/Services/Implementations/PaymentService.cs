@@ -246,6 +246,7 @@ public sealed class PaymentService(
             CreatedAt            = now,
             UpdatedAt            = now,
         };
+        SubscriptionQueue.SnapshotTerms(sub, plan, plan.Price);   // chốt điều kiện gói lúc tạo đơn
         await subRepo.AddAsync(sub, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -387,12 +388,13 @@ public sealed class PaymentService(
     private async Task ApplyUpgradeAsync(Subscription sub, MembershipPlan plan, CancellationToken ct)
     {
         var today = VietnamClock.Today;
+        if (sub.PlanPrice is null) SubscriptionQueue.SnapshotTerms(sub, plan, plan.Price);   // đơn cũ chưa chốt điều kiện
+        var (_, maxClasses, durationDays) = SubscriptionQueue.Terms(sub, plan);
         sub.StartDate        = today;
-        sub.EndDate          = today.AddDays(plan.DurationDays - 1);
-        sub.RemainingClasses = plan.MaxClasses;
+        sub.EndDate          = today.AddDays(durationDays - 1);
+        sub.RemainingClasses = maxClasses;
         sub.Status           = SubscriptionStatus.Active;
         sub.UpdatedAt        = DateTimeOffset.UtcNow;
-        SubscriptionQueue.SnapshotTerms(sub, plan, plan.Price);
 
         if (sub.SourceSubscriptionId is { } oldId)
         {
@@ -496,6 +498,10 @@ public sealed class PaymentService(
             memberId = request.MemberId!.Value;
         }
 
+        // Đơn có thể đang có mã QR online: hỏi cổng trước, khách đã chuyển khoản thì ghi nhận khoản đó
+        // (đơn thành PAID ⇒ bước dưới báo trạng thái), tránh thu thêm tiền mặt lần nữa.
+        await SyncPendingWithGatewayAsync(memberId, force: true, ct);
+
         await using var tx = await unitOfWork.BeginTransactionAsync(ct);
 
         var member = await userRepo.GetByIdForUpdateAsync(memberId, ct);
@@ -523,7 +529,7 @@ public sealed class PaymentService(
                         $"Đơn đăng ký đang ở trạng thái {sub.Status}, không thể thu tiền.");
 
                 var subPlan = (await planRepo.GetByIdAsync(sub.PlanId, ct))!;
-                payment = await AddPaymentAsync(sub, subPlan.Price, request.PaymentMethod, null, ct);
+                payment = await AddPaymentAsync(sub, SubscriptionQueue.Terms(sub, subPlan).Price, request.PaymentMethod, null, ct);
             }
         }
         else
@@ -551,12 +557,23 @@ public sealed class PaymentService(
 
         payment.Note = request.Note ?? $"Thu tại quầy ({request.PaymentMethod}).";
 
+        // Đơn online (có link QR) được thu tại quầy ⇒ phải khoá link, nếu không khách vẫn chuyển khoản được lần nữa.
+        var openLink = payment.PaymentMethod == PaymentMethod.OnlineGateway
+                       && request.PaymentMethod != PaymentMethod.OnlineGateway
+            ? payment.GatewayRef : null;
+
         var confirm = await ConfirmPaidAsync(payment, request.PaymentMethod, request.GatewayRef,
             recordedBy, "COUNTER_PAYMENT_CONFIRMED", ct);
         if (!confirm.IsSuccess)
             return Fail<CounterPaymentResponse>(confirm.ErrorCode!, confirm.ErrorMessage!);
 
         await tx.CommitAsync(ct);
+
+        if (openLink is not null)
+        {
+            try { await gateway.CancelAsync(openLink, "Đã thu tiền tại quầy.", ct); }
+            catch (Exception) { /* khách vẫn chuyển vào link cũ ⇒ webhook báo Quản lý xử lý hoàn tiền */ }
+        }
 
         var saved = (await paymentRepo.GetByIdWithDetailsAsync(payment.Id, ct))!;
         return ServiceResult<CounterPaymentResponse>.Success(new CounterPaymentResponse
@@ -954,11 +971,26 @@ public sealed class PaymentService(
         // Link phải do CHÍNH database này tạo: payments.gateway_ref đã lưu đúng orderCode này.
         // Dùng chung 1 kênh payOS nhưng khác database (máy khác / Docker riêng) thì cùng Id payment
         // có thể là đơn khác hẳn ⇒ bỏ qua, không kích hoạt nhầm và không ghi gì vào DB này.
-        if (found is null || found.PaymentMethod != PaymentMethod.OnlineGateway || found.GatewayRef != gatewayRef)
+        if (found is null || found.GatewayRef != gatewayRef)
             return ServiceResult<bool>.Success(false);
 
         var amount    = data.TryGetProperty("amount", out var a) && a.TryGetDecimal(out var v) ? v : 0m;
         var reference = Str(data, "reference");
+
+        // Đơn của DB này nhưng đã thu bằng hình thức khác (tiền mặt / chuyển khoản tại quầy) mà khách vẫn
+        // chuyển khoản vào mã QR cũ ⇒ khách trả 2 lần: không kích hoạt gì thêm, báo Quản lý hoàn lại khoản thừa.
+        if (found.PaymentMethod != PaymentMethod.OnlineGateway)
+        {
+            if ((await paymentEventRepo.GetByPaymentIdAsync(found.Id, ct)).Any(e => e.Action == "PAID_NOT_APPLIED"
+                    && e.Note != null && reference != null && e.Note.Contains(reference)))
+                return ServiceResult<bool>.Success(false);   // payOS gửi lặp webhook ⇒ chỉ báo 1 lần
+            const string reason = "Đơn đã được thu tại quầy trước đó, khách lại chuyển khoản vào mã QR cũ (trả 2 lần).";
+            await auditLogRepo.LogAsync(null, "PAYOS_PAID_NOT_APPLIED", nameof(Payment), found.Id.ToString(),
+                newValues: JsonSerializer.Serialize(new { orderCode, amount, expected = found.Amount, reference, reason }),
+                ct: ct);
+            await AlertPaidNotAppliedAsync(found.Id, amount, reference, reason, ct);
+            return ServiceResult<bool>.Success(false);
+        }
 
         ServiceResult<PaymentResponse>? result = null;
         if (amount >= found.Amount)
@@ -1233,21 +1265,24 @@ public sealed class PaymentService(
         }
         else
         {
+            // Điều kiện gói đã chốt lúc tạo đơn (đơn cũ chưa chốt ⇒ theo gói hiện tại).
+            if (sub.PlanPrice is null) SubscriptionQueue.SnapshotTerms(sub, plan, payment.Amount);
+            var (_, maxClasses, durationDays) = SubscriptionQueue.Terms(sub, plan);
             // Tính ngày TẠI THỜI ĐIỂM THANH TOÁN: gia hạn sớm thì nối tiếp gói đang chạy, không mất ngày.
-            var (periodStart, periodEnd, sourceId) = await CalculatePeriodAsync(payment.MemberId, plan, sub.Id, ct);
+            var (periodStart, periodEnd, sourceId) = await CalculatePeriodAsync(payment.MemberId, durationDays, sub.Id, ct);
             sub.StartDate            = periodStart;
             sub.EndDate              = periodEnd;
             sub.SourceSubscriptionId = sub.SourceSubscriptionId ?? sourceId;
             sub.PurchaseType         = sourceId is null ? SubscriptionPurchaseType.New : SubscriptionPurchaseType.Renew;
-            sub.RemainingClasses     = plan.MaxClasses;
+            sub.RemainingClasses     = maxClasses;
             sub.Status               = SubscriptionStatus.Active;
             sub.UpdatedAt            = now;
         }
         var start = sub.StartDate;
         var end   = sub.EndDate;
         // Nâng cấp: hoá đơn ghi giá gói đầy đủ và phần trừ từ gói cũ là chiết khấu.
-        var listPrice = isUpgrade ? Math.Max(plan.Price, payment.Amount) : payment.Amount;
-        SubscriptionQueue.SnapshotTerms(sub, plan, listPrice);
+        var listPrice = isUpgrade ? Math.Max(sub.PlanPrice ?? plan.Price, payment.Amount) : payment.Amount;
+        sub.PlanPrice = listPrice;
 
         payment.Status        = PaymentStatus.Paid;
         payment.PaymentMethod = paymentMethod;
@@ -1276,8 +1311,8 @@ public sealed class PaymentService(
                 {
                     PlanCode     = plan.Code,
                     PlanName     = plan.Name,
-                    DurationDays = plan.DurationDays,
-                    MaxClasses   = plan.MaxClasses,
+                    DurationDays = sub.PlanDurationDays ?? plan.DurationDays,
+                    MaxClasses   = sub.PlanPrice is null ? plan.MaxClasses : sub.PlanMaxClasses,
                     StartDate    = start,
                     EndDate      = end,
                     UnitPrice    = listPrice,
@@ -1409,6 +1444,9 @@ public sealed class PaymentService(
             CreatedAt            = now,
             UpdatedAt            = now,
         };
+        // Chốt giá / số buổi / số ngày ngay lúc tạo đơn: Quản lý sửa gói trong lúc đơn chờ thanh toán
+        // thì khách vẫn nhận đúng điều kiện ứng với số tiền đã báo.
+        SubscriptionQueue.SnapshotTerms(sub, plan, plan.Price);
         await subRepo.AddAsync(sub, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -1446,13 +1484,17 @@ public sealed class PaymentService(
     /// Còn gói ACTIVE ⇒ bắt đầu ngay sau ngày hết hạn của gói xa nhất; không ⇒ bắt đầu hôm nay.
     /// end = start + duration − 1 (gói 30 ngày từ 01/12 kết thúc 30/12, khớp seed.sql).
     /// </summary>
+    private Task<(DateOnly Start, DateOnly End, long? SourceId)> CalculatePeriodAsync(
+        long memberId, MembershipPlan plan, long? excludeSubscriptionId, CancellationToken ct) =>
+        CalculatePeriodAsync(memberId, plan.DurationDays, excludeSubscriptionId, ct);
+
     private async Task<(DateOnly Start, DateOnly End, long? SourceId)> CalculatePeriodAsync(
-        long memberId, MembershipPlan plan, long? excludeSubscriptionId, CancellationToken ct)
+        long memberId, int durationDays, long? excludeSubscriptionId, CancellationToken ct)
     {
         var today  = VietnamClock.Today;
         var latest = await subRepo.GetLatestActiveAsync(memberId, today, excludeSubscriptionId, ct);
         var start  = latest is null ? today : latest.EndDate.AddDays(1);
-        return (start, start.AddDays(plan.DurationDays - 1), latest?.Id);
+        return (start, start.AddDays(durationDays - 1), latest?.Id);
     }
 
     private async Task<ServiceResult<CheckoutResponse>> BuildCheckoutAsync(

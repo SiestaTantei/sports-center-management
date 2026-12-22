@@ -71,6 +71,11 @@ public sealed class BookingService(
         if (now >= session.StartTime)
             return Fail(ErrorCodes.SessionStarted, "Buổi học đã bắt đầu, không thể đặt chỗ nữa.");
 
+        // Lớp đang tạm dừng: các buổi đã xếp (nếu chưa huỷ) vẫn diễn ra cho người đã đặt, nhưng không nhận thêm.
+        var classStatus = (await sessionRepo.GetByIdWithDetailsAsync(session.Id, ct))?.Class?.Status;
+        if (classStatus is not null && classStatus != ClassStatus.Active)
+            return Fail(ErrorCodes.SessionInvalidStatus, "Lớp học này đang tạm dừng, không nhận đặt chỗ mới.");
+
         // 3. Chặn đặt trùng & trùng giờ
         if (await bookingRepo.GetActiveBookingAsync(session.Id, memberId, ct) is not null)
             return Fail(ErrorCodes.AlreadyBooked, "Hội viên đã đặt chỗ buổi học này rồi.");

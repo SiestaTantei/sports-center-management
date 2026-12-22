@@ -19,6 +19,12 @@ public sealed class UpdateClassRequest
     /// </summary>
     public DateOnly? MoveSessionsFrom { get; init; }
 
+    /// <summary>
+    /// Khi chuyển lớp sang tạm dừng: huỷ luôn các buổi chưa diễn ra (hoàn lượt, báo hội viên).
+    /// Không huỷ ⇒ các buổi đã xếp vẫn diễn ra nhưng không nhận đặt chỗ mới.
+    /// </summary>
+    public bool CancelUpcomingSessions { get; init; }
+
     [MaxLength(150, ErrorMessage = "Tên lớp học tối đa 150 ký tự.")]
     public string? Name { get; init; }
 
