@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Copy, ExternalLink, Info, QrCode, RotateCcw, XCircle } from 'lucide-react';
-import { membershipApi, paymentsApi } from '../../api/endpoints';
+import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Copy, ExternalLink, Info, LifeBuoy, QrCode, RotateCcw, XCircle } from 'lucide-react';
+import { membershipApi, paymentsApi, supportApi } from '../../api/endpoints';
 import { ApiError, errorMessage } from '../../api/client';
 import type { Checkout, MemberPackageSummary, PackageState, Plan } from '../../api/types';
 import { dmy, parseBenefits, parseDateOnly, startOfDay, vnd } from '../../lib/format';
 import { invoicePath } from '../../lib/paths';
-import { ErrorBox, Skeleton, Spinner, useCopy, useCountdown, useToast } from '../../components/ui';
+import { Dialog, ErrorBox, Skeleton, Spinner, useCopy, useCountdown, useToast } from '../../components/ui';
 import { PageHeader, SectionHead, Stepper } from '../../components/kit';
 
 type Step = 'select' | 'pay' | 'paid' | 'failed';
@@ -46,6 +46,7 @@ export default function MemberPlans() {
   const summary = useQuery({ queryKey: ['my-package-summary'], queryFn: membershipApi.myPackageSummary });
   // Danh sách đơn của tôi: backend hỏi cổng (payOS) các đơn đang chờ trước khi trả ⇒ đơn đã chuyển tiền không còn hiện "chờ".
   const mine = useQuery({ queryKey: ['my-payments'], queryFn: () => paymentsApi.mine(1, 5) });
+  const latestPaidPaymentId = mine.data?.items.find((p) => p.status === 'PAID')?.paymentId;
 
   const [planId, setPlanId] = useState<number>();
   const [checkout, setCheckout] = useState<Checkout>();
@@ -175,6 +176,9 @@ export default function MemberPlans() {
       )}
 
       {summary.data && hasPackages && <PackageOverview s={summary.data} />}
+      {summary.data && hasPackages && (
+        <SupportRequestCard summary={summary.data} latestPaidPaymentId={latestPaidPaymentId} />
+      )}
 
       <div className="split plans-split">
         <section className="main" aria-labelledby="ds-goi">
@@ -369,6 +373,84 @@ function PackageOverview({ s }: { s: MemberPackageSummary }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/**
+ * Hội viên gửi yêu cầu bảo lưu / huỷ gói / hoàn tiền — tạo SupportRequest để lễ tân/quản lý xử lý
+ * (không tự thay đổi quyền lợi, tránh lạm dụng hoàn tiền).
+ */
+const REQUEST_COPY = {
+  FREEZE: { label: 'Bảo lưu gói', category: 'MEMBERSHIP' as const, hint: 'Tạm dừng gói (tối đa 60 ngày/gói) khi chấn thương, du lịch…' },
+  CANCEL: { label: 'Huỷ gói', category: 'MEMBERSHIP' as const, hint: 'Yêu cầu huỷ gói còn hiệu lực. Gói sẽ ngừng sử dụng sau khi được duyệt.' },
+  REFUND: { label: 'Yêu cầu hoàn tiền', category: 'PAYMENT' as const, hint: 'Gửi yêu cầu hoàn tiền giao dịch đã thanh toán gần nhất để quản lý xem xét.' },
+};
+type RequestAction = keyof typeof REQUEST_COPY;
+
+function SupportRequestCard({ summary, latestPaidPaymentId }: { summary: MemberPackageSummary; latestPaidPaymentId?: number }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [action, setAction] = useState<RequestAction>('FREEZE');
+  const [reason, setReason] = useState('');
+  const inUse = summary.packages.find((p) => p.state === 'IN_USE')?.subscription;
+
+  const m = useMutation({
+    mutationFn: () => {
+      if (!inUse) throw new Error('Bạn chưa có gói đang dùng để gửi yêu cầu này.');
+      if (action === 'REFUND' && !latestPaidPaymentId) throw new Error('Chưa tìm thấy giao dịch đã thanh toán để yêu cầu hoàn tiền.');
+      const copy = REQUEST_COPY[action];
+      return supportApi.createMine({
+        category: copy.category,
+        priority: 'NORMAL',
+        subject: `${copy.label}: gói ${inUse.planName}`,
+        description: reason.trim() || copy.hint,
+        subscriptionId: inUse.subscriptionId,
+        paymentId: action === 'REFUND' ? latestPaidPaymentId : undefined,
+      });
+    },
+    onSuccess: (t) => {
+      toast(`Đã gửi yêu cầu ${t.ticketCode}. Lễ tân sẽ xử lý và phản hồi cho bạn.`);
+      setOpen(false);
+      setReason('');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+
+  const pick = (a: RequestAction) => { setAction(a); setOpen(true); };
+
+  return (
+    <section className="card stack" aria-labelledby="yeu-cau-ho-tro" style={{ ['--gap' as string]: '10px' }}>
+      <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <h2 id="yeu-cau-ho-tro" className="card-title" style={{ margin: 0 }}>
+          <LifeBuoy size={17} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />Cần hỗ trợ về gói tập?
+        </h2>
+        <span className="small muted">Gửi yêu cầu — lễ tân/quản lý sẽ xử lý, không đổi quyền lợi ngay.</span>
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-sm btn-outline" disabled={!inUse} onClick={() => pick('FREEZE')}>Yêu cầu bảo lưu</button>
+        <button type="button" className="btn btn-sm btn-outline" disabled={!inUse} onClick={() => pick('CANCEL')}>Yêu cầu huỷ gói</button>
+        <button type="button" className="btn btn-sm btn-outline" disabled={!latestPaidPaymentId} onClick={() => pick('REFUND')}>Yêu cầu hoàn tiền</button>
+      </div>
+
+      <Dialog open={open} onClose={() => setOpen(false)} title={REQUEST_COPY[action].label}
+        actions={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Đóng</button>
+            <button type="button" className="btn btn-primary" disabled={m.isPending} onClick={() => m.mutate()}>
+              {m.isPending && <Spinner />} Gửi yêu cầu
+            </button>
+          </>
+        }>
+        <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+          <p className="small muted" style={{ margin: 0 }}>{REQUEST_COPY[action].hint}</p>
+          {inUse && <p className="small" style={{ margin: 0 }}>Gói: <strong>{inUse.planName}</strong> ({dmy(inUse.startDate)} – {dmy(inUse.endDate)})</p>}
+          <label className="label" htmlFor="support-reason">Lý do / ghi chú (tuỳ chọn)</label>
+          <textarea id="support-reason" className="input" rows={3} maxLength={1000}
+            placeholder="Ví dụ: bị chấn thương cần bảo lưu 2 tuần…"
+            value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+      </Dialog>
     </section>
   );
 }

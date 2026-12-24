@@ -37,5 +37,8 @@ public interface ISubscriptionRepository : IBaseRepository<Subscription>
 
     /// <summary>Gói ACTIVE đã qua end_date (&lt; <paramref name="today"/>) mà còn buổi chưa dùng — để chuyển buổi dư trước khi EXPIRED.</summary>
     Task<IReadOnlyList<Subscription>> GetEndedWithRemainingClassesAsync(DateOnly today, CancellationToken ct = default);
+
+    /// <summary>Gói ACTIVE đã qua end_date (&lt; <paramref name="today"/>) — để báo hội viên trước khi chuyển EXPIRED.</summary>
+    Task<IReadOnlyList<Subscription>> GetEndedActiveAsync(DateOnly today, CancellationToken ct = default);
     Task<IReadOnlyList<Subscription>> GetActiveEndingOnAsync(DateOnly endDate, CancellationToken ct = default);
 }

@@ -7,6 +7,10 @@ public class SupportRequest
     public long MemberId { get; set; }
     public long CreatedBy { get; set; }
     public long? AssignedTo { get; set; }
+    /// <summary>Gói tập liên quan (yêu cầu bảo lưu/huỷ/hoàn tiền…).</summary>
+    public long? SubscriptionId { get; set; }
+    /// <summary>Giao dịch liên quan (yêu cầu hoàn tiền…).</summary>
+    public long? PaymentId { get; set; }
     public string Category { get; set; } = "OTHER";
     public string Priority { get; set; } = "NORMAL";
     public string Subject { get; set; } = default!;

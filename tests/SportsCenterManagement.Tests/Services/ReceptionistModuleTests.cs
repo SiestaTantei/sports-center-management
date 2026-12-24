@@ -258,7 +258,7 @@ public sealed class ReceptionistModuleTests
     [Fact]
     public async Task SupportRequestService_WhenResolvingWithoutNote_ReturnsValidationError()
     {
-        var sut    = new SupportRequestService(_supportRepo, _userRepo, _auditRepo);
+        var sut    = new SupportRequestService(_supportRepo, _userRepo, _subRepo, _paymentRepo, _auditRepo);
         var ticket = new SupportRequest
         {
             Id          = 1,

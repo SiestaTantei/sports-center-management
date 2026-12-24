@@ -259,22 +259,33 @@ public sealed class PaymentService(
         }
         else
         {
-            await ApplyUpgradeAsync(sub, plan, ct);
-            await unitOfWork.SaveChangesAsync(ct);
+            // Giá trị gói cũ bù đủ ⇒ không phát sinh thanh toán, nhưng vẫn tạo payment 0đ + hoá đơn
+            // để có chứng từ tài chính và lịch sử giao dịch đầy đủ cho hội viên.
+            payment = await AddPaymentAsync(sub, 0m, PaymentMethod.Cash,
+                $"Nâng cấp {quote.CurrentPlan.Name} → {plan.Name}: giá trị gói cũ bù đủ, không phát sinh thanh toán.", ct);
+            var confirmed = await ConfirmPaidAsync(payment, PaymentMethod.Cash, gatewayRef: null, recordedBy: actorId,
+                auditAction: "UPGRADE_SUBSCRIPTION", ct);
+            if (!confirmed.IsSuccess)
+                return Fail<UpgradeSubscriptionResult>(confirmed.ErrorCode!, confirmed.ErrorMessage!);
         }
 
-        await auditLogRepo.LogAsync(actorId, payment is null ? "UPGRADE_SUBSCRIPTION" : "UPGRADE_ORDER_CREATED",
-            nameof(Subscription), sub.Id.ToString(),
-            oldValues: JsonSerializer.Serialize(new { OldSubscriptionId = quote.Current.Id, OldPlanId = quote.Current.PlanId, quote.Current.RemainingClasses }),
-            newValues: JsonSerializer.Serialize(new
-            {
-                sub.Id, sub.PlanId, sub.Status, Credit = quote.Credit, AmountDue = quote.AmountDue,
-                payment?.PaymentCode,
-            }),
-            ct: ct);
+        // Nâng cấp có thu tiền ⇒ ghi audit tạo đơn (đơn 0đ đã có audit khi xác nhận thanh toán).
+        if (quote.AmountDue > 0m)
+        {
+            await auditLogRepo.LogAsync(actorId, "UPGRADE_ORDER_CREATED",
+                nameof(Subscription), sub.Id.ToString(),
+                oldValues: JsonSerializer.Serialize(new { OldSubscriptionId = quote.Current.Id, OldPlanId = quote.Current.PlanId, quote.Current.RemainingClasses }),
+                newValues: JsonSerializer.Serialize(new
+                {
+                    sub.Id, sub.PlanId, sub.Status, Credit = quote.Credit, AmountDue = quote.AmountDue,
+                    payment?.PaymentCode,
+                }),
+                ct: ct);
+        }
 
         await tx.CommitAsync(ct);
-        return await BuildUpgradeResultAsync(quote, plan, sub, payment, buildCheckout, isExisting: false, ct);
+        return await BuildUpgradeResultAsync(quote, plan, sub,
+            quote.AmountDue > 0m ? payment : null, buildCheckout, isExisting: false, ct);
     }
 
     private async Task<ServiceResult<CheckoutResponse>> CheckoutUpgradeAsync(long memberId, int planId, CancellationToken ct)
@@ -376,6 +387,13 @@ public sealed class PaymentService(
                 $"Chỉ nâng cấp lên gói giá cao hơn gói {currentPlan.Name}. Gói thấp hơn được xếp nối tiếp (gia hạn) sau gói hiện tại.");
 
         var bookedAhead = (await bookingRepo.GetUpcomingBookedBySubscriptionAsync(current.Id, DateTimeOffset.UtcNow, ct)).Count;
+
+        // Các buổi đã đặt trước được chuyển sang gói mới ⇒ không thể nhiều hơn tổng số buổi của gói mới.
+        if (newPlan.MaxClasses is { } newMax && bookedAhead > newMax)
+            return (null, ErrorCodes.SubscriptionUpgradeIneligible,
+                $"Bạn đang có {bookedAhead} buổi đã đặt trước, nhiều hơn {newMax} buổi của gói {newPlan.Name}. "
+                + "Hãy huỷ bớt buổi đã đặt trước khi nâng cấp.");
+
         var credit = SubscriptionQueue.UpgradeCredit(current, currentPlan, today, bookedAhead);
         var due    = Math.Max(0m, newPlan.Price - credit);
         return (new UpgradeQuoteData(current, currentPlan, credit, due, today, today.AddDays(newPlan.DurationDays - 1), subs), null, null);
@@ -400,11 +418,27 @@ public sealed class PaymentService(
         {
             // Buổi đã đặt (chưa học) trên gói cũ chuyển sang gói mới — nếu không, huỷ các buổi này sẽ trả lượt
             // về gói cũ đã huỷ và hội viên mất lượt. Mỗi buổi chuyển sang trừ 1 lượt của gói mới.
+            // Chặn biên: nếu (do đặt thêm trong lúc chờ thanh toán) số buổi vượt quá gói mới thì huỷ phần vượt.
             var moved = 0;
+            var cap   = sub.RemainingClasses;   // null = gói không giới hạn buổi
             foreach (var b in await bookingRepo.GetUpcomingBookedBySubscriptionAsync(oldId, sub.UpdatedAt, ct))
             {
-                b.SubscriptionId = sub.Id;
-                moved++;
+                if (cap is null || moved < cap.Value)
+                {
+                    b.SubscriptionId = sub.Id;
+                    moved++;
+                    continue;
+                }
+
+                var session = await sessionRepo.GetByIdForUpdateAsync(b.SessionId, ct);
+                b.Status       = BookingStatus.Cancelled;
+                b.CancelledAt  = sub.UpdatedAt;
+                b.CancelReason = "Vượt số buổi của gói mới khi nâng cấp.";
+                if (session is not null)
+                {
+                    session.EnrolledCount = Math.Max(0, session.EnrolledCount - 1);
+                    session.UpdatedAt     = sub.UpdatedAt;
+                }
             }
             if (sub.RemainingClasses.HasValue)
                 sub.RemainingClasses = Math.Max(0, sub.RemainingClasses.Value - moved);
@@ -795,12 +829,25 @@ public sealed class PaymentService(
         var today  = VietnamClock.Today;
         var reason = request.Reason.Trim();
 
-        // 1. Huỷ các buổi đã đặt chưa diễn ra của gói (gói bị huỷ nên không hoàn lượt)
+        // 1. Huỷ các buổi đã đặt chưa diễn ra của gói (gói bị huỷ nên không hoàn lượt).
+        //    Riêng đơn NÂNG CẤP bị hoàn: buổi đặt TRƯỚC lúc nâng cấp vốn thuộc gói cũ ⇒ chuyển trả về gói cũ
+        //    (gói cũ được khôi phục với đúng trạng thái cũ), không huỷ oan.
+        var restoreId     = plan.Restore?.Id;
+        var restoreMoment = plan.Restore?.UpdatedAt;
+        var willRestore   = plan.Restore is not null && IsLive(plan.Sub);
+        var movedBack     = 0;
         var cancelledBookings = new List<ClassBooking>();
         foreach (var candidate in plan.Bookings)
         {
             var booking = await bookingRepo.GetByIdForUpdateAsync(candidate.Id, ct);
             if (booking is null || booking.Status != BookingStatus.Booked) continue;
+
+            if (willRestore && restoreId is { } rid && restoreMoment is { } moment && booking.BookedAt < moment)
+            {
+                booking.SubscriptionId = rid;
+                movedBack++;
+                continue;
+            }
 
             var session = await sessionRepo.GetByIdForUpdateAsync(booking.SessionId, ct);
             if (session is null || session.StartTime <= now) continue;
@@ -851,6 +898,8 @@ public sealed class PaymentService(
         var message = $"Giao dịch {payment.PaymentCode} ({payment.Amount.ToString("N0", ViCulture)}đ) đã được hoàn tiền. Gói {planName} đã bị huỷ.";
         if (cancelledBookings.Count > 0)
             message += $"\n{cancelledBookings.Count} buổi học đã đặt của gói này đã được huỷ.";
+        if (movedBack > 0)
+            message += $"\n{movedBack} buổi học đã đặt trước đó được chuyển lại về gói cũ.";
         if (restored is not null)
             message += $"\nGói {restored.Plan?.Name ?? "trước đó"} của bạn đã được khôi phục"
                 + (restored.RemainingClasses is { } left ? $" (còn {left} buổi)" : "") + ".";
@@ -1157,7 +1206,36 @@ public sealed class PaymentService(
     {
         // Chuyển buổi dư sang gói sau TRƯỚC khi đánh dấu EXPIRED.
         await CarryOverLeftoverClassesAsync(ct);
-        return await subRepo.ExpireEndedAsync(VietnamClock.Today, ct);
+
+        var today = VietnamClock.Today;
+        await using var tx = await unitOfWork.BeginTransactionAsync(ct);
+
+        // Lấy danh sách trước, đổi trạng thái rồi mới báo — gói đã EXPIRED sẽ không bị báo lặp ở vòng sau.
+        var ending  = await subRepo.GetEndedActiveAsync(today, ct);
+        var expired = await subRepo.ExpireEndedAsync(today, ct);
+
+        if (ending.Count > 0)
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var sub in ending)
+            {
+                await notificationRepo.AddAsync(new Notification
+                {
+                    UserId     = sub.MemberId,
+                    Title      = "Gói tập đã hết hạn",
+                    Message    = $"Gói {sub.Plan?.Name ?? "tập"} của bạn đã hết hạn ngày {sub.EndDate:dd/MM/yyyy}. "
+                               + "Gia hạn để tiếp tục đặt lớp và sử dụng dịch vụ.",
+                    Type       = NotificationType.General,
+                    RelatedUrl = "/app/plans",
+                    IsRead     = false,
+                    CreatedAt  = now,
+                }, ct);
+            }
+            await notificationRepo.SaveChangesAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return expired;
     }
 
     /// <summary>

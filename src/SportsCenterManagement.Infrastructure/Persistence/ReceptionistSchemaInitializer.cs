@@ -72,6 +72,8 @@ public static class ReceptionistSchemaInitializer
             member_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
             created_by          BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
             assigned_to         BIGINT REFERENCES users(id) ON DELETE SET NULL,
+            subscription_id     BIGINT REFERENCES subscriptions(id) ON DELETE SET NULL,
+            payment_id          BIGINT REFERENCES payments(id) ON DELETE SET NULL,
             category            VARCHAR(30) NOT NULL DEFAULT 'OTHER'
                                 CHECK (category IN ('MEMBERSHIP', 'BOOKING', 'PAYMENT', 'FACILITY', 'COACH', 'OTHER')),
             priority            VARCHAR(15) NOT NULL DEFAULT 'NORMAL'
@@ -87,6 +89,9 @@ public static class ReceptionistSchemaInitializer
         );
         CREATE INDEX IF NOT EXISTS idx_support_requests_status_priority ON support_requests (status, priority, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_support_requests_member ON support_requests (member_id, created_at DESC);
+        ALTER TABLE support_requests
+            ADD COLUMN IF NOT EXISTS subscription_id BIGINT REFERENCES subscriptions(id) ON DELETE SET NULL,
+            ADD COLUMN IF NOT EXISTS payment_id      BIGINT REFERENCES payments(id) ON DELETE SET NULL;
 
         -- Hành trình/timeline của đơn thanh toán (tạo đơn → thanh toán → hoàn/huỷ…).
         -- Dùng cho tra cứu lịch sử theo mã giao dịch (/payments/by-code/PAY-.../timeline).

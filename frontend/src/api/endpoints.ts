@@ -306,6 +306,11 @@ export const supportApi = {
     api<SupportTicket>('/support-requests', { method: 'POST', body }),
   updateStatus: (id: number, body: { status: SupportStatus; resolutionNote?: string }) =>
     api<SupportTicket>(`/support-requests/${id}/status`, { method: 'PATCH', body }),
+  /** Hội viên tự gửi yêu cầu (bảo lưu / huỷ gói / hoàn tiền). */
+  createMine: (body: { category: SupportCategory; subject: string; description: string; priority?: SupportPriority; subscriptionId?: number; paymentId?: number }) =>
+    api<SupportTicket>('/support-requests/my', { method: 'POST', body: { memberId: 0, priority: 'NORMAL', ...body } }),
+  mine: (q: { status?: SupportStatus | ''; page?: number; pageSize?: number } = {}) =>
+    api<Paged<SupportTicket>>('/support-requests/my', { query: { page: 1, pageSize: 20, ...q } }),
 };
 
 export const reportsApi = {

@@ -95,6 +95,14 @@ public sealed class SubscriptionRepository(SportsCenterDbContext db, RealtimeCha
             .OrderBy(s => s.MemberId).ThenBy(s => s.EndDate)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Subscription>> GetEndedActiveAsync(
+        DateOnly today, CancellationToken ct = default) =>
+        await Set
+            .Include(s => s.Plan)
+            .Where(s => s.Status == SubscriptionStatus.Active && s.EndDate < today)
+            .OrderBy(s => s.MemberId).ThenBy(s => s.EndDate)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<long>> GetFrozenDueIdsAsync(DateOnly today, CancellationToken ct = default) =>
         await Set.AsNoTracking()
             .Where(s => s.Status == SubscriptionStatus.Frozen && s.FrozenUntil != null && s.FrozenUntil <= today)

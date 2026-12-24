@@ -938,6 +938,8 @@ export interface SupportTicket {
   createdByName: string;
   assignedTo?: number | null;
   assignedToName?: string | null;
+  subscriptionId?: number | null;
+  paymentId?: number | null;
   category: SupportCategory;
   priority: SupportPriority;
   subject: string;

@@ -11,6 +11,8 @@ namespace SportsCenterManagement.Application.Services.Implementations;
 public sealed class SupportRequestService(
     ISupportRequestRepository supportRepo,
     IUserRepository           userRepo,
+    ISubscriptionRepository   subRepo,
+    IPaymentRepository        paymentRepo,
     IAuditLogRepository       auditLogRepo) : ISupportRequestService
 {
     public async Task<ServiceResult<PagedResult<SupportRequestResponse>>> GetPagedAsync(
@@ -53,12 +55,17 @@ public sealed class SupportRequestService(
         var now = DateTimeOffset.UtcNow;
         var ticketCode = $"SR-{VietnamClock.Now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 9999)}";
 
+        var linkCheck = await ValidateLinksAsync(request.MemberId, request.SubscriptionId, request.PaymentId, ct);
+        if (linkCheck is not null) return linkCheck;
+
         var ticket = new SupportRequest
         {
             TicketCode  = ticketCode,
             MemberId    = request.MemberId,
             CreatedBy   = staffId,
             AssignedTo  = request.AssignedTo ?? staffId,
+            SubscriptionId = request.SubscriptionId,
+            PaymentId      = request.PaymentId,
             Category    = request.Category.Trim().ToUpperInvariant(),
             Priority    = request.Priority.Trim().ToUpperInvariant(),
             Subject     = request.Subject.Trim(),
@@ -89,6 +96,96 @@ public sealed class SupportRequestService(
 
         var loaded = await supportRepo.GetByIdWithDetailsAsync(ticket.Id, ct);
         return ServiceResult<SupportRequestResponse>.Success(MapToResponse(loaded!));
+    }
+
+    public async Task<ServiceResult<PagedResult<SupportRequestResponse>>> GetMineAsync(
+        long memberId, SupportRequestFilterQuery query, CancellationToken ct = default)
+    {
+        var (items, total) = await supportRepo.GetPagedAsync(
+            query.Status, query.Priority, query.Category, memberId, query.Keyword,
+            query.Page, query.PageSize, ct);
+
+        var mapped = items.Select(MapToResponse).ToList();
+        return ServiceResult<PagedResult<SupportRequestResponse>>.Success(
+            PagedResult<SupportRequestResponse>.From(mapped, total, query.Page, query.PageSize));
+    }
+
+    /// <summary>
+    /// Hội viên tự gửi yêu cầu (bảo lưu / huỷ gói / hoàn tiền…): MemberId luôn là chính họ,
+    /// gói/giao dịch đính kèm phải thuộc về họ.
+    /// </summary>
+    public async Task<ServiceResult<SupportRequestResponse>> CreateByMemberAsync(
+        long memberId, CreateSupportRequestDto request, CancellationToken ct = default)
+    {
+        var member = await userRepo.GetByIdWithProfileAsync(memberId, ct);
+        if (member is null || member.Role?.Code != RoleCodes.Member)
+            return ServiceResult<SupportRequestResponse>.Failure(
+                ErrorCodes.UserNotFound, "Không tìm thấy hội viên.");
+
+        var linkCheck = await ValidateLinksAsync(memberId, request.SubscriptionId, request.PaymentId, ct);
+        if (linkCheck is not null) return linkCheck;
+
+        var now = DateTimeOffset.UtcNow;
+        var ticket = new SupportRequest
+        {
+            TicketCode     = $"SR-{VietnamClock.Now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 9999)}",
+            MemberId       = memberId,
+            CreatedBy      = memberId,
+            AssignedTo     = null,
+            SubscriptionId = request.SubscriptionId,
+            PaymentId      = request.PaymentId,
+            Category       = request.Category.Trim().ToUpperInvariant(),
+            Priority       = string.IsNullOrWhiteSpace(request.Priority) ? SupportPriority.Normal : request.Priority.Trim().ToUpperInvariant(),
+            Subject        = request.Subject.Trim(),
+            Description    = request.Description.Trim(),
+            Status         = SupportStatus.Pending,
+            CreatedAt      = now,
+            UpdatedAt      = now,
+        };
+
+        await supportRepo.AddAsync(ticket, ct);
+        await supportRepo.SaveChangesAsync(ct);
+
+        await auditLogRepo.LogAsync(
+            actorId:    memberId,
+            action:     "CREATE_SUPPORT_REQUEST_SELF",
+            entityType: "SupportRequest",
+            entityId:   ticket.Id.ToString(),
+            newValues:  JsonSerializer.Serialize(new
+            {
+                ticket.TicketCode,
+                ticket.Category,
+                ticket.Subject,
+                ticket.SubscriptionId,
+                ticket.PaymentId,
+            }),
+            ct: ct);
+
+        var loaded = await supportRepo.GetByIdWithDetailsAsync(ticket.Id, ct);
+        return ServiceResult<SupportRequestResponse>.Success(MapToResponse(loaded!));
+    }
+
+    /// <summary>Gói/giao dịch đính kèm phải tồn tại và thuộc đúng hội viên.</summary>
+    private async Task<ServiceResult<SupportRequestResponse>?> ValidateLinksAsync(
+        long memberId, long? subscriptionId, long? paymentId, CancellationToken ct)
+    {
+        if (subscriptionId is { } sid)
+        {
+            var sub = await subRepo.GetByIdAsync(sid, ct);
+            if (sub is null || sub.MemberId != memberId)
+                return ServiceResult<SupportRequestResponse>.Failure(
+                    ErrorCodes.SubscriptionNotFound, "Không tìm thấy gói tập của hội viên này.");
+        }
+
+        if (paymentId is { } pid)
+        {
+            var payment = await paymentRepo.GetByIdAsync(pid, ct);
+            if (payment is null || payment.MemberId != memberId)
+                return ServiceResult<SupportRequestResponse>.Failure(
+                    ErrorCodes.PaymentNotFound, "Không tìm thấy giao dịch của hội viên này.");
+        }
+
+        return null;
     }
 
     public async Task<ServiceResult<SupportRequestResponse>> UpdateAsync(
@@ -188,6 +285,8 @@ public sealed class SupportRequestService(
         CreatedByName  = r.CreatedByStaff?.FullName ?? string.Empty,
         AssignedTo     = r.AssignedTo,
         AssignedToName = r.AssignedStaff?.FullName,
+        SubscriptionId = r.SubscriptionId,
+        PaymentId      = r.PaymentId,
         Category       = r.Category,
         Priority       = r.Priority,
         Subject        = r.Subject,

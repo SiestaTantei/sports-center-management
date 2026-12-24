@@ -20,6 +20,12 @@ public sealed class CreateSupportRequestDto
     public string Description { get; init; } = default!;
 
     public long? AssignedTo { get; init; }
+
+    /// <summary>Gói tập liên quan (tuỳ chọn).</summary>
+    public long? SubscriptionId { get; init; }
+
+    /// <summary>Giao dịch liên quan (tuỳ chọn).</summary>
+    public long? PaymentId { get; init; }
 }
 
 public sealed class UpdateSupportRequestDto
@@ -89,6 +95,8 @@ public sealed class SupportRequestResponse
     public string CreatedByName { get; init; } = string.Empty;
     public long? AssignedTo { get; init; }
     public string? AssignedToName { get; init; }
+    public long? SubscriptionId { get; init; }
+    public long? PaymentId { get; init; }
     public string Category { get; init; } = default!;
     public string Priority { get; init; } = default!;
     public string Subject { get; init; } = default!;

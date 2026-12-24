@@ -16,6 +16,8 @@ public class SupportRequestConfiguration : IEntityTypeConfiguration<SupportReque
         b.Property(x => x.MemberId)       .HasColumnName("member_id").IsRequired();
         b.Property(x => x.CreatedBy)      .HasColumnName("created_by").IsRequired();
         b.Property(x => x.AssignedTo)     .HasColumnName("assigned_to");
+        b.Property(x => x.SubscriptionId) .HasColumnName("subscription_id");
+        b.Property(x => x.PaymentId)      .HasColumnName("payment_id");
         b.Property(x => x.Category)       .HasColumnName("category").HasMaxLength(30).HasDefaultValue("OTHER").IsRequired();
         b.Property(x => x.Priority)       .HasColumnName("priority").HasMaxLength(15).HasDefaultValue("NORMAL").IsRequired();
         b.Property(x => x.Subject)        .HasColumnName("subject").HasMaxLength(200).IsRequired();
