@@ -54,9 +54,6 @@
 .lp-hero-cta .btn:hover, .lp-cta .btn:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -16px rgba(15,23,42,.65); }
 .lp-nav-actions .btn-primary { box-shadow: 0 10px 22px -12px rgba(37,99,235,.7); }
 .lp a.btn-outline:hover { background: var(--primary-soft); color: var(--primary-hover); }
-.lp-hero-stats { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 30px; }
-.lp-hero-stat b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-.lp-hero-stat span { font-size: 12.5px; color: #a5b4d4; }
 
 /* ảnh/khối minh hoạ bên phải hero */
 .lp-hero-visual { position: relative; min-height: 300px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: linear-gradient(160deg, #0e1f3f, #0a1730); display: grid; place-items: center; }
@@ -254,7 +251,6 @@
 @keyframes lpFade { from { opacity: 0; transform: translateY(-4px); } }
 
 /* ── Stat b/ đếm số — nhấn nhá khi vào ──────────────────────────────────── */
-.lp-hero-stat b { background: linear-gradient(90deg, #fff, #c7d2fe); -webkit-background-clip: text; background-clip: text; }
 
 /* ==========================================================================
    V2 — Tinh chỉnh cao cấp toàn trang (giữ nguyên bố cục & hành vi)

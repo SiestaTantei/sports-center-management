@@ -171,10 +171,14 @@ export default function MembershipPlansPage() {
         {plans.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
           : plans.isError ? <div style={{ padding: 16 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
             : rows.length === 0 ? (
-              <Empty title="Chưa có gói thành viên phù hợp">
-                <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
-                  <Plus size={14} aria-hidden="true" /> Tạo gói mới
-                </button>
+              <Empty title={status === 'false' ? 'Không có gói nào đã ngừng bán'
+                : status === 'true' ? 'Chưa có gói nào đang mở bán'
+                : 'Chưa có gói thành viên nào'}>
+                {status !== 'false' && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
+                    <Plus size={14} aria-hidden="true" /> Tạo gói mới
+                  </button>
+                )}
               </Empty>
             ) : (
               <>
@@ -269,6 +273,10 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
   const [form, setForm] = useState<PlanForm>(() => formFromPlan(editing));
   const [errors, setErrors] = useState<PlanErrors>({});
   const set = (key: keyof PlanForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const original = formFromPlan(editing);
+  const termsChanged = form.price !== original.price
+    || form.durationDays !== original.durationDays
+    || form.maxClasses !== original.maxClasses;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -335,6 +343,14 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
           {errors.maxClasses && <span className="field-error">{errors.maxClasses}</span>}
           <span className="hint">Để trống nếu gói không giới hạn số buổi.</span>
         </div>
+        {editing && termsChanged && (
+          <div className="alert alert-warn" role="status" style={{ gridColumn: '1 / -1' }}>
+            <span>
+              Mức phí, thời hạn và số buổi mới chỉ áp dụng cho <strong>đơn tạo sau khi lưu</strong>.
+              Gói hội viên đã mua, đơn đang chờ thanh toán và doanh thu đã ghi nhận vẫn giữ theo điều kiện cũ.
+            </span>
+          </div>
+        )}
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label className="label" htmlFor="mp-description">Mô tả</label>
           <textarea id="mp-description" className="input textarea" maxLength={500} value={form.description}

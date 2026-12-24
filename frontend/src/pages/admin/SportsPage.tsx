@@ -79,8 +79,11 @@ export default function SportsPage() {
         {sports.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
           : sports.isError ? <div style={{ padding: 16 }}><ErrorBox error={sports.error} onRetry={() => sports.refetch()} /></div>
           : !sports.data?.length ? (
-            <Empty title="Không có bộ môn phù hợp">
-              {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}><Plus size={14} aria-hidden="true" /> Tạo bộ môn</button>}
+            <Empty title={kw ? 'Không có bộ môn phù hợp'
+              : status === 'false' ? 'Không có bộ môn nào đã ngừng'
+              : status === 'true' ? 'Chưa có bộ môn nào đang hoạt động'
+              : 'Chưa có bộ môn nào'}>
+              {!kw && status !== 'false' && <button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}><Plus size={14} aria-hidden="true" /> Tạo bộ môn</button>}
             </Empty>
           ) : (
             <div className="table-wrap">

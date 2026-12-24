@@ -78,8 +78,11 @@ export default function ClassesPage() {
         {classes.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
           : classes.isError ? <div style={{ padding: 16 }}><ErrorBox error={classes.error} onRetry={() => classes.refetch()} /></div>
           : !classes.data?.items.length ? (
-            <Empty title="Không có lớp phù hợp">
-              {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setClassForm({})}><Plus size={14} aria-hidden="true" /> Tạo lớp đầu tiên</button>}
+            <Empty title={kw || sportId ? 'Không có lớp phù hợp'
+              : status === 'INACTIVE' ? 'Không có lớp nào tạm dừng'
+              : status === 'ACTIVE' ? 'Chưa có lớp nào đang mở'
+              : 'Chưa có lớp học nào'}>
+              {!kw && status !== 'INACTIVE' && <button type="button" className="btn btn-sm btn-primary" onClick={() => setClassForm({})}><Plus size={14} aria-hidden="true" /> Tạo lớp</button>}
             </Empty>
           ) : (
             <div className="table-wrap">

@@ -10,6 +10,8 @@ public class Payment
     public decimal Amount { get; set; }
     public string PaymentMethod { get; set; } = default!; // CASH | BANK_TRANSFER | CARD_POS | ONLINE_GATEWAY
     public string Status { get; set; } = "PENDING";      // PENDING | PAID | FAILED | REFUNDED
+    /// <summary>Số tiền thực hoàn cho khách (≤ Amount); chỉ có khi Status = REFUNDED.</summary>
+    public decimal? RefundedAmount { get; set; }
     public string? GatewayRef { get; set; }
     public DateTimeOffset? PaidAt { get; set; }
     public string? Note { get; set; }

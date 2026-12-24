@@ -15,6 +15,7 @@ public static class ReportMapper
         NetRevenueToday           = r.RevenueToday - r.RefundsToday,
         NetRevenueThisMonth       = r.RevenueThisMonth - r.RefundsThisMonth,
         PaidTransactionsThisMonth = (int)r.PaidTransactionsThisMonth,
+        RefundedTransactionsThisMonth = (int)r.RefundedTransactionsThisMonth,
         PendingPayments           = (int)r.PendingPayments,
         ActiveSubscriptions       = (int)r.ActiveSubscriptions,
         ExpiringIn7Days           = (int)r.ExpiringIn7Days,

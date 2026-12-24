@@ -787,6 +787,14 @@ public sealed class PaymentService(
             SubscriptionStatus = plan.Sub.Status,
             WillCancelSubscription = IsLive(plan.Sub),
             BlockedReason      = plan.BlockReason,
+            PlanPrice             = plan.Quote.PlanPrice,
+            MaxClasses            = plan.Quote.MaxClasses,
+            UnusedClasses         = plan.Quote.UnusedClasses,
+            DurationDays          = plan.Quote.DurationDays,
+            RemainingDays         = plan.Quote.RemainingDays,
+            UnusedValue           = plan.Quote.UnusedValue,
+            RestoredCredit        = plan.Quote.RestoredCredit,
+            SuggestedRefundAmount = plan.Quote.Suggested,
             CancelledBookings  = plan.Bookings.Select(b => new RefundPreviewResponse.BookingItem
             {
                 BookingId = b.Id,
@@ -824,6 +832,12 @@ public sealed class PaymentService(
         var plan = await PlanRefundAsync(payment, ct);
         if (plan.BlockReason is not null)
             return Fail<PaymentResponse>(ErrorCodes.SubscriptionStatusConflict, plan.BlockReason);
+
+        // Số tiền hoàn: mặc định theo phần gói chưa dùng; Quản lý được chỉnh trong khoảng [0, số đã thanh toán].
+        var refundAmount = Math.Round(request.Amount ?? plan.Quote.Suggested, 0, MidpointRounding.AwayFromZero);
+        if (refundAmount < 0 || refundAmount > payment.Amount)
+            return Fail<PaymentResponse>(ErrorCodes.ValidationError,
+                $"Số tiền hoàn phải từ 0 đến {payment.Amount.ToString("N0", ViCulture)}đ (số đã thanh toán).");
 
         var now    = DateTimeOffset.UtcNow;
         var today  = VietnamClock.Today;
@@ -888,14 +902,19 @@ public sealed class PaymentService(
         // 4. Dồn lại hàng đợi: gói gia hạn xếp sau gói bị huỷ được kéo lên, không để hở ngày
         var shifted = SubscriptionQueue.Rechain(await subRepo.GetByMemberIdAsync(payment.MemberId, ct), today);
 
-        payment.Status    = PaymentStatus.Refunded;
-        payment.Note      = AppendNote(payment.Note, $"Hoàn tiền: {reason}");
-        payment.UpdatedAt = now;
+        var refundText = refundAmount.ToString("N0", ViCulture);
+        payment.Status         = PaymentStatus.Refunded;
+        payment.RefundedAmount = refundAmount;
+        payment.Note           = AppendNote(payment.Note, $"Hoàn tiền {refundText}đ: {reason}");
+        payment.UpdatedAt      = now;
 
-        await RecordEventAsync(payment, PaymentStatus.Paid, "REFUNDED", reason, actorId, ct);
+        await RecordEventAsync(payment, PaymentStatus.Paid, "REFUNDED", reason, actorId, ct, amount: refundAmount);
 
         var planName = sub.Plan?.Name ?? (await planRepo.GetByIdAsync(sub.PlanId, ct))?.Name ?? "gói tập";
-        var message = $"Giao dịch {payment.PaymentCode} ({payment.Amount.ToString("N0", ViCulture)}đ) đã được hoàn tiền. Gói {planName} đã bị huỷ.";
+        var message = refundAmount == payment.Amount
+            ? $"Giao dịch {payment.PaymentCode} ({refundText}đ) đã được hoàn tiền toàn bộ. Gói {planName} đã bị huỷ."
+            : $"Giao dịch {payment.PaymentCode} ({payment.Amount.ToString("N0", ViCulture)}đ) đã được hoàn {refundText}đ "
+              + $"(theo phần gói chưa sử dụng). Gói {planName} đã bị huỷ.";
         if (cancelledBookings.Count > 0)
             message += $"\n{cancelledBookings.Count} buổi học đã đặt của gói này đã được huỷ.";
         if (movedBack > 0)
@@ -922,6 +941,8 @@ public sealed class PaymentService(
             newValues: JsonSerializer.Serialize(new
             {
                 payment.Status,
+                payment.RefundedAmount,
+                SuggestedRefundAmount = plan.Quote.Suggested,
                 SubscriptionStatus    = sub.Status,
                 Reason                = reason,
                 CancelledBookingIds   = cancelledBookings.Select(b => b.Id),
@@ -936,7 +957,16 @@ public sealed class PaymentService(
     }
 
     private sealed record RefundPlan(
-        Subscription Sub, Subscription? Restore, IReadOnlyList<ClassBooking> Bookings, string? BlockReason);
+        Subscription Sub, Subscription? Restore, IReadOnlyList<ClassBooking> Bookings, string? BlockReason,
+        RefundQuote Quote);
+
+    /// <summary>Đề xuất số tiền hoàn theo phần gói chưa dùng (xem <see cref="QuoteRefundAsync"/>).</summary>
+    private sealed record RefundQuote(
+        decimal PlanPrice, int? MaxClasses, int? UnusedClasses, int DurationDays, int? RemainingDays,
+        decimal UnusedValue, decimal RestoredCredit, decimal Suggested)
+    {
+        public static readonly RefundQuote None = new(0m, null, null, 0, null, 0m, 0m, 0m);
+    }
 
     /// <summary>Gói còn hiệu lực về mặt quyền lợi (chưa huỷ / hết hạn).</summary>
     private static bool IsLive(Subscription s) =>
@@ -956,13 +986,18 @@ public sealed class PaymentService(
                    ?? (await subRepo.GetByIdAsync(payment.SubscriptionId, ct))!;
 
         // Gói đã được nâng cấp sang gói khác: giá trị gói này đã được trừ vào đơn nâng cấp ⇒ không hoàn riêng.
-        var upgradedTo = subs.FirstOrDefault(s => s.SourceSubscriptionId == sub.Id
-                                               && s.PurchaseType == SubscriptionPurchaseType.Upgrade
-                                               && s.Status is SubscriptionStatus.Active or SubscriptionStatus.Frozen);
+        // Xét mọi đơn nâng cấp ĐÃ THANH TOÁN và CHƯA HOÀN, bất kể gói nâng cấp nay đang dùng, đã hết hạn
+        // hay đã bị huỷ do nâng cấp tiếp (A → B → C). Đơn nâng cấp tạo rồi bỏ (không trả tiền) không chặn.
+        Subscription? upgradedTo = null;
+        foreach (var s in subs.Where(s => s.SourceSubscriptionId == sub.Id
+                                       && s.PurchaseType == SubscriptionPurchaseType.Upgrade))
+        {
+            if (await paymentRepo.HasPaidForSubscriptionAsync(s.Id, ct)) { upgradedTo = s; break; }
+        }
         if (upgradedTo is not null)
             return new RefundPlan(sub, null, [],
                 $"Gói này đã được nâng cấp sang gói {upgradedTo.Plan?.Name ?? "khác"} (phần còn lại đã trừ vào đơn nâng cấp). "
-                + "Hãy hoàn tiền đơn nâng cấp trước.");
+                + "Hãy hoàn tiền đơn nâng cấp trước.", RefundQuote.None);
 
         Subscription? restore = null;
         if (sub.PurchaseType == SubscriptionPurchaseType.Upgrade && IsLive(sub) && sub.SourceSubscriptionId is { } oldId)
@@ -976,7 +1011,42 @@ public sealed class PaymentService(
         var bookings = IsLive(sub)
             ? await bookingRepo.GetUpcomingBookedBySubscriptionAsync(sub.Id, DateTimeOffset.UtcNow, ct)
             : [];
-        return new RefundPlan(sub, restore, bookings, null);
+        var quote = await QuoteRefundAsync(payment, sub, restore is not null, bookings.Count, ct);
+        return new RefundPlan(sub, restore, bookings, null, quote);
+    }
+
+    /// <summary>
+    /// Số tiền đề xuất hoàn = giá trị phần gói chưa dùng, tính giống khi nâng cấp (<see cref="SubscriptionQueue.UpgradeCredit"/>):
+    /// gói giới hạn buổi theo số buổi còn lại (gồm buổi đã đặt sắp bị huỷ), gói không giới hạn theo số ngày còn lại;
+    /// theo giá lúc mua. Gói đã hết hạn / đã huỷ ⇒ 0.
+    /// Đơn nâng cấp mà gói cũ được khôi phục: phần gói cũ đã trừ vào đơn được trả lại bằng chính gói cũ nên không hoàn
+    /// thành tiền lần nữa. Kết quả luôn trong khoảng [0, số đã thanh toán].
+    /// </summary>
+    private async Task<RefundQuote> QuoteRefundAsync(
+        Payment payment, Subscription sub, bool restoresOldPackage, int bookedAhead, CancellationToken ct)
+    {
+        var plan = sub.Plan ?? await planRepo.GetByIdAsync(sub.PlanId, ct);
+        if (plan is null) return RefundQuote.None with { Suggested = payment.Amount };
+
+        var (price, maxClasses, durationDays) = SubscriptionQueue.Terms(sub, plan);
+        var today = VietnamClock.Today;
+        var live  = IsLive(sub);
+
+        int? unusedClasses = maxClasses is > 0
+            ? (live ? Math.Min((sub.RemainingClasses ?? 0) + bookedAhead, maxClasses.Value) : 0)
+            : null;
+        int? remainingDays = maxClasses is null
+            ? (live ? Math.Clamp(sub.EndDate.DayNumber - today.DayNumber + 1, 0, durationDays) : 0)
+            : null;
+        var unusedValue = live ? SubscriptionQueue.UpgradeCredit(sub, plan, today, bookedAhead) : 0m;
+
+        var restoredCredit = restoresOldPackage && sub.PurchaseType == SubscriptionPurchaseType.Upgrade
+            ? Math.Max(0m, price - payment.Amount)
+            : 0m;
+        var suggested = Math.Clamp(unusedValue - restoredCredit, 0m, payment.Amount);
+
+        return new RefundQuote(price, maxClasses, unusedClasses, durationDays, remainingDays,
+            unusedValue, restoredCredit, suggested);
     }
 
     // =========================================================================
@@ -1750,14 +1820,15 @@ public sealed class PaymentService(
     }
 
     /// <summary>Ghi 1 mốc sự kiện cho đơn (dùng lại SaveChanges của transaction hiện tại).</summary>
-    private Task RecordEventAsync(Payment p, string? previousStatus, string action, string? note, long? actorId, CancellationToken ct)
+    private Task RecordEventAsync(Payment p, string? previousStatus, string action, string? note, long? actorId,
+        CancellationToken ct, decimal? amount = null)
         => paymentEventRepo.AddAsync(new PaymentEvent
         {
             PaymentId      = p.Id,
             PreviousStatus = previousStatus,
             Status         = p.Status,
             Action         = action,
-            Amount         = p.Amount,
+            Amount         = amount ?? p.Amount,
             Note           = note,
             ActorId        = actorId,
             CreatedAt      = DateTimeOffset.UtcNow,

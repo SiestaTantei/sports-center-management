@@ -27,6 +27,7 @@ public static class PaymentMapper
         PlanName              = payment.Subscription?.Plan?.Name ?? string.Empty,
         PurchaseType          = payment.Subscription?.PurchaseType,
         Amount                = payment.Amount,
+        RefundedAmount        = payment.RefundedAmount,
         PaymentMethod         = payment.PaymentMethod,
         Status                = payment.Status,
         GatewayRef            = payment.GatewayRef,

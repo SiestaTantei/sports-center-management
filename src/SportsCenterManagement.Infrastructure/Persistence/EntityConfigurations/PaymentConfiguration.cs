@@ -17,6 +17,7 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.Property(x => x.MemberId)      .HasColumnName("member_id").IsRequired();
         b.Property(x => x.RecordedBy)    .HasColumnName("recorded_by");
         b.Property(x => x.Amount)        .HasColumnName("amount").HasColumnType("numeric(12,2)").IsRequired();
+        b.Property(x => x.RefundedAmount).HasColumnName("refunded_amount").HasColumnType("numeric(12,2)");
         b.Property(x => x.PaymentMethod) .HasColumnName("payment_method").HasMaxLength(20).IsRequired();
         b.Property(x => x.Status)        .HasColumnName("status").HasMaxLength(20).HasDefaultValue("PENDING").IsRequired();
         b.Property(x => x.GatewayRef)    .HasColumnName("gateway_ref").HasMaxLength(100);

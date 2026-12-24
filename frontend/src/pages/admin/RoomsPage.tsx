@@ -67,8 +67,12 @@ export default function RoomsPage() {
         {rooms.isLoading ? <div style={{ padding: 16 }}><SkeletonRows /></div>
           : rooms.isError ? <div style={{ padding: 16 }}><ErrorBox error={rooms.error} onRetry={() => rooms.refetch()} /></div>
           : !rooms.data?.length ? (
-            <Empty title="Không có phòng phù hợp">
-              {!kw && <button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}><Plus size={14} aria-hidden="true" /> Thêm phòng</button>}
+            <Empty title={kw ? 'Không có phòng phù hợp'
+              : status === 'MAINTENANCE' ? 'Không có phòng nào đang bảo trì'
+              : status === 'INACTIVE' ? 'Không có phòng nào ngừng dùng'
+              : status === 'ACTIVE' ? 'Chưa có phòng nào đang dùng'
+              : 'Chưa có phòng tập nào'}>
+              {!kw && (status === 'ACTIVE' || status === '') && <button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}><Plus size={14} aria-hidden="true" /> Thêm phòng</button>}
             </Empty>
           ) : (
             <div className="table-wrap">

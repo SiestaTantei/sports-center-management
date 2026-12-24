@@ -144,7 +144,8 @@ export const paymentsApi = {
   invoice: (id: number) => api<Invoice>(`/payments/${id}/invoice`),
   cancel: (id: number) => api<Payment>(`/payments/${id}/cancel`, { method: 'POST' }),
   refundPreview: (id: number) => api<RefundPreview>(`/payments/${id}/refund-preview`),
-  refund: (id: number, reason: string) => api<Payment>(`/payments/${id}/refund`, { method: 'POST', body: { reason } }),
+  refund: (id: number, reason: string, amount?: number) =>
+    api<Payment>(`/payments/${id}/refund`, { method: 'POST', body: { reason, amount } }),
   counter: (body: {
     memberId?: number; planId?: number; subscriptionId?: number;
     paymentMethod: 'CASH' | 'CARD_POS' | 'BANK_TRANSFER'; amountReceived?: number; gatewayRef?: string; note?: string;

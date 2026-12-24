@@ -15,6 +15,8 @@ public sealed class PaymentResponse
     /// <summary>NEW | RENEW | UPGRADE (null với đơn cũ).</summary>
     public string? PurchaseType { get; init; }
     public decimal Amount { get; init; }
+    /// <summary>Số tiền thực hoàn (chỉ có khi Status = REFUNDED).</summary>
+    public decimal? RefundedAmount { get; init; }
     public string PaymentMethod { get; init; } = default!;
     public string Status { get; init; } = default!;
     public string? GatewayRef { get; init; }

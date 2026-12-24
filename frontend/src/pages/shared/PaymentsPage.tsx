@@ -146,6 +146,9 @@ export default function PaymentsPage() {
                             <div>
                               <span className="payment-summary-label">Số tiền</span>
                               <strong>{vnd(p.amount)}</strong>
+                              {p.status === 'REFUNDED' && p.refundedAmount != null && (
+                                <div className="small muted">Đã hoàn {vnd(p.refundedAmount)}</div>
+                              )}
                             </div>
                             <div>
                               <span className="payment-summary-label">Trạng thái</span>
@@ -195,6 +198,7 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
   const qc = useQueryClient();
   const toast = useToast();
   const [reason, setReason] = useState('');
+  const [amount, setAmount] = useState('');
   const preview = useQuery({
     queryKey: ['payments', 'refund-preview', payment?.paymentId],
     queryFn: () => paymentsApi.refundPreview(payment!.paymentId),
@@ -202,10 +206,16 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
   });
   const p = preview.data;
   const blocked = !!p?.blockedReason;
+  // Điền sẵn số tiền đề xuất mỗi khi mở giao dịch khác.
+  useEffect(() => {
+    setAmount(p ? String(p.suggestedRefundAmount) : '');
+  }, [p]);
+  const amountNum = Number(amount);
+  const amountValid = amount.trim() !== '' && Number.isFinite(amountNum) && amountNum >= 0 && amountNum <= (p?.amount ?? 0);
   const m = useMutation({
-    mutationFn: () => paymentsApi.refund(payment!.paymentId, reason.trim()),
+    mutationFn: () => paymentsApi.refund(payment!.paymentId, reason.trim(), Math.round(amountNum)),
     onSuccess: () => {
-      toast(`Đã hoàn tiền ${payment!.paymentCode}.`);
+      toast(`Đã hoàn ${vnd(Math.round(amountNum))} cho ${payment!.paymentCode}.`);
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['reports'] });
       qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -214,13 +224,13 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
-  const valid = reason.trim().length >= 5;
+  const valid = reason.trim().length >= 5 && amountValid;
   return (
     <Dialog open={!!payment} onClose={onClose} title="Hoàn tiền giao dịch"
       actions={<>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Không, giữ lại</button>
         <button type="button" className="btn btn-primary" style={{ background: 'var(--danger)' }} disabled={!valid || blocked || !p || m.isPending} onClick={() => m.mutate()}>
-          {m.isPending && <Spinner />} Xác nhận hoàn {vnd(payment?.amount)}
+          {m.isPending && <Spinner />} Xác nhận hoàn {amountValid ? vnd(Math.round(amountNum)) : ''}
         </button>
       </>}>
       {payment && (
@@ -245,6 +255,41 @@ function RefundDialog({ payment, onClose }: { payment?: Payment; onClose: () => 
                 <li>Hội viên sẽ nhận thông báo về việc hoàn tiền.</li>
               </ul>
             ))}
+          {p && !blocked && (
+            <div className="stack" style={{ ['--gap' as string]: '8px' }}>
+              <table className="table small" aria-label="Tính số tiền hoàn">
+                <tbody>
+                  <tr><td>Đã thanh toán</td><td className="right">{vnd(p.amount)}</td></tr>
+                  <tr>
+                    <td>
+                      Phần gói chưa dùng
+                      <div className="muted">
+                        {p.maxClasses != null
+                          ? `${p.unusedClasses ?? 0}/${p.maxClasses} buổi × ${vnd(p.planPrice)}`
+                          : `${p.remainingDays ?? 0}/${p.durationDays} ngày × ${vnd(p.planPrice)}`}
+                      </div>
+                    </td>
+                    <td className="right">{vnd(p.unusedValue)}</td>
+                  </tr>
+                  {p.restoredCredit > 0 && (
+                    <tr>
+                      <td>Trừ phần gói cũ được khôi phục<div className="muted">Đã trừ vào đơn nâng cấp, trả lại bằng gói cũ</div></td>
+                      <td className="right">− {vnd(p.restoredCredit)}</td>
+                    </tr>
+                  )}
+                  <tr><td><strong>Đề xuất hoàn</strong></td><td className="right"><strong>{vnd(p.suggestedRefundAmount)}</strong></td></tr>
+                </tbody>
+              </table>
+              <div className="field">
+                <label className="label" htmlFor="refund-amount">Số tiền hoàn (VNĐ)</label>
+                <input id="refund-amount" className="input" type="number" min={0} max={p.amount} step={1000}
+                  value={amount} onChange={(e) => setAmount(e.target.value)} />
+                {!amountValid
+                  ? <span className="field-error">Số tiền hoàn từ 0 đến {vnd(p.amount)}.</span>
+                  : <span className="hint">Mặc định theo phần gói chưa dùng. Có thể chỉnh (VD trừ phí huỷ), tối đa bằng số đã thanh toán.</span>}
+              </div>
+            </div>
+          )}
           <div className="field">
             <label className="label" htmlFor="reason">Lý do hoàn tiền</label>
             <textarea id="reason" className="input" style={{ height: 90, padding: 12 }} value={reason} autoFocus
