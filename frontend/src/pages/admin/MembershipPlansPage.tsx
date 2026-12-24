@@ -171,10 +171,14 @@ export default function MembershipPlansPage() {
         {plans.isLoading ? <div style={{ padding: 16 }}><SkeletonRows rows={5} /></div>
           : plans.isError ? <div style={{ padding: 16 }}><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></div>
             : rows.length === 0 ? (
-              <Empty title="Chưa có gói thành viên phù hợp">
-                <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
-                  <Plus size={14} aria-hidden="true" /> Tạo gói mới
-                </button>
+              <Empty title={status === 'false' ? 'Không có gói nào đã ngừng bán'
+                : status === 'true' ? 'Chưa có gói nào đang mở bán'
+                : 'Chưa có gói thành viên nào'}>
+                {status !== 'false' && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
+                    <Plus size={14} aria-hidden="true" /> Tạo gói mới
+                  </button>
+                )}
               </Empty>
             ) : (
               <>
