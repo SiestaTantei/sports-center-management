@@ -21,6 +21,9 @@ public interface IPaymentRepository : IBaseRepository<Payment>
     /// <summary>Subscription đã có giao dịch bị hoàn tiền chưa.</summary>
     Task<bool> HasRefundedForSubscriptionAsync(long subscriptionId, CancellationToken ct = default);
 
+    /// <summary>Subscription có giao dịch đã thanh toán và chưa bị hoàn (status PAID).</summary>
+    Task<bool> HasPaidForSubscriptionAsync(long subscriptionId, CancellationToken ct = default);
+
     /// <summary>Các đơn online PENDING của member (để tái sử dụng / huỷ khi checkout lại).</summary>
     Task<IReadOnlyList<Payment>> GetPendingOnlineByMemberIdAsync(long memberId, CancellationToken ct = default);
 

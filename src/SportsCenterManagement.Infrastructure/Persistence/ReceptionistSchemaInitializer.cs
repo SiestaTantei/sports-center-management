@@ -33,6 +33,14 @@ public static class ReceptionistSchemaInitializer
             ADD COLUMN IF NOT EXISTS plan_max_classes   INT,
             ADD COLUMN IF NOT EXISTS plan_duration_days INT;
 
+        -- Hoàn tiền theo phần chưa dùng: số tiền thực hoàn có thể nhỏ hơn số đã thanh toán.
+        -- Giao dịch đã hoàn trước khi có cột này là hoàn đủ 100%.
+        ALTER TABLE payments
+            ADD COLUMN IF NOT EXISTS refunded_amount NUMERIC(12,2)
+                CHECK (refunded_amount IS NULL OR (refunded_amount >= 0 AND refunded_amount <= amount));
+        UPDATE payments SET refunded_amount = amount
+         WHERE status = 'REFUNDED' AND refunded_amount IS NULL;
+
         -- Tổng số ngày đã bảo lưu của gói (giới hạn số ngày bảo lưu tối đa mỗi gói).
         ALTER TABLE subscriptions
             ADD COLUMN IF NOT EXISTS frozen_days_used INT NOT NULL DEFAULT 0 CHECK (frozen_days_used >= 0);

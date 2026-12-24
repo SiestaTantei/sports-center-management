@@ -27,9 +27,9 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
                           WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) = {today}), 0)        AS "RevenueToday",
                 COALESCE((SELECT SUM(amount) FROM payments
                           WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart}), 0)  AS "RevenueThisMonth",
-                COALESCE((SELECT SUM(p.amount) FROM payment_events e JOIN payments p ON p.id = e.payment_id
+                COALESCE((SELECT SUM(COALESCE(p.refunded_amount, p.amount)) FROM payment_events e JOIN payments p ON p.id = e.payment_id
                           WHERE e.action = 'REFUNDED' AND DATE(e.created_at AT TIME ZONE {Tz}) = {today}), 0)          AS "RefundsToday",
-                COALESCE((SELECT SUM(p.amount) FROM payment_events e JOIN payments p ON p.id = e.payment_id
+                COALESCE((SELECT SUM(COALESCE(p.refunded_amount, p.amount)) FROM payment_events e JOIN payments p ON p.id = e.payment_id
                           WHERE e.action = 'REFUNDED' AND DATE(e.created_at AT TIME ZONE {Tz}) >= {monthStart}), 0)    AS "RefundsThisMonth",
                 (SELECT COUNT(*) FROM payments
                  WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart})               AS "PaidTransactionsThisMonth",
@@ -50,7 +50,7 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
     public async Task<IReadOnlyList<DailyRevenueRow>> GetDailyRevenueAsync(
         DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.Database.SqlQuery<DailyRevenueRow>($"""
-            -- Thu: theo ngày thanh toán, gồm cả giao dịch sau này bị hoàn. Hoàn: theo ngày hoàn tiền (payment_events).
+            -- Thu: theo ngày thanh toán, gồm cả giao dịch sau này bị hoàn. Hoàn: số tiền thực hoàn, theo ngày hoàn tiền (payment_events).
             WITH paid AS (
                 SELECT DATE(paid_at AT TIME ZONE {Tz}) AS d, payment_method AS m,
                        COUNT(*) AS c, SUM(amount) AS g
@@ -61,7 +61,7 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
             ),
             refunds AS (
                 SELECT DATE(e.created_at AT TIME ZONE {Tz}) AS d, p.payment_method AS m,
-                       COUNT(*) AS c, SUM(p.amount) AS r
+                       COUNT(*) AS c, SUM(COALESCE(p.refunded_amount, p.amount)) AS r
                 FROM payment_events e
                 JOIN payments p ON p.id = e.payment_id
                 WHERE e.action = 'REFUNDED'

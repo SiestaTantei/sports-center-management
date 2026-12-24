@@ -253,6 +253,17 @@ export interface RefundPreview {
   planName: string;
   subscriptionStatus: string;
   willCancelSubscription: boolean;
+  /** Giá gói lúc mua (đơn nâng cấp: giá đầy đủ gói mới). */
+  planPrice: number;
+  maxClasses: number | null;
+  /** Số buổi chưa dùng (gồm buổi đã đặt sắp bị huỷ). */
+  unusedClasses: number | null;
+  durationDays: number;
+  remainingDays: number | null;
+  unusedValue: number;
+  /** Đơn nâng cấp: phần gói cũ đã trừ vào đơn, trả lại bằng cách khôi phục gói cũ. */
+  restoredCredit: number;
+  suggestedRefundAmount: number;
   blockedReason: string | null;
   cancelledBookings: { bookingId: number; sessionId: number; className: string; startTime: string }[];
   restoredPlanName: string | null;
@@ -274,6 +285,8 @@ export interface Payment {
   planName: string;
   purchaseType?: PurchaseType | null;
   amount: number;
+  /** Số tiền thực hoàn (chỉ có khi status = REFUNDED). */
+  refundedAmount?: number | null;
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
   gatewayRef?: string | null;
