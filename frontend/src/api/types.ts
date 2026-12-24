@@ -534,6 +534,7 @@ export interface DashboardSummary {
   netRevenueToday: number;
   netRevenueThisMonth: number;
   paidTransactionsThisMonth: number;
+  refundedTransactionsThisMonth: number;
   pendingPayments: number;
   activeSubscriptions: number;
   expiringIn7Days: number;

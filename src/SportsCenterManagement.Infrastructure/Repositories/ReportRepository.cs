@@ -33,6 +33,8 @@ public sealed class ReportRepository(SportsCenterDbContext db) : IReportReposito
                           WHERE e.action = 'REFUNDED' AND DATE(e.created_at AT TIME ZONE {Tz}) >= {monthStart}), 0)    AS "RefundsThisMonth",
                 (SELECT COUNT(*) FROM payments
                  WHERE status IN ('PAID', 'REFUNDED') AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart})               AS "PaidTransactionsThisMonth",
+                (SELECT COUNT(*) FROM payments
+                 WHERE status = 'REFUNDED' AND DATE(paid_at AT TIME ZONE {Tz}) >= {monthStart})                         AS "RefundedTransactionsThisMonth",
                 (SELECT COUNT(*) FROM payments WHERE status = 'PENDING')                                  AS "PendingPayments",
                 (SELECT COUNT(*) FROM subscriptions
                  WHERE status = 'ACTIVE' AND start_date <= {today} AND end_date >= {today})               AS "ActiveSubscriptions",

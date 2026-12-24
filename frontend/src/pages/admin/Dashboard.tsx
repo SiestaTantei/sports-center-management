@@ -14,6 +14,9 @@ const SERIES = [
   { key: 'transfer', label: 'Chuyển khoản / QR', color: '#00B894', methods: ['BANK_TRANSFER', 'ONLINE_GATEWAY'] },
 ] as const;
 
+/** Khớp giới hạn của API báo cáo (to − from ≤ 366 ngày). */
+const MAX_RANGE_DAYS = 366;
+
 export default function Dashboard() {
   const [fromDate, setFromDate] = useState<string>(() => toDateOnly(addDays(new Date(), -6)));
   const [toDate, setToDate] = useState<string>(() => toDateOnly(new Date()));
@@ -34,8 +37,20 @@ export default function Dashboard() {
     const t0 = toDateOnly(today);
     return toDate === t0 && fromDate === toDateOnly(addDays(today, -(n - 1)));
   };
-  const onFromChange = (v: string) => { if (!v) return; setFromDate(v); if (v > toDate) setToDate(v); };
-  const onToChange = (v: string) => { if (!v) return; setToDate(v); if (v < fromDate) setFromDate(v); };
+  // Backend giới hạn khoảng ngày tối đa 366 ngày: đổi một đầu thì kéo đầu kia theo, không để vượt.
+  const shift = (v: string, n: number) => toDateOnly(addDays(new Date(`${v}T00:00:00`), n));
+  const onFromChange = (v: string) => {
+    if (!v) return;
+    setFromDate(v);
+    if (v > toDate) setToDate(v);
+    else if (toDate > shift(v, MAX_RANGE_DAYS)) setToDate(shift(v, MAX_RANGE_DAYS));
+  };
+  const onToChange = (v: string) => {
+    if (!v) return;
+    setToDate(v);
+    if (v < fromDate) setFromDate(v);
+    else if (fromDate < shift(v, -MAX_RANGE_DAYS)) setFromDate(shift(v, -MAX_RANGE_DAYS));
+  };
 
   const summary = useQuery({ queryKey: ['reports', 'summary'], queryFn: reportsApi.summary, refetchInterval: 60_000 });
   const revenue = useQuery({ queryKey: ['reports', 'revenue', from, to], queryFn: () => reportsApi.dailyRevenue(from, to) });
@@ -55,7 +70,9 @@ export default function Dashboard() {
     { label: 'Thực thu hôm nay', value: vnd(s.netRevenueToday), icon: Banknote,
       note: s.refundsToday > 0 ? `Thu ${vnd(s.revenueToday)} − hoàn ${vnd(s.refundsToday)}` : s.revenueToday > 0 ? 'Đã thanh toán' : 'Chưa có giao dịch' },
     { label: `Thực thu tháng ${today.getMonth() + 1}`, value: vnd(s.netRevenueThisMonth), icon: Package,
-      note: `${s.paidTransactionsThisMonth} giao dịch` + (s.refundsThisMonth > 0 ? ` · hoàn ${vnd(s.refundsThisMonth)}` : '') },
+      note: `${s.paidTransactionsThisMonth} giao dịch`
+        + (s.refundedTransactionsThisMonth > 0 ? ` (${s.refundedTransactionsThisMonth} đã hoàn)` : '')
+        + (s.refundsThisMonth > 0 ? ` · hoàn ${vnd(s.refundsThisMonth)}` : '') },
     { label: 'Gói đang hoạt động', value: num(s.activeSubscriptions), icon: Dumbbell, note: `trên ${num(s.totalMembers)} hội viên` },
     { label: 'Hội viên mới tháng này', value: num(s.newMembersThisMonth), icon: Users, note: `Tổng ${num(s.totalMembers)}` },
     { label: 'Sắp hết hạn (7 ngày)', value: num(s.expiringIn7Days), icon: Clock, note: s.expiringIn7Days ? 'Nên nhắc gia hạn' : 'Không có', warn: s.expiringIn7Days > 0 },
@@ -78,14 +95,25 @@ export default function Dashboard() {
       .slice(0, 5);
   }, [occ.data]);
 
+  // Thực thu theo phương thức = thu − hoàn (cùng phương thức), khớp với ô KPI "Thực thu".
   const methodTotals = useMemo(() => {
-    const t: Record<string, number> = { CASH: 0, CARD_POS: 0, BANK_TRANSFER: 0, ONLINE_GATEWAY: 0 };
-    for (const r of revenue.data ?? []) t[r.paymentMethod] = (t[r.paymentMethod] ?? 0) + r.grossRevenue;
+    const t: Record<string, { gross: number; refund: number }> = {};
+    for (const r of revenue.data ?? []) {
+      const cur = t[r.paymentMethod] ?? { gross: 0, refund: 0 };
+      cur.gross += r.grossRevenue;
+      cur.refund += r.refundAmount ?? 0;
+      t[r.paymentMethod] = cur;
+    }
     return t;
   }, [revenue.data]);
-  const byMethod = SERIES.map((s) => ({ label: s.label, color: s.color, value: s.methods.reduce((a, m) => a + (methodTotals[m] ?? 0), 0) }));
+  const byMethod = SERIES.map((s) => {
+    const gross = s.methods.reduce((a, m) => a + (methodTotals[m]?.gross ?? 0), 0);
+    const refund = s.methods.reduce((a, m) => a + (methodTotals[m]?.refund ?? 0), 0);
+    return { label: s.label, color: s.color, gross, refund, value: gross - refund };
+  });
   const maxMethod = Math.max(1, ...byMethod.map((m) => m.value));
   const methodTotal = byMethod.reduce((a, m) => a + m.value, 0);
+  const methodActivity = byMethod.some((m) => m.gross > 0 || m.refund > 0);
 
   return (
     <main className="page">
@@ -193,7 +221,7 @@ export default function Dashboard() {
               <input type="date" className="input" style={{ width: 150 }} value={toDate} min={fromDate}
                 onChange={(e) => onToChange(e.target.value)} aria-label="Đến ngày" />
             </div>
-            <span className="small muted">{days} ngày</span>
+            <span className="small muted" title={`Tối đa ${MAX_RANGE_DAYS + 1} ngày`}>{days} ngày</span>
           </div>
         </div>
         <RevenueChart rows={revenue.data} loading={revenue.isLoading} error={revenue.error} from={from} days={days} onRetry={() => revenue.refetch()} showTable={showTable} setShowTable={setShowTable} />
@@ -291,10 +319,10 @@ export default function Dashboard() {
 
         <section className="side card stack" style={{ ['--gap' as string]: '14px' }} aria-label="Tỉ trọng doanh thu theo phương thức">
           <div className="row-between small" style={{ alignItems: 'center' }}>
-            <span className="strong">Doanh thu theo phương thức</span>
+            <span className="strong">Thực thu theo phương thức</span>
             <span className="muted small">{days} ngày · {vnd(methodTotal)}</span>
           </div>
-          {revenue.isLoading ? <SkeletonRows rows={3} /> : methodTotal === 0 ? <Empty title="Chưa có doanh thu trong khoảng này" /> : (
+          {revenue.isLoading ? <SkeletonRows rows={3} /> : !methodActivity ? <Empty title="Chưa có doanh thu trong khoảng này" /> : (
             <div className="stack" style={{ ['--gap' as string]: '14px' }}>
               {byMethod.map((m) => (
                 <div key={m.label} className="stack" style={{ ['--gap' as string]: '6px' }}>
@@ -302,11 +330,17 @@ export default function Dashboard() {
                     <span className="row" style={{ ['--gap' as string]: '8px', alignItems: 'center' }}>
                       <span style={{ width: 10, height: 10, borderRadius: 3, background: m.color }} aria-hidden="true" />{m.label}
                     </span>
-                    <span className="strong mono">{vnd(m.value)} <span className="muted">· {Math.round((m.value / methodTotal) * 100)}%</span></span>
+                    <span className="strong mono">
+                      {vnd(m.value)}
+                      {methodTotal > 0 && m.value > 0 && <span className="muted"> · {Math.round((m.value / methodTotal) * 100)}%</span>}
+                    </span>
                   </div>
-                  <div className="bar" style={{ height: 8 }} aria-label={`${m.label} ${Math.round((m.value / methodTotal) * 100)}%`}>
-                    <span style={{ width: `${(m.value / maxMethod) * 100}%`, background: m.color }} />
+                  <div className="bar" style={{ height: 8 }} aria-label={`${m.label}: thực thu ${vnd(m.value)}`}>
+                    <span style={{ width: `${Math.max(0, m.value / maxMethod) * 100}%`, background: m.color }} />
                   </div>
+                  {m.refund > 0 && (
+                    <span className="small muted">Thu {vnd(m.gross)} − hoàn {vnd(m.refund)}</span>
+                  )}
                 </div>
               ))}
             </div>
@@ -443,7 +477,8 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
       const values = SERIES.map((s) => (rows ?? [])
         .filter((r) => r.reportDate === key && (s.methods as readonly string[]).includes(r.paymentMethod))
         .reduce((a, r) => a + r.grossRevenue, 0));
-      return { d, key, values, total: values.reduce((a, b) => a + b, 0) };
+      const refund = (rows ?? []).filter((r) => r.reportDate === key).reduce((a, r) => a + (r.refundAmount ?? 0), 0);
+      return { d, key, values, refund, total: values.reduce((a, b) => a + b, 0) };
     });
   }, [rows, from, days]);
 
@@ -459,7 +494,8 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
         <div>
           <h2 id="dt" className="card-title">Doanh thu theo ngày và phương thức</h2>
           <p className="small muted" style={{ margin: '4px 0 0', minHeight: 20 }} aria-live="polite">
-            {h ? `${dowLong(h.d)} ${dmy(h.d)}: ${vnd(h.total)} — ${SERIES.map((s, i) => `${s.label} ${vnd(h.values[i])}`).join(', ')}`
+            {h ? `${dowLong(h.d)} ${dmy(h.d)}: thu ${vnd(h.total)} — ${SERIES.map((s, i) => `${s.label} ${vnd(h.values[i])}`).join(', ')}`
+                + (h.refund > 0 ? ` · hoàn ${vnd(h.refund)} · thực thu ${vnd(h.total - h.refund)}` : '')
               : `Tổng ${days} ngày: ${vnd(grand)}`
                 + (refunds > 0 ? ` · hoàn tiền ${vnd(refunds)} · thực thu ${vnd(grand - refunds)}` : '')
                 + '. Rê chuột lên cột để xem chi tiết.'}
@@ -471,6 +507,11 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
               <span style={{ width: 12, height: 12, borderRadius: 3, background: s.color }} aria-hidden="true" />{s.label}
             </li>
           ))}
+          {refunds > 0 && (
+            <li className="row small" style={{ ['--gap' as string]: '8px' }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)' }} aria-hidden="true" />Ngày có hoàn tiền
+            </li>
+          )}
         </ul>
       </div>
 
@@ -489,8 +530,12 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
                   const top = d.values.reduce((t, v, j) => (v > 0 ? j : t), -1);
                   return (
                     <div key={d.key} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={0}
-                      aria-label={`${dmy(d.d)}: ${vnd(d.total)}`}
-                      style={{ height: '100%', display: 'flex', flexDirection: 'column-reverse', gap: 2, borderRadius: 6, background: hover === i ? 'var(--primary-soft)' : undefined, outline: 'none' }}>
+                      aria-label={`${dmy(d.d)}: thu ${vnd(d.total)}` + (d.refund > 0 ? `, hoàn ${vnd(d.refund)}` : '')}
+                      style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column-reverse', gap: 2, borderRadius: 6, background: hover === i ? 'var(--primary-soft)' : undefined, outline: 'none' }}>
+                      {d.refund > 0 && (
+                        <span title={`${dmy(d.d)} · hoàn ${vnd(d.refund)}`} aria-hidden="true"
+                          style={{ position: 'absolute', top: 2, left: '50%', transform: 'translateX(-50%)', width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)' }} />
+                      )}
                       {SERIES.map((s, j) => d.values[j] > 0 && (
                         <div key={s.key} title={`${dmy(d.d)} · ${s.label}: ${vnd(d.values[j])}`}
                           style={{ flex: 'none', height: `${(d.values[j] / max) * 100}%`, background: s.color, borderRadius: j === top ? '4px 4px 0 0' : 0 }} />
@@ -513,13 +558,30 @@ function RevenueChart({ rows, loading, error, from, days, onRetry, showTable, se
       {showTable && (
         <div className="table-wrap" style={{ marginTop: 10 }}>
           <table className="table">
-            <thead><tr><th>Ngày</th>{SERIES.map((s) => <th key={s.key} className="num">{s.label}</th>)}<th className="num">Tổng</th></tr></thead>
+            <thead><tr><th>Ngày</th>{SERIES.map((s) => <th key={s.key} className="num">{s.label}</th>)}<th className="num">Tổng thu</th><th className="num">Hoàn</th><th className="num">Thực thu</th></tr></thead>
             <tbody>
-              {data.filter((d) => d.total > 0).map((d) => (
-                <tr key={d.key}><td>{dmy(d.d)}</td>{d.values.map((v, j) => <td key={j} className="num">{vnd(v)}</td>)}<td className="num strong">{vnd(d.total)}</td></tr>
+              {data.filter((d) => d.total > 0 || d.refund > 0).map((d) => (
+                <tr key={d.key}>
+                  <td>{dmy(d.d)}</td>
+                  {d.values.map((v, j) => <td key={j} className="num">{vnd(v)}</td>)}
+                  <td className="num">{vnd(d.total)}</td>
+                  <td className="num">{d.refund > 0 ? `− ${vnd(d.refund)}` : '—'}</td>
+                  <td className="num strong">{vnd(d.total - d.refund)}</td>
+                </tr>
               ))}
-              {!data.some((d) => d.total > 0) && <tr><td colSpan={5} className="muted">Không có doanh thu trong khoảng này.</td></tr>}
+              {!data.some((d) => d.total > 0 || d.refund > 0) && <tr><td colSpan={SERIES.length + 4} className="muted">Không có doanh thu trong khoảng này.</td></tr>}
             </tbody>
+            {data.some((d) => d.total > 0 || d.refund > 0) && (
+              <tfoot>
+                <tr>
+                  <th scope="row" style={{ textAlign: 'left' }}>Cộng</th>
+                  {SERIES.map((s, j) => <td key={s.key} className="num strong">{vnd(data.reduce((a, d) => a + d.values[j], 0))}</td>)}
+                  <td className="num strong">{vnd(grand)}</td>
+                  <td className="num strong">{refunds > 0 ? `− ${vnd(refunds)}` : '—'}</td>
+                  <td className="num strong">{vnd(grand - refunds)}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
           <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 8 }} onClick={() => setShowTable(false)}>Thu gọn bảng số liệu</button>
         </div>

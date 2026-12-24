@@ -13,6 +13,8 @@ public sealed class DashboardSummaryResponse
     public decimal NetRevenueToday { get; init; }
     public decimal NetRevenueThisMonth { get; init; }
     public int PaidTransactionsThisMonth { get; init; }
+    /// <summary>Trong số giao dịch thu tháng này, bao nhiêu giao dịch sau đó đã được hoàn tiền.</summary>
+    public int RefundedTransactionsThisMonth { get; init; }
     public int PendingPayments { get; init; }
     public int ActiveSubscriptions { get; init; }
 

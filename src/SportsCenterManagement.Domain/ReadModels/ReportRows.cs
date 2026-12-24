@@ -56,6 +56,7 @@ public sealed class DashboardSummaryRow
     public decimal RefundsToday { get; init; }
     public decimal RefundsThisMonth { get; init; }
     public long PaidTransactionsThisMonth { get; init; }
+    public long RefundedTransactionsThisMonth { get; init; }
     public long PendingPayments { get; init; }
     public long ActiveSubscriptions { get; init; }
     public long ExpiringIn7Days { get; init; }
