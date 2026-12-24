@@ -1,7 +1,8 @@
 import type { ApiEnvelope, AuthResponse } from './types';
 import { authStore } from '../auth/authStore';
 
-const BASE = '/api/v1';
+/** Base API: dev dùng proxy '/api/v1'; deploy static khai báo VITE_API_BASE_URL (vd: https://api.example.com/api/v1). */
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/+$/, '');
 
 /** HLV còn buổi dạy sắp tới khi khoá / vô hiệu hoá — gửi lại với confirmUpcomingSessions để xác nhận. */
 export const COACH_UPCOMING_SESSIONS = 'COACH_UPCOMING_SESSIONS_CONFLICT';

@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/.vs/
+**/node_modules/
+frontend/dist/
+.artifacts-verify/
+.git/
+.gitignore
+docs/
+database/
+tests/
+README.md
+*.md

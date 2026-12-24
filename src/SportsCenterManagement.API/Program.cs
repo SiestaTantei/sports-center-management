@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using SportsCenterManagement.API.Extensions;
 using SportsCenterManagement.API.Middlewares;
 using SportsCenterManagement.API.Realtime;
@@ -20,6 +21,14 @@ builder.Services.AddApplicationServices(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddBackgroundJobs();
 
+// Chạy sau reverse proxy (Render/Cloud Run…) — lấy đúng scheme/HTTPS và IP client cho audit log.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 // ── Realtime (SignalR): mọi thay đổi dữ liệu được đẩy tới trình duyệt ─────────
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
@@ -35,6 +44,7 @@ builder.Services.AddCors(options =>
 // ── Build ─────────────────────────────────────────────────────────────────────
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 await ReceptionistSchemaInitializer.EnsureSchemaAsync(app.Services);
 
 // Swagger luôn bật để chạy app là xem/test API được ngay

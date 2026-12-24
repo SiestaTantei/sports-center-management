@@ -1,0 +1,54 @@
+# Render Blueprint — deploy backend ASP.NET Core 8 bằng Docker.
+# Dùng: Render Dashboard → New → Blueprint → chọn repo này.
+# Các biến "sync: false" sẽ được hỏi giá trị khi tạo Blueprint (không commit secret vào repo).
+services:
+  - type: web
+    name: sports-center-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+
+      # --- Database (Neon) ---
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+
+      # --- JWT ---
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: SportsCenterManagement.API
+      - key: Jwt__Audience
+        value: SportsCenterManagement.Client
+
+      # --- CORS cho frontend Cloudflare Pages ---
+      - key: Cors__AllowedOrigins__0
+        value: https://sports-center-management.pages.dev
+
+      # --- Thanh toán: PayOS ---
+      - key: Payment__Gateway
+        value: PayOs
+      - key: PayOs__ClientId
+        sync: false
+      - key: PayOs__ApiKey
+        sync: false
+      - key: PayOs__ChecksumKey
+        sync: false
+      - key: PayOs__ReturnUrl
+        value: https://sports-center-management.pages.dev/app/plans
+      - key: PayOs__CancelUrl
+        value: https://sports-center-management.pages.dev/app/plans
+      # URL công khai của service (điền sau khi Render cấp domain)
+      - key: Payment__MockGateway__PublicBaseUrl
+        sync: false
+
+      # --- AI (tuỳ chọn) ---
+      - key: Ai__Gemini__ApiKey
+        sync: false
+      - key: Ai__Gemini__Enabled
+        value: "false"

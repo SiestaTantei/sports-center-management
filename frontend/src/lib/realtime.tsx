@@ -5,6 +5,21 @@ import { freshAccessToken } from '../api/client';
 import { useAuth } from '../auth/authStore';
 import { useToast } from '../components/ui';
 
+/** URL hub SignalR: ưu tiên VITE_REALTIME_URL, không có thì suy ra từ VITE_API_BASE_URL, cuối cùng là '/hubs/realtime' (dev qua Vite proxy). */
+function realtimeUrl(): string {
+  const explicit = import.meta.env.VITE_REALTIME_URL as string | undefined;
+  if (explicit) return explicit;
+  const api = import.meta.env.VITE_API_BASE_URL as string | undefined;
+  if (api) {
+    try {
+      return new URL('/hubs/realtime', api).toString();
+    } catch {
+      // VITE_API_BASE_URL không phải URL tuyệt đối (vd: '/api/v1') → dùng tương đối như dev.
+    }
+  }
+  return '/hubs/realtime';
+}
+
 /**
  * Realtime cho mọi trang của mọi vai trò.
  *
@@ -90,7 +105,7 @@ export function RealtimeBridge() {
     const pending = new Set<string>();
 
     const connection: HubConnection = new HubConnectionBuilder()
-      .withUrl('/hubs/realtime', {
+      .withUrl(realtimeUrl(), {
         accessTokenFactory: async () => (identity == null ? '' : (await freshAccessToken()) ?? ''),
       })
       .withAutomaticReconnect(RETRY_DELAYS_MS)

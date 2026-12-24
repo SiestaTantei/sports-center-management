@@ -17,8 +17,9 @@ const DEMO = [
   { label: 'Hội viên', email: 'hung.pham@gmail.com' },
 ];
 
-// Client ID dự án Google Cloud (tương đối file google-login-test.html).
-const GOOGLE_CLIENT_ID = '1018340560483-24evha48hj15khu038ui9eps4lh3tddg.apps.googleusercontent.com';
+// Client ID dự án Google Cloud — có thể override bằng VITE_GOOGLE_CLIENT_ID khi deploy domain khác.
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)
+  ?? '1018340560483-24evha48hj15khu038ui9eps4lh3tddg.apps.googleusercontent.com';
 
 // Kiểu tối thiểu cho Google Identity Services (nạp từ accounts.google.com/gsi/client).
 interface GoogleCredentialResponse { credential: string }
