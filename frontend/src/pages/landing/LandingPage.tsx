@@ -74,13 +74,6 @@ export function LandingPage() {
                 </>
               )}
             </div>
-            <div className="lp-hero-stats" data-reveal style={{ transitionDelay: '360ms' }}>
-              {HERO_STATS.map((s) => (
-                <div key={s.label} className="lp-hero-stat">
-                  <b>{s.text ? s.text : <CountUp to={s.num!} suffix={s.suffix} />}</b> <span>{s.label}</span>
-                </div>
-              ))}
-            </div>
           </div>
           <div className="lp-hero-visual" data-reveal style={{ transitionDelay: '150ms' }}>
             <div className="ring r1"></div>
@@ -191,35 +184,6 @@ export function LandingPage() {
     </main>
   );
 }
-
-function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setN(to);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const dur = 1100;
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / dur);
-      setN(Math.round(to * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [to]);
-  return <>{n}{suffix}</>;
-}
-
-type HeroStat = { label: string; text?: string; num?: number; suffix?: string };
-const HERO_STATS: HeroStat[] = [
-  { num: 4, label: 'Bộ môn chính' },
-  { num: 20, suffix: '+', label: 'Phòng tập chuyên biệt' },
-  { text: 'QR', label: 'Điểm danh & thanh toán' },
-  { text: 'AI', label: 'Giáo án riêng mỗi người' },
-];
 
 /** Ảnh gym thực tế (Unsplash) — có nền tối/màu dự phòng nếu không tải được. */
 const photo = (id: string, w = 1600) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`;
