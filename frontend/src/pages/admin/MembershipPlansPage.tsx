@@ -269,6 +269,10 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
   const [form, setForm] = useState<PlanForm>(() => formFromPlan(editing));
   const [errors, setErrors] = useState<PlanErrors>({});
   const set = (key: keyof PlanForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const original = formFromPlan(editing);
+  const termsChanged = form.price !== original.price
+    || form.durationDays !== original.durationDays
+    || form.maxClasses !== original.maxClasses;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -335,6 +339,14 @@ function PlanFormDialog({ open, editing, saving, onClose, onSave }: {
           {errors.maxClasses && <span className="field-error">{errors.maxClasses}</span>}
           <span className="hint">Để trống nếu gói không giới hạn số buổi.</span>
         </div>
+        {editing && termsChanged && (
+          <div className="alert alert-warn" role="status" style={{ gridColumn: '1 / -1' }}>
+            <span>
+              Mức phí, thời hạn và số buổi mới chỉ áp dụng cho <strong>đơn tạo sau khi lưu</strong>.
+              Gói hội viên đã mua, đơn đang chờ thanh toán và doanh thu đã ghi nhận vẫn giữ theo điều kiện cũ.
+            </span>
+          </div>
+        )}
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label className="label" htmlFor="mp-description">Mô tả</label>
           <textarea id="mp-description" className="input textarea" maxLength={500} value={form.description}
