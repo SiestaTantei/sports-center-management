@@ -45,6 +45,15 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+
+// Google Sign-In popup dùng postMessage — COOP: same-origin sẽ chặn nó.
+// Đặt unsafe-none để popup có thể giao tiếp với opener.
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["Cross-Origin-Opener-Policy"] = "unsafe-none";
+    await next();
+});
+
 await ReceptionistSchemaInitializer.EnsureSchemaAsync(app.Services);
 
 // Swagger luôn bật để chạy app là xem/test API được ngay

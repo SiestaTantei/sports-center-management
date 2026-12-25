@@ -47,6 +47,12 @@ services:
       - key: Payment__MockGateway__PublicBaseUrl
         sync: false
 
+      # --- Google OAuth ---
+      - key: Google__ClientId
+        value: 1018340560483-24evha48hj15khu038ui9eps4lh3tddg.apps.googleusercontent.com
+      - key: Google__ClientSecret
+        sync: false
+
       # --- AI (tuỳ chọn) ---
       - key: Ai__Gemini__ApiKey
         sync: false
