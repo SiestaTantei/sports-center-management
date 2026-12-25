@@ -175,9 +175,19 @@ public sealed class PaymentsController(IPaymentService paymentService, ILogger<P
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> PayOsWebhook([FromBody] System.Text.Json.JsonElement body, CancellationToken ct)
+    public async Task<IActionResult> PayOsWebhook(CancellationToken ct)
     {
-        logger.LogInformation("PayOS webhook received: {Body}", body.GetRawText());
+        // Đọc raw body — không dùng [FromBody] vì ASP.NET có thể reorder key khi parse,
+        // khiến chữ ký không khớp với chuỗi gốc PayOS dùng để ký.
+        Request.EnableBuffering();
+        using var reader = new System.IO.StreamReader(Request.Body, System.Text.Encoding.UTF8, leaveOpen: true);
+        var rawBody = await reader.ReadToEndAsync(ct);
+        logger.LogInformation("PayOS webhook raw body: {Body}", rawBody);
+
+        System.Text.Json.JsonElement body;
+        try { body = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(rawBody); }
+        catch { return BadRequest(new { error = "Invalid JSON" }); }
+
         var result = await paymentService.HandlePayOsWebhookAsync(body, ct);
         if (!result.IsSuccess)
             logger.LogWarning("PayOS webhook rejected: {Code} {Message}", result.ErrorCode, result.ErrorMessage);
