@@ -53,9 +53,9 @@ public sealed class PayOsPaymentGateway(HttpClient http, PaymentOptions options,
     public async Task<GatewayCheckout> CreateCheckoutAsync(GatewayCheckoutRequest request, CancellationToken ct = default)
     {
         var amount = (long)decimal.Round(request.Amount, 0);
-        // Tài khoản chưa liên kết qua payOS chỉ cho mô tả tối đa 9 ký tự.
+        // payOS giới hạn description tối đa 25 ký tự.
         var description = $"SCM{request.PaymentId}";
-        if (description.Length > 9) description = description[..9];
+        if (description.Length > 25) description = description[..25];
         var expiredAt = Math.Max(request.ExpiresAt.ToUnixTimeSeconds(), DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds());
 
         var orderCode = PayOsOrderCode.Create(request.PaymentId, DateTimeOffset.UtcNow);
