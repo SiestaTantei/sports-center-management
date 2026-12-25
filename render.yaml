@@ -33,15 +33,15 @@ services:
       # --- Thanh toán: PayOS ---
       - key: Payment__Gateway
         value: PayOs
-      - key: PayOs__ClientId
+      - key: Payment__PayOs__ClientId
         sync: false
-      - key: PayOs__ApiKey
+      - key: Payment__PayOs__ApiKey
         sync: false
-      - key: PayOs__ChecksumKey
+      - key: Payment__PayOs__ChecksumKey
         sync: false
-      - key: PayOs__ReturnUrl
+      - key: Payment__PayOs__ReturnUrl
         value: https://sports-center-management.pages.dev/app/plans
-      - key: PayOs__CancelUrl
+      - key: Payment__PayOs__CancelUrl
         value: https://sports-center-management.pages.dev/app/plans
       # URL công khai của service (điền sau khi Render cấp domain)
       - key: Payment__MockGateway__PublicBaseUrl
