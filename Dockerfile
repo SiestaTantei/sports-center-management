@@ -11,6 +11,8 @@ COPY src/SportsCenterManagement.Infrastructure/SportsCenterManagement.Infrastruc
 RUN dotnet restore src/SportsCenterManagement.API/SportsCenterManagement.API.csproj
 
 COPY . .
+# Bust cache khi source thay đổi
+ARG CACHEBUST=1
 RUN dotnet publish src/SportsCenterManagement.API/SportsCenterManagement.API.csproj \
     -c Release -o /app/publish /p:UseAppHost=false
 
