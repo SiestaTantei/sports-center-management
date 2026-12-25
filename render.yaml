@@ -43,9 +43,9 @@ services:
         value: https://sports-center-management.pages.dev/app/plans
       - key: Payment__PayOs__CancelUrl
         value: https://sports-center-management.pages.dev/app/plans
-      # URL công khai của service (điền sau khi Render cấp domain)
+      # URL công khai của service
       - key: Payment__MockGateway__PublicBaseUrl
-        sync: false
+        value: https://sports-center-api-1isl.onrender.com
 
       # --- Google OAuth ---
       - key: Google__ClientId
