@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using SportsCenterManagement.Application.DTOs.Payments.Queries;
 using SportsCenterManagement.Application.DTOs.Payments.Requests;
 using SportsCenterManagement.Application.DTOs.Payments.Responses;
@@ -15,7 +16,7 @@ namespace SportsCenterManagement.API.Controllers;
 ///   Gateway: IPN callback (có chữ ký).
 /// </summary>
 [Route("api/v1/payments")]
-public sealed class PaymentsController(IPaymentService paymentService) : BaseApiController
+public sealed class PaymentsController(IPaymentService paymentService, ILogger<PaymentsController> logger) : BaseApiController
 {
     // =========================================================================
     // MEMBER
@@ -176,7 +177,10 @@ public sealed class PaymentsController(IPaymentService paymentService) : BaseApi
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> PayOsWebhook([FromBody] System.Text.Json.JsonElement body, CancellationToken ct)
     {
+        logger.LogInformation("PayOS webhook received: {Body}", body.GetRawText());
         var result = await paymentService.HandlePayOsWebhookAsync(body, ct);
+        if (!result.IsSuccess)
+            logger.LogWarning("PayOS webhook rejected: {Code} {Message}", result.ErrorCode, result.ErrorMessage);
         return result.IsSuccess
             ? OkResult(new { applied = result.Data })
             : ServiceError(result.ErrorCode!, result.ErrorMessage);
