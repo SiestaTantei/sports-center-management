@@ -19,11 +19,16 @@ public sealed class PayOsPaymentGateway(HttpClient http, PaymentOptions options,
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly PayOsOptions _opt = options.PayOs;
 
+    /// <summary>Trả về true nếu tất cả các khoá PayOS đã được cấu hình.</summary>
+    public static bool IsConfigured(PayOsOptions opt) =>
+        !string.IsNullOrWhiteSpace(opt.ClientId)
+        && !string.IsNullOrWhiteSpace(opt.ApiKey)
+        && !string.IsNullOrWhiteSpace(opt.ChecksumKey);
+
     /// <summary>Gọi lúc đăng ký DI ⇒ thiếu khoá thì API dừng ngay khi khởi động.</summary>
     public static void EnsureConfigured(PayOsOptions opt)
     {
-        if (string.IsNullOrWhiteSpace(opt.ClientId) || string.IsNullOrWhiteSpace(opt.ApiKey)
-            || string.IsNullOrWhiteSpace(opt.ChecksumKey))
+        if (!IsConfigured(opt))
             throw new InvalidOperationException(
                 "Payment:PayOs:ClientId / ApiKey / ChecksumKey chưa cấu hình (đặt bằng dotnet user-secrets).");
     }

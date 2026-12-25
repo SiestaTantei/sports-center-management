@@ -18,9 +18,13 @@ public sealed class VietQrPaymentGateway : IPaymentGateway
 
     public VietQrPaymentGateway(PaymentOptions options)
     {
-        EnsureConfigured(options.VietQr);
         _opt = options.VietQr;
     }
+
+    /// <summary>Trả về true nếu VietQR đã được cấu hình đủ.</summary>
+    public static bool IsConfigured(VietQrOptions opt) =>
+        opt.BankBin.Length == 6 && opt.BankBin.All(char.IsDigit)
+        && !string.IsNullOrWhiteSpace(opt.AccountNo) && opt.AccountNo.All(char.IsLetterOrDigit);
 
     /// <summary>Gọi lúc đăng ký DI ⇒ cấu hình sai thì API dừng ngay khi khởi động, không đợi tới lúc khách thanh toán.</summary>
     public static void EnsureConfigured(VietQrOptions opt)

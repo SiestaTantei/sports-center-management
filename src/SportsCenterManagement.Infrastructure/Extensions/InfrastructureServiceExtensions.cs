@@ -79,18 +79,16 @@ public static class InfrastructureServiceExtensions
             ?? new PaymentOptions();
         services.AddSingleton(paymentOptions);
 
-        if (paymentOptions.IsPayOs)
+        if (paymentOptions.IsPayOs && PayOsPaymentGateway.IsConfigured(paymentOptions.PayOs))
         {
-            PayOsPaymentGateway.EnsureConfigured(paymentOptions.PayOs);     // thiếu khoá ⇒ dừng ngay khi khởi động
             // HttpClient sống cùng singleton (không tạo mới mỗi request ⇒ không cạn socket).
             services.AddSingleton<IPaymentGateway>(sp => new PayOsPaymentGateway(
                 new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
                 paymentOptions,
                 sp.GetRequiredService<ILogger<PayOsPaymentGateway>>()));
         }
-        else if (paymentOptions.IsVietQr)
+        else if (paymentOptions.IsVietQr && VietQrPaymentGateway.IsConfigured(paymentOptions.VietQr))
         {
-            VietQrPaymentGateway.EnsureConfigured(paymentOptions.VietQr);   // sai cấu hình ⇒ dừng ngay khi khởi động
             services.AddSingleton<IPaymentGateway, VietQrPaymentGateway>();
         }
         else
